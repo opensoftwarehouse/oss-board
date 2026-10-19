@@ -1,0 +1,567 @@
+"use client";
+
+import {
+  Feedback,
+  KeyboardSensor,
+  PointerActivationConstraints,
+  PointerSensor,
+} from "@dnd-kit/dom";
+import { move as moveItems } from "@dnd-kit/helpers";
+import { DragDropProvider } from "@dnd-kit/react";
+import { Plus } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { useT } from "@/i18n/use-t";
+import {
+  groupByStatus,
+  isPending,
+  useCreateTask,
+  useDeleteTask,
+  useLabels,
+  useMe,
+  useMembers,
+  useMoveTask,
+  useProjects,
+  useTasks,
+  useUpdateTask,
+  useWorkspaces,
+} from "@/lib/api/hooks";
+import { can } from "@/lib/api/permissions";
+import { STATUSES, type Status, type Task } from "@/lib/api/types";
+import { resolveShortcut } from "@/lib/board/shortcuts";
+import { viaKeyboard } from "@/lib/input-modality";
+import { rankForMove } from "@/lib/rank";
+import { BoardColumn } from "./board-column";
+import { BoardSkeleton } from "./board-skeleton";
+import { TaskCard } from "./task-card";
+import { TaskPanel } from "./task-panel";
+
+/** Reads and writes ?task= without a server round trip. */
+function useTaskParam() {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const task = params.get("task");
+  const wantsNew = params.get("new") !== null;
+
+  const set = useCallback(
+    (next: { task?: string | null; new?: boolean }) => {
+      const url = new URL(window.location.href);
+      if (next.task !== undefined) {
+        if (next.task) url.searchParams.set("task", next.task);
+        else url.searchParams.delete("task");
+      }
+      if (next.new === false) url.searchParams.delete("new");
+      window.history.replaceState(null, "", `${pathname}${url.search}`);
+    },
+    [pathname],
+  );
+  return { task, wantsNew, set };
+}
+
+export function BoardPage({
+  workspaceSlug,
+  projectSlug,
+}: {
+  workspaceSlug: string;
+  projectSlug: string;
+}) {
+  const t = useT();
+  const workspaces = useWorkspaces();
+  const workspace = workspaces.data?.find((w) => w.slug === workspaceSlug);
+  const projects = useProjects(workspace?.id);
+  const project = projects.data?.find((p) => p.slug === projectSlug);
+  const tasksQuery = useTasks(project?.id);
+  const labelsQuery = useLabels(workspace?.id);
+  const membersQuery = useMembers(workspace?.id);
+  const me = useMe();
+
+  const queries = [
+    workspaces,
+    projects,
+    tasksQuery,
+    labelsQuery,
+    membersQuery,
+    me,
+  ];
+  const failed = queries.some((q) => q.isError);
+  const loading =
+    !failed &&
+    (workspaces.isPending ||
+      (!!workspace && projects.isPending) ||
+      (!!project && tasksQuery.isPending) ||
+      (!!workspace && (labelsQuery.isPending || membersQuery.isPending)) ||
+      me.isPending);
+
+  if (failed) {
+    return (
+      <div className="grid flex-1 place-items-center p-6">
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.components.board.error.title}</EmptyTitle>
+            <EmptyDescription>
+              {t.components.board.error.description}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button
+              onClick={() => {
+                for (const q of queries) if (q.isError) q.refetch();
+              }}
+            >
+              {t.components.board.error.retry}
+            </Button>
+          </EmptyContent>
+        </Empty>
+      </div>
+    );
+  }
+  if (loading) return <BoardSkeleton />;
+  if (!workspace || !project || !tasksQuery.data || !me.data) {
+    return (
+      <div className="grid flex-1 place-items-center p-6">
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.components.board.missing.title}</EmptyTitle>
+            <EmptyDescription>
+              {t.components.board.missing.description}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
+    );
+  }
+
+  const role = membersQuery.data?.find((m) => m.userId === me.data?.id)?.role;
+
+  return (
+    <Board
+      key={project.id}
+      project={project}
+      tasks={tasksQuery.data}
+      labels={labelsQuery.data ?? []}
+      members={membersQuery.data ?? []}
+      canEdit={role ? can.editTasks(role) : false}
+    />
+  );
+}
+
+type BoardProps = {
+  project: NonNullable<ReturnType<typeof useProjects>["data"]>[number];
+  tasks: Task[];
+  labels: NonNullable<ReturnType<typeof useLabels>["data"]>;
+  members: NonNullable<ReturnType<typeof useMembers>["data"]>;
+  canEdit: boolean;
+};
+
+function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
+  const t = useT();
+  const create = useCreateTask(project);
+  const update = useUpdateTask(project.id);
+  const move = useMoveTask(project.id);
+  const remove = useDeleteTask(project.id);
+  const param = useTaskParam();
+
+  const columns = useMemo(() => groupByStatus(tasks), [tasks]);
+  const [composer, setComposer] = useState<Status | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // While a drag is live the columns render from this id layout, which the
+  // drag's own events rearrange; the query cache is only touched on drop.
+  const [layout, setLayout] = useState<Record<Status, string[]> | null>(null);
+  const layoutRef = useRef<Record<Status, string[]> | null>(null);
+  const lastDragEnd = useRef(0);
+
+  const focusedTask = tasks.find((task) => task.id === focusedId);
+  const openLive = tasks.find((task) => task.identifier === param.task);
+
+  // ---- panel presence: slide out on pointer use, vanish on keyboard use ----
+  const [shown, setShown] = useState<Task | undefined>(openLive);
+  const [exiting, setExiting] = useState(false);
+  const instantOpen = useRef(false);
+  useEffect(() => {
+    if (openLive) {
+      setShown((prev) => {
+        if (!prev) instantOpen.current = viaKeyboard();
+        return openLive;
+      });
+      setExiting(false);
+      return;
+    }
+    if (!shown) return;
+    if (viaKeyboard()) {
+      setShown(undefined);
+      return;
+    }
+    setExiting(true);
+    const id = setTimeout(() => {
+      setShown(undefined);
+      setExiting(false);
+    }, 150);
+    return () => clearTimeout(id);
+  }, [openLive, shown]);
+
+  // ?new=1 opens the composer (palette and sidebar link here)
+  useEffect(() => {
+    if (param.wantsNew) {
+      setComposer("backlog");
+      param.set({ new: false });
+    }
+  }, [param.wantsNew, param.set]);
+
+  const focusCard = useCallback((id: string) => {
+    setFocusedId(id);
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-task-id="${CSS.escape(id)}"]`,
+      );
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  }, []);
+
+  const openTask = useCallback(
+    (task: Task) => param.set({ task: task.identifier }),
+    [param.set],
+  );
+  const closePanel = useCallback(() => {
+    param.set({ task: null });
+    if (focusedId) focusCard(focusedId);
+  }, [param.set, focusedId, focusCard]);
+
+  // ---- keyboard ---------------------------------------------------------
+  const stateRef = useRef({
+    columns,
+    focusedTask,
+    composer,
+    dragging,
+    canEdit,
+    openLive,
+  });
+  stateRef.current = {
+    columns,
+    focusedTask,
+    composer,
+    dragging,
+    canEdit,
+    openLive,
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = stateRef.current;
+      if (s.dragging) return;
+      const action = resolveShortcut(e);
+      if (!action || action.type === "palette" || action.type === "help")
+        return;
+
+      const onCard = !!(e.target as Element | null)?.closest?.(
+        "[data-task-card]",
+      );
+
+      switch (action.type) {
+        case "newTask":
+          if (!s.canEdit) return;
+          e.preventDefault();
+          setComposer(s.focusedTask?.status ?? "backlog");
+          return;
+        case "escape":
+          if (s.composer) setComposer(null);
+          else if (s.openLive) closePanel();
+          return;
+        case "move": {
+          e.preventDefault();
+          const order = STATUSES.map((st) => s.columns[st]);
+          let col = order.findIndex((c) =>
+            c.some((task) => task.id === s.focusedTask?.id),
+          );
+          let row =
+            col < 0
+              ? -1
+              : order[col].findIndex((task) => task.id === s.focusedTask?.id);
+          if (col < 0) {
+            col = order.findIndex((c) => c.length > 0);
+            if (col < 0) return;
+            row = 0;
+          } else if (action.direction === "up") {
+            row = Math.max(0, row - 1);
+          } else if (action.direction === "down") {
+            row = Math.min(order[col].length - 1, row + 1);
+          } else {
+            const step = action.direction === "left" ? -1 : 1;
+            let next = col + step;
+            while (
+              next >= 0 &&
+              next < order.length &&
+              order[next].length === 0
+            ) {
+              next += step;
+            }
+            if (next < 0 || next >= order.length) return;
+            col = next;
+            row = Math.min(row, order[col].length - 1);
+          }
+          focusCard(order[col][row].id);
+          return;
+        }
+        case "open":
+          if (onCard && s.focusedTask) {
+            e.preventDefault();
+            openTask(s.focusedTask);
+          }
+          return;
+        case "setStatus": {
+          const task = s.focusedTask;
+          if (!task || !s.canEdit || isPending(task)) return;
+          if (task.status === action.status) return;
+          e.preventDefault();
+          const rank = rankForMove(
+            s.columns[action.status],
+            task.id,
+            s.columns[action.status].length,
+          );
+          move.mutate({ id: task.id, status: action.status, rank });
+          focusCard(task.id);
+          return;
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [closePanel, focusCard, move, openTask]);
+
+  // ---- drag and drop ----------------------------------------------------
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const sensors = useMemo(
+    () => [
+      PointerSensor.configure({
+        activationConstraints: (event) =>
+          event.pointerType === "touch"
+            ? [
+                new PointerActivationConstraints.Delay({
+                  value: 200,
+                  tolerance: 8,
+                }),
+              ]
+            : [new PointerActivationConstraints.Distance({ value: 4 })],
+      }),
+      KeyboardSensor.configure({
+        // Enter opens a card, so only Space picks one up
+        keyboardCodes: {
+          start: ["Space"],
+          cancel: ["Escape"],
+          end: ["Space", "Enter"],
+          up: ["ArrowUp"],
+          down: ["ArrowDown"],
+          left: ["ArrowLeft"],
+          right: ["ArrowRight"],
+        },
+      }),
+    ],
+    [],
+  );
+
+  // biome-ignore lint/suspicious/noExplicitAny: dnd-kit's plugin list type is internal
+  const plugins = useMemo<any>(
+    // biome-ignore lint/suspicious/noExplicitAny: same
+    () => (defaults: any[]) => [
+      ...defaults.filter((p) => p !== Feedback),
+      Feedback.configure({
+        // Settles like a critically damped spring: fast, no overshoot
+        dropAnimation: reduced
+          ? { duration: 0 }
+          : { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+      }),
+    ],
+    [reduced],
+  );
+
+  const taskById = new Map(tasks.map((x) => [x.id, x]));
+  const view = (status: Status): Task[] =>
+    layout
+      ? layout[status].flatMap((id) => {
+          const found = taskById.get(id);
+          return found ? [found] : [];
+        })
+      : columns[status];
+
+  const createIn = (status: Status) => (title: string) =>
+    create.mutate({ title, status });
+
+  const empty = tasks.length === 0 && composer === null;
+  const labelById = new Map(labels.map((l) => [l.id, l]));
+  const userById = new Map(members.map((m) => [m.userId, m.user]));
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="board">
+      <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4">
+        <div className="flex items-baseline gap-3">
+          <h1 className="font-semibold text-sm tracking-tight">
+            {project.name}
+          </h1>
+          <span className="num text-[0.6875rem] text-muted-foreground">
+            {project.key}
+          </span>
+          {!canEdit && (
+            <span className="label text-[0.625rem] text-muted-foreground">
+              {t.components.board.readOnly}
+            </span>
+          )}
+        </div>
+        {canEdit && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setComposer("backlog")}
+          >
+            <Plus />
+            <span className="label text-[0.6875rem]">
+              {t.components.board.column.add}
+            </span>
+            <kbd className="label text-[0.625rem] text-muted-foreground">C</kbd>
+          </Button>
+        )}
+      </header>
+
+      {empty ? (
+        <div className="grid flex-1 place-items-center p-6">
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t.components.board.empty.title}</EmptyTitle>
+              <EmptyDescription>
+                {t.components.board.empty.description}
+              </EmptyDescription>
+            </EmptyHeader>
+            {canEdit && (
+              <EmptyContent>
+                <Button onClick={() => setComposer("backlog")}>
+                  {t.components.board.column.add}
+                </Button>
+              </EmptyContent>
+            )}
+          </Empty>
+        </div>
+      ) : (
+        <DragDropProvider
+          sensors={sensors}
+          plugins={plugins}
+          onDragStart={() => {
+            setDragging(true);
+            const initial = Object.fromEntries(
+              STATUSES.map((st) => [st, columns[st].map((x) => x.id)]),
+            ) as Record<Status, string[]>;
+            layoutRef.current = initial;
+            setLayout(initial);
+          }}
+          onDragOver={(event) => {
+            if (!layoutRef.current) return;
+            const next = moveItems(layoutRef.current, event);
+            layoutRef.current = next;
+            setLayout(next);
+          }}
+          onDragEnd={(event) => {
+            const final = layoutRef.current;
+            layoutRef.current = null;
+            setDragging(false);
+            lastDragEnd.current = Date.now();
+            const { source } = event.operation;
+            const id = source?.id;
+            if (!event.canceled && final && id != null) {
+              const status = STATUSES.find((st) =>
+                final[st].includes(id as string),
+              );
+              const task = tasks.find((x) => x.id === id);
+              if (status && task) {
+                const index = final[status].indexOf(task.id);
+                const before = columns[task.status].findIndex(
+                  (x) => x.id === task.id,
+                );
+                if (status !== task.status || index !== before) {
+                  // rank against the neighbours the user saw when dropping
+                  const shownColumn = final[status].flatMap((tid) => {
+                    const t = tasks.find((x) => x.id === tid);
+                    return t ? [t] : [];
+                  });
+                  const rank = rankForMove(shownColumn, task.id, index);
+                  move.mutate({ id: task.id, status, rank });
+                  setFocusedId(task.id);
+                }
+              }
+            }
+            // The cache already shows the drop (the move applied synchronously)
+            setLayout(null);
+          }}
+        >
+          <div className="grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-px overflow-x-auto bg-border">
+            {STATUSES.map((status) => (
+              <BoardColumn
+                key={status}
+                status={status}
+                count={view(status).length}
+                canEdit={canEdit}
+                composing={composer === status}
+                onCompose={() => setComposer(status)}
+                onCloseComposer={() => setComposer(null)}
+                onCreate={createIn(status)}
+              >
+                {view(status).map((task, index) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    index={index}
+                    group={status}
+                    labels={task.labelIds.flatMap((id) => {
+                      const label = labelById.get(id);
+                      return label ? [label] : [];
+                    })}
+                    assignee={
+                      task.assigneeId
+                        ? userById.get(task.assigneeId)
+                        : undefined
+                    }
+                    selected={openLive?.id === task.id}
+                    draggable={canEdit}
+                    onOpen={(clicked) => {
+                      // a drop should not also count as a click
+                      if (Date.now() - lastDragEnd.current < 200) return;
+                      setFocusedId(clicked.id);
+                      openTask(clicked);
+                    }}
+                    onFocus={(focused) => setFocusedId(focused.id)}
+                  />
+                ))}
+              </BoardColumn>
+            ))}
+          </div>
+        </DragDropProvider>
+      )}
+
+      {shown && (
+        <TaskPanel
+          task={openLive ?? shown}
+          labels={labels}
+          members={members}
+          canEdit={canEdit && !isPending(shown)}
+          instant={instantOpen.current}
+          exiting={exiting}
+          onUpdate={(patch) => update.mutate({ id: shown.id, patch })}
+          onDelete={() => {
+            remove.mutate(shown);
+            closePanel();
+          }}
+          onClose={closePanel}
+        />
+      )}
+    </div>
+  );
+}

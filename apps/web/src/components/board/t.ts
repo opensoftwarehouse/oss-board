@@ -1,0 +1,71 @@
+export default {
+  meta: {
+    board: { en: "Board", pt: "Quadro" },
+  },
+  empty: {
+    title: { en: "No tasks yet", pt: "Nenhuma tarefa ainda" },
+    description: {
+      en: "Add the first one and it lands in Backlog. Press C anywhere.",
+      pt: "Adicione a primeira e ela entra no Backlog. Aperte C em qualquer lugar.",
+    },
+  },
+  column: {
+    empty: { en: "Nothing here", pt: "Nada aqui" },
+    add: { en: "New task", pt: "Nova tarefa" },
+    addIn: { en: "New task in {status}", pt: "Nova tarefa em {status}" },
+    count: { en: "{count} tasks", pt: "{count} tarefas" },
+  },
+  composer: {
+    placeholder: { en: "Task title", pt: "Título da tarefa" },
+    hint: { en: "↵ add · esc close", pt: "↵ adicionar · esc fechar" },
+  },
+  card: {
+    open: { en: "Open {id}", pt: "Abrir {id}" },
+  },
+  error: {
+    title: {
+      en: "Could not load the board",
+      pt: "Não foi possível carregar o quadro",
+    },
+    description: {
+      en: "Something went wrong reaching the data.",
+      pt: "Algo deu errado ao buscar os dados.",
+    },
+    retry: { en: "Try again", pt: "Tentar de novo" },
+  },
+  missing: {
+    title: { en: "Project not found", pt: "Projeto não encontrado" },
+    description: {
+      en: "It may have been removed, or the link is wrong.",
+      pt: "Ele pode ter sido removido, ou o link está errado.",
+    },
+  },
+  readOnly: {
+    en: "View only",
+    pt: "Somente leitura",
+  },
+  panel: {
+    label: { en: "Task details", pt: "Detalhes da tarefa" },
+    close: { en: "Close panel", pt: "Fechar painel" },
+    delete: { en: "Delete task", pt: "Excluir tarefa" },
+    title: { en: "Title", pt: "Título" },
+    description: { en: "Description", pt: "Descrição" },
+    descriptionPlaceholder: {
+      en: "Add a description. Markdown works.",
+      pt: "Adicione uma descrição. Markdown funciona.",
+    },
+    write: { en: "Write", pt: "Escrever" },
+    preview: { en: "Preview", pt: "Prévia" },
+    nothingToPreview: {
+      en: "Nothing to preview",
+      pt: "Nada para pré-visualizar",
+    },
+    status: { en: "Status", pt: "Status" },
+    priority: { en: "Priority", pt: "Prioridade" },
+    assignee: { en: "Assignee", pt: "Responsável" },
+    labels: { en: "Labels", pt: "Etiquetas" },
+    noLabels: { en: "No labels", pt: "Sem etiquetas" },
+    created: { en: "Created", pt: "Criada" },
+    updated: { en: "Updated", pt: "Atualizada" },
+  },
+};
