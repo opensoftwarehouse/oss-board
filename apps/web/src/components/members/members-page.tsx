@@ -1,0 +1,367 @@
+"use client";
+
+import { Copy, Link2, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Menu,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { toastManager } from "@/components/ui/toast";
+import { UserAvatar } from "@/components/user-avatar";
+import { useLocale, useT } from "@/i18n/use-t";
+import {
+  useCreateInvite,
+  useInvites,
+  useMe,
+  useMembers,
+  useRemoveMember,
+  useRevokeInvite,
+  useUpdateMemberRole,
+  useWorkspaces,
+} from "@/lib/api/hooks";
+import { can } from "@/lib/api/permissions";
+import { type Invite, ROLES, type Role } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
+
+const INVITE_ROLES = ["admin", "member", "viewer"] as const;
+
+export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
+  const t = useT();
+  const workspace = useWorkspaces().data?.find((w) => w.slug === workspaceSlug);
+  const workspaceId = workspace?.id ?? "";
+  const members = useMembers(workspace?.id);
+  const invites = useInvites(workspace?.id);
+  const me = useMe();
+  const updateRole = useUpdateMemberRole(workspaceId);
+  const removeMember = useRemoveMember(workspaceId);
+
+  const myRole = members.data?.find((m) => m.userId === me.data?.id)?.role;
+  const assignable = myRole ? can.assignableRoles(myRole) : [];
+  const locale = useLocale();
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-4xl">
+        <header className="border-b px-4 py-8 sm:px-8">
+          <h1 className="display text-3xl">{t.components.members.title}</h1>
+          <p className="mt-2 text-muted-foreground">
+            {t.components.members.lead}
+          </p>
+        </header>
+
+        {members.isError ? (
+          <div className="flex items-center gap-4 border-b px-4 py-6 sm:px-8">
+            <p>{t.components.members.error.title}</p>
+            <Button variant="outline" onClick={() => members.refetch()}>
+              {t.components.members.error.retry}
+            </Button>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="label pl-4 text-[0.625rem] sm:pl-8">
+                  {t.components.members.table.name}
+                </TableHead>
+                <TableHead className="label text-[0.625rem]">
+                  {t.components.members.table.role}
+                </TableHead>
+                <TableHead className="label hidden text-[0.625rem] sm:table-cell">
+                  {t.components.members.table.joined}
+                </TableHead>
+                <TableHead className="w-12 pr-4 sm:pr-8" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {members.isPending
+                ? [0, 1, 2].map((i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={4} className="px-4 py-3 sm:px-8">
+                        <Skeleton className="h-5 w-48" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                : members.data.map((m) => {
+                    const editable =
+                      !!myRole && can.changeMember(myRole, m.role);
+                    return (
+                      <TableRow
+                        key={m.id}
+                        data-testid={`member-${m.user.handle}`}
+                      >
+                        <TableCell className="py-2.5 pl-4 sm:pl-8">
+                          <div className="flex items-center gap-3">
+                            <UserAvatar user={m.user} className="size-7" />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-[0.8125rem]">
+                                {m.user.name}
+                                {m.userId === me.data?.id && (
+                                  <span className="label ml-2 text-[0.625rem] text-muted-foreground">
+                                    {t.components.members.table.you}
+                                  </span>
+                                )}
+                              </p>
+                              <p className="num truncate text-[0.6875rem] text-muted-foreground">
+                                @{m.user.handle}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Menu>
+                            <MenuTrigger
+                              disabled={!editable}
+                              aria-label={`${t.components.members.table.role}: ${t.components.role[m.role]}`}
+                              className={cn(
+                                "label flex h-7 items-center px-2 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-foreground/5",
+                                !editable &&
+                                  "shadow-none hover:bg-transparent disabled:opacity-100",
+                              )}
+                            >
+                              {t.components.role[m.role]}
+                            </MenuTrigger>
+                            <MenuPopup align="start">
+                              <MenuRadioGroup
+                                value={m.role}
+                                onValueChange={(role) =>
+                                  updateRole.mutate({
+                                    id: m.id,
+                                    role: role as Role,
+                                  })
+                                }
+                              >
+                                {ROLES.filter((r) =>
+                                  assignable.includes(r),
+                                ).map((r) => (
+                                  <MenuRadioItem key={r} value={r}>
+                                    {t.components.role[r]}
+                                  </MenuRadioItem>
+                                ))}
+                              </MenuRadioGroup>
+                            </MenuPopup>
+                          </Menu>
+                        </TableCell>
+                        <TableCell className="num hidden text-[0.75rem] text-muted-foreground sm:table-cell">
+                          {new Date(m.joinedAt).toLocaleDateString(locale, {
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </TableCell>
+                        <TableCell className="pr-4 text-right sm:pr-8">
+                          {editable && m.role !== "owner" && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t.components.members.table.remove({
+                                name: m.user.name,
+                              })}
+                              onClick={() => removeMember.mutate(m.id)}
+                            >
+                              <Trash2 />
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+            </TableBody>
+          </Table>
+        )}
+
+        <section className="border-t px-4 py-8 sm:px-8">
+          <h2 className="label mb-4 text-muted-foreground">
+            {t.components.members.roles.title}
+          </h2>
+          <dl className="grid gap-px bg-border sm:grid-cols-2">
+            {ROLES.map((role) => (
+              <div key={role} className="bg-background p-4">
+                <dt className="label text-[0.6875rem]">
+                  {t.components.role[role]}
+                </dt>
+                <dd className="mt-1.5 text-[0.8125rem] text-muted-foreground">
+                  {t.components.members.roles[role]}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <InviteSection
+          workspaceId={workspaceId}
+          canInvite={!!myRole && can.manageMembers(myRole)}
+          invites={invites.data ?? []}
+        />
+      </div>
+    </div>
+  );
+}
+
+function InviteSection({
+  workspaceId,
+  canInvite,
+  invites,
+}: {
+  workspaceId: string;
+  canInvite: boolean;
+  invites: Invite[];
+}) {
+  const t = useT();
+  const create = useCreateInvite(workspaceId);
+  const revoke = useRevokeInvite(workspaceId);
+  const [kind, setKind] = useState<Invite["kind"]>("link");
+  const [role, setRole] = useState<Invite["role"]>("member");
+  const [handle, setHandle] = useState("");
+
+  const copy = async (invite: Invite) => {
+    const url = `${window.location.origin}/invite/${invite.token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toastManager.add({ title: t.lib.toast.linkCopied });
+    } catch {
+      toastManager.add({ title: url });
+    }
+  };
+
+  return (
+    <section className="border-t px-4 py-8 sm:px-8">
+      <h2 className="label mb-4 text-muted-foreground">
+        {t.components.members.invite.title}
+      </h2>
+      {!canInvite ? (
+        <p className="text-[0.8125rem] text-muted-foreground">
+          {t.components.members.invite.onlyAdmins}
+        </p>
+      ) : (
+        <>
+          <div className="mb-4 flex">
+            {(["link", "github"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+                className="label h-8 px-3 text-[0.6875rem] text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] aria-pressed:bg-foreground aria-pressed:text-background"
+              >
+                {t.components.members.invite[k]}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              create.mutate(
+                {
+                  kind,
+                  role,
+                  githubHandle: kind === "github" ? handle : undefined,
+                },
+                { onSuccess: () => setHandle("") },
+              );
+            }}
+          >
+            {kind === "github" && (
+              <Input
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+                placeholder={t.components.members.invite.handle}
+                aria-label={t.components.members.invite.handle}
+                className="w-56"
+                required
+              />
+            )}
+            <Menu>
+              <MenuTrigger
+                className="label flex h-9 items-center px-3 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-foreground/5"
+                aria-label={t.components.members.invite.role}
+              >
+                {t.components.role[role]}
+              </MenuTrigger>
+              <MenuPopup align="start">
+                <MenuRadioGroup
+                  value={role}
+                  onValueChange={(next) => setRole(next as Invite["role"])}
+                >
+                  {INVITE_ROLES.map((r) => (
+                    <MenuRadioItem key={r} value={r}>
+                      {t.components.role[r]}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuPopup>
+            </Menu>
+            <button type="submit" className="btn btn-brand h-9 px-4">
+              {kind === "link" ? (
+                <>
+                  <Link2 className="size-3.5" />
+                  {t.components.members.invite.createLink}
+                </>
+              ) : (
+                t.components.members.invite.send
+              )}
+            </button>
+          </form>
+        </>
+      )}
+
+      <h3 className="label mt-8 mb-2 text-[0.6875rem] text-muted-foreground">
+        {t.components.members.invite.pending}
+      </h3>
+      {invites.length === 0 ? (
+        <p className="text-[0.8125rem] text-muted-foreground">
+          {t.components.members.invite.none}
+        </p>
+      ) : (
+        <ul className="divide-y border-y" data-testid="invites">
+          {invites.map((invite) => (
+            <li key={invite.id} className="flex items-center gap-3 py-2">
+              <span className="min-w-0 flex-1 truncate text-[0.8125rem]">
+                {invite.kind === "github"
+                  ? `@${invite.githubHandle}`
+                  : t.components.members.invite.anyone}
+              </span>
+              <span className="label text-[0.625rem] text-muted-foreground">
+                {t.components.role[invite.role]}
+              </span>
+              {invite.kind === "link" && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t.components.members.invite.copy}
+                  onClick={() => copy(invite)}
+                >
+                  <Copy />
+                </Button>
+              )}
+              {canInvite && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t.components.members.invite.revoke}
+                  onClick={() => revoke.mutate(invite.id)}
+                >
+                  <X />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
