@@ -1,0 +1,32 @@
+# Docs
+
+Everything about how this project is built and why. Load only the file you need.
+
+| File | What it holds |
+| --- | --- |
+| [architecture.md](architecture.md) | The big picture: pieces, how they talk, where each lives |
+| [glossary.md](glossary.md) | Domain words (workspace, project, task, rank…) and what they mean here |
+| [testing.md](testing.md) | Test layers, commands, and the regression-test rule |
+| [open-questions.md](open-questions.md) | Decisions not made yet, with options, for Diório and Luan to settle |
+| [sources.md](sources.md) | External references the decisions were based on |
+| [adr/](adr/) | Architecture Decision Records: one decision per file, with alternatives and why they lost |
+| [integrations/echo.md](integrations/echo.md) | How to use echo and this board together through MCP |
+
+## ADR index
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [0001](adr/0001-monorepo.md) | Monorepo: `apps/web`, `apps/desktop`, `crates/api`, `docs` | Accepted |
+| [0002](adr/0002-backend-rust-axum-sqlx.md) | Backend in Rust with Axum + sqlx on Postgres (Neon) | Accepted |
+| [0003](adr/0003-realtime.md) | Realtime behind a `Realtime` interface + contract tests | Accepted |
+| [0004](adr/0004-auth.md) | API owns auth; GitHub OAuth; same-origin proxy | Accepted (library open) |
+| [0005](adr/0005-frontend-data.md) | TanStack Query + optimistic updates + realtime cache patches | Accepted |
+| [0006](adr/0006-ordering-fractional-index.md) | Card order by fractional index | Accepted |
+| [0007](adr/0007-mcp-and-tokens.md) | Personal access tokens; MCP server inside the API | Accepted |
+| [0008](adr/0008-workspaces-and-roles.md) | Multi-workspace, roles, invites | Accepted |
+| [0009](adr/0009-testing-and-regressions.md) | Automated tests in CI; every bug fix ships a regression test | Accepted |
+| [0010](adr/0010-desktop-tauri.md) | Desktop app with Tauri | Planned |
+| [0011](adr/0011-license-mit.md) | MIT license | Accepted |
+| [0012](adr/0012-frontend-first-demo.md) | Build the UI first as a backend-free demo | Accepted |
+
+New ADR: copy the shape of an existing one, take the next number, add it here.

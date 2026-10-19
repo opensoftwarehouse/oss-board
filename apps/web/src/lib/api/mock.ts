@@ -1,0 +1,504 @@
+import { byRank, rankAtEnd } from "@/lib/rank";
+import {
+  type Realtime,
+  type RealtimeEvent,
+  topics,
+} from "@/lib/realtime/types";
+import { type ApiClient, ApiError, type DemoControls } from "./client";
+import { can } from "./permissions";
+import { createSeed, type DbState } from "./seed";
+import {
+  type CreateInviteInput,
+  type CreateTaskInput,
+  type Invite,
+  type Member,
+  PRIORITIES,
+  type Role,
+  STATUSES,
+  type Status,
+  type Task,
+  type UpdateTaskInput,
+} from "./types";
+
+/** Where the mock keeps its database between calls. */
+export interface Persistence {
+  read(): DbState | null;
+  write(state: DbState): void;
+  clear(): void;
+}
+
+export class MemoryPersistence implements Persistence {
+  private state: DbState | null = null;
+  read() {
+    return this.state ? structuredClone(this.state) : null;
+  }
+  write(state: DbState) {
+    this.state = structuredClone(state);
+  }
+  clear() {
+    this.state = null;
+  }
+}
+
+/**
+ * localStorage, wrapped in try/catch: private windows, blocked site data and
+ * quota errors must never break the demo. Falls back to memory when it throws.
+ */
+export class LocalStoragePersistence implements Persistence {
+  private fallback = new MemoryPersistence();
+  constructor(private key = "oss.demo.v1") {}
+
+  read(): DbState | null {
+    try {
+      const raw = window.localStorage.getItem(this.key);
+      if (raw) {
+        const parsed = JSON.parse(raw) as DbState;
+        if (parsed?.version === 1) return parsed;
+      }
+    } catch {
+      // unavailable or corrupt: use the in-memory copy
+    }
+    return this.fallback.read();
+  }
+
+  write(state: DbState) {
+    this.fallback.write(state);
+    try {
+      window.localStorage.setItem(this.key, JSON.stringify(state));
+    } catch {
+      // keep the in-memory copy only
+    }
+  }
+
+  clear() {
+    this.fallback.clear();
+    try {
+      window.localStorage.removeItem(this.key);
+    } catch {
+      // nothing to clear
+    }
+  }
+}
+
+export type MockApiOptions = {
+  persistence?: Persistence;
+  realtime?: Realtime;
+  /** Artificial latency per call; the default makes optimistic updates visible. */
+  latencyMs?: number;
+  now?: () => Date;
+  newId?: () => string;
+};
+
+type Result<T> = { value: T; events: [topic: string, event: RealtimeEvent][] };
+
+/**
+ * In-memory implementation of the API, seeded with demo data. The database is
+ * re-read from persistence on every call, so several tabs sharing one
+ * localStorage stay consistent, the way several clients share one server.
+ */
+export class MockApi implements ApiClient, DemoControls {
+  private persistence: Persistence;
+  private realtime: Realtime | undefined;
+  private latencyMs: number;
+  private now: () => Date;
+  private newId: () => string;
+  private failures = new Set<string>();
+
+  constructor(options: MockApiOptions = {}) {
+    this.persistence = options.persistence ?? new MemoryPersistence();
+    this.realtime = options.realtime;
+    this.latencyMs = options.latencyMs ?? 120;
+    this.now = options.now ?? (() => new Date());
+    this.newId = options.newId ?? (() => crypto.randomUUID().slice(0, 8));
+  }
+
+  /** Make the next call to `method` reject; for tests and the error state. */
+  failNext(method: keyof ApiClient | "any" = "any") {
+    this.failures.add(method);
+  }
+
+  setLatency(ms: number) {
+    this.latencyMs = ms;
+  }
+
+  // ---- plumbing ---------------------------------------------------------
+
+  private load(): DbState {
+    const stored = this.persistence.read();
+    if (stored) return stored;
+    const seed = createSeed();
+    this.persistence.write(seed);
+    return seed;
+  }
+
+  private async wait(method: string) {
+    if (this.latencyMs > 0) {
+      await new Promise((r) => setTimeout(r, this.latencyMs));
+    }
+    for (const key of [method, "any"]) {
+      if (this.failures.delete(key)) {
+        throw new ApiError(500, "internal", `Simulated failure in ${method}`);
+      }
+    }
+  }
+
+  private async read<T>(method: string, fn: (db: DbState) => T): Promise<T> {
+    await this.wait(method);
+    return structuredClone(fn(this.load()));
+  }
+
+  private async write<T>(
+    method: string,
+    fn: (db: DbState) => Result<T>,
+  ): Promise<T> {
+    await this.wait(method);
+    const db = this.load();
+    const { value, events } = fn(db);
+    this.persistence.write(db);
+    for (const [topic, event] of events) this.realtime?.publish(topic, event);
+    return structuredClone(value);
+  }
+
+  private roleIn(db: DbState, workspaceId: string): Role | null {
+    return (
+      db.memberships.find(
+        (m) => m.workspaceId === workspaceId && m.userId === db.meId,
+      )?.role ?? null
+    );
+  }
+
+  private requireRole(
+    db: DbState,
+    workspaceId: string,
+    allowed: (role: Role) => boolean,
+  ): Role {
+    const role = this.roleIn(db, workspaceId);
+    if (!role)
+      throw new ApiError(403, "forbidden", "Not a member of this workspace");
+    if (!allowed(role))
+      throw new ApiError(403, "forbidden", `Role ${role} cannot do this`);
+    return role;
+  }
+
+  private taskOrThrow(db: DbState, id: string): Task {
+    const task = db.tasks.find((t) => t.id === id);
+    if (!task) throw new ApiError(404, "not_found", `Task ${id} not found`);
+    return task;
+  }
+
+  private workspaceOfTask(db: DbState, task: Task): string {
+    const project = db.projects.find((p) => p.id === task.projectId);
+    if (!project) throw new ApiError(404, "not_found", "Project not found");
+    return project.workspaceId;
+  }
+
+  private memberView(db: DbState, id: string): Member {
+    const membership = db.memberships.find((m) => m.id === id);
+    const user = db.users.find((u) => u.id === membership?.userId);
+    if (!membership || !user)
+      throw new ApiError(404, "not_found", "Member not found");
+    return { ...membership, user };
+  }
+
+  // ---- reads ------------------------------------------------------------
+
+  getMe() {
+    return this.read("getMe", (db) => {
+      const me = db.users.find((u) => u.id === db.meId);
+      if (!me) throw new ApiError(401, "unauthorized", "No session");
+      return me;
+    });
+  }
+
+  listWorkspaces() {
+    return this.read("listWorkspaces", (db) =>
+      db.workspaces.filter((w) => this.roleIn(db, w.id)),
+    );
+  }
+
+  listProjects(workspaceId: string) {
+    return this.read("listProjects", (db) =>
+      db.projects.filter((p) => p.workspaceId === workspaceId),
+    );
+  }
+
+  listLabels(workspaceId: string) {
+    return this.read("listLabels", (db) =>
+      db.labels.filter((l) => l.workspaceId === workspaceId),
+    );
+  }
+
+  listTasks(projectId: string) {
+    return this.read("listTasks", (db) =>
+      db.tasks.filter((t) => t.projectId === projectId).sort(byRank),
+    );
+  }
+
+  getTask(taskId: string) {
+    return this.read("getTask", (db) => this.taskOrThrow(db, taskId));
+  }
+
+  listMembers(workspaceId: string) {
+    return this.read("listMembers", (db) =>
+      db.memberships
+        .filter((m) => m.workspaceId === workspaceId)
+        .map((m) => this.memberView(db, m.id)),
+    );
+  }
+
+  listInvites(workspaceId: string) {
+    return this.read("listInvites", (db) =>
+      db.invites.filter((i) => i.workspaceId === workspaceId),
+    );
+  }
+
+  // ---- tasks ------------------------------------------------------------
+
+  createTask(projectId: string, input: CreateTaskInput) {
+    return this.write("createTask", (db) => {
+      const project = db.projects.find((p) => p.id === projectId);
+      if (!project) throw new ApiError(404, "not_found", "Project not found");
+      this.requireRole(db, project.workspaceId, can.editTasks);
+      const title = input.title.trim();
+      if (!title) throw new ApiError(422, "invalid", "Title is required");
+
+      const status = input.status ?? "backlog";
+      const column = db.tasks.filter(
+        (t) => t.projectId === projectId && t.status === status,
+      );
+      const number = (db.counters[projectId] ?? 0) + 1;
+      db.counters[projectId] = number;
+      const stamp = this.now().toISOString();
+      const task: Task = {
+        id: `t_${this.newId()}`,
+        projectId,
+        number,
+        identifier: `${project.key}-${number}`,
+        title,
+        description: input.description ?? "",
+        status,
+        priority: input.priority ?? "none",
+        labelIds: input.labelIds ?? [],
+        assigneeId: input.assigneeId ?? null,
+        rank: input.rank ?? rankAtEnd(column),
+        createdAt: stamp,
+        updatedAt: stamp,
+      };
+      db.tasks.push(task);
+      return {
+        value: task,
+        events: [[topics.project(projectId), { type: "task.created", task }]],
+      };
+    });
+  }
+
+  updateTask(taskId: string, patch: UpdateTaskInput) {
+    return this.write("updateTask", (db) => {
+      const task = this.taskOrThrow(db, taskId);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      if (patch.title !== undefined && !patch.title.trim()) {
+        throw new ApiError(422, "invalid", "Title is required");
+      }
+      if (patch.status && !STATUSES.includes(patch.status)) {
+        throw new ApiError(422, "invalid", "Unknown status");
+      }
+      if (patch.priority && !PRIORITIES.includes(patch.priority)) {
+        throw new ApiError(422, "invalid", "Unknown priority");
+      }
+      Object.assign(task, patch, { updatedAt: this.now().toISOString() });
+      if (patch.title !== undefined) task.title = patch.title.trim();
+      return {
+        value: task,
+        events: [
+          [topics.project(task.projectId), { type: "task.updated", task }],
+        ],
+      };
+    });
+  }
+
+  moveTask(taskId: string, status: Status, rank: string) {
+    return this.write("moveTask", (db) => {
+      const task = this.taskOrThrow(db, taskId);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      if (!STATUSES.includes(status)) {
+        throw new ApiError(422, "invalid", "Unknown status");
+      }
+      task.status = status;
+      task.rank = rank;
+      task.updatedAt = this.now().toISOString();
+      return {
+        value: task,
+        events: [
+          [topics.project(task.projectId), { type: "task.updated", task }],
+        ],
+      };
+    });
+  }
+
+  deleteTask(taskId: string) {
+    return this.write("deleteTask", (db) => {
+      const task = this.taskOrThrow(db, taskId);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      db.tasks = db.tasks.filter((t) => t.id !== taskId);
+      return {
+        value: undefined,
+        events: [
+          [
+            topics.project(task.projectId),
+            { type: "task.deleted", taskId, projectId: task.projectId },
+          ],
+        ],
+      };
+    });
+  }
+
+  restoreTask(task: Task) {
+    return this.write("restoreTask", (db) => {
+      const project = db.projects.find((p) => p.id === task.projectId);
+      if (!project) throw new ApiError(404, "not_found", "Project not found");
+      this.requireRole(db, project.workspaceId, can.editTasks);
+      if (!db.tasks.some((t) => t.id === task.id)) db.tasks.push({ ...task });
+      return {
+        value: task,
+        events: [
+          [topics.project(task.projectId), { type: "task.created", task }],
+        ],
+      };
+    });
+  }
+
+  // ---- members and invites ---------------------------------------------
+
+  updateMemberRole(membershipId: string, role: Role) {
+    return this.write("updateMemberRole", (db) => {
+      const membership = db.memberships.find((m) => m.id === membershipId);
+      if (!membership) throw new ApiError(404, "not_found", "Member not found");
+      const actor = this.requireRole(
+        db,
+        membership.workspaceId,
+        can.manageMembers,
+      );
+      if (
+        !can.changeMember(actor, membership.role) ||
+        !can.assignableRoles(actor).includes(role)
+      ) {
+        throw new ApiError(
+          403,
+          "forbidden",
+          `Role ${actor} cannot assign ${role}`,
+        );
+      }
+      if (membership.role === "owner" && role !== "owner") {
+        const owners = db.memberships.filter(
+          (m) => m.workspaceId === membership.workspaceId && m.role === "owner",
+        );
+        if (owners.length < 2) {
+          throw new ApiError(409, "last_owner", "A workspace needs an owner");
+        }
+      }
+      membership.role = role;
+      const member = this.memberView(db, membershipId);
+      return {
+        value: member,
+        events: [
+          [
+            topics.workspace(membership.workspaceId),
+            { type: "member.updated", member },
+          ],
+        ],
+      };
+    });
+  }
+
+  removeMember(membershipId: string) {
+    return this.write("removeMember", (db) => {
+      const membership = db.memberships.find((m) => m.id === membershipId);
+      if (!membership) throw new ApiError(404, "not_found", "Member not found");
+      const actor = this.requireRole(
+        db,
+        membership.workspaceId,
+        can.manageMembers,
+      );
+      if (!can.changeMember(actor, membership.role)) {
+        throw new ApiError(
+          403,
+          "forbidden",
+          `Role ${actor} cannot remove ${membership.role}`,
+        );
+      }
+      if (membership.role === "owner") {
+        throw new ApiError(409, "last_owner", "Transfer ownership first");
+      }
+      db.memberships = db.memberships.filter((m) => m.id !== membershipId);
+      return {
+        value: undefined,
+        events: [
+          [
+            topics.workspace(membership.workspaceId),
+            {
+              type: "member.removed",
+              membershipId,
+              workspaceId: membership.workspaceId,
+            },
+          ],
+        ],
+      };
+    });
+  }
+
+  createInvite(workspaceId: string, input: CreateInviteInput) {
+    return this.write("createInvite", (db) => {
+      this.requireRole(db, workspaceId, can.manageMembers);
+      const handle = input.githubHandle?.trim().replace(/^@/, "") ?? "";
+      if (input.kind === "github" && !/^[A-Za-z0-9-]{1,39}$/.test(handle)) {
+        throw new ApiError(422, "invalid", "Enter a valid GitHub username");
+      }
+      const invite: Invite = {
+        id: `i_${this.newId()}`,
+        workspaceId,
+        kind: input.kind,
+        githubHandle: input.kind === "github" ? handle : null,
+        role: input.role,
+        token: `${this.newId()}${this.newId()}`,
+        createdAt: this.now().toISOString(),
+      };
+      db.invites.push(invite);
+      return {
+        value: invite,
+        events: [
+          [topics.workspace(workspaceId), { type: "invite.created", invite }],
+        ],
+      };
+    });
+  }
+
+  revokeInvite(inviteId: string) {
+    return this.write("revokeInvite", (db) => {
+      const invite = db.invites.find((i) => i.id === inviteId);
+      if (!invite) throw new ApiError(404, "not_found", "Invite not found");
+      this.requireRole(db, invite.workspaceId, can.manageMembers);
+      db.invites = db.invites.filter((i) => i.id !== inviteId);
+      return {
+        value: undefined,
+        events: [
+          [
+            topics.workspace(invite.workspaceId),
+            {
+              type: "invite.revoked",
+              inviteId,
+              workspaceId: invite.workspaceId,
+            },
+          ],
+        ],
+      };
+    });
+  }
+
+  // ---- demo -------------------------------------------------------------
+
+  async resetDemo() {
+    this.persistence.clear();
+    this.persistence.write(createSeed());
+    this.realtime?.publish(topics.demo, { type: "demo.reset" });
+  }
+}

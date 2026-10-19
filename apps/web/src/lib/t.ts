@@ -1,0 +1,41 @@
+export default {
+  toast: {
+    taskDeleted: { en: "Task deleted", pt: "Tarefa excluída" },
+    undo: { en: "Undo", pt: "Desfazer" },
+    taskRestored: { en: "Task restored", pt: "Tarefa restaurada" },
+    createFailed: {
+      en: "Could not create the task",
+      pt: "Não foi possível criar a tarefa",
+    },
+    updateFailed: {
+      en: "Could not save the change",
+      pt: "Não foi possível salvar a alteração",
+    },
+    moveFailed: {
+      en: "Could not move the task",
+      pt: "Não foi possível mover a tarefa",
+    },
+    deleteFailed: {
+      en: "Could not delete the task",
+      pt: "Não foi possível excluir a tarefa",
+    },
+    roleFailed: {
+      en: "Could not change the role",
+      pt: "Não foi possível alterar o papel",
+    },
+    removeFailed: {
+      en: "Could not remove the member",
+      pt: "Não foi possível remover o membro",
+    },
+    inviteFailed: {
+      en: "Could not create the invite",
+      pt: "Não foi possível criar o convite",
+    },
+    revokeFailed: {
+      en: "Could not revoke the invite",
+      pt: "Não foi possível revogar o convite",
+    },
+    demoReset: { en: "Demo reset", pt: "Demo restaurada" },
+    linkCopied: { en: "Invite link copied", pt: "Link do convite copiado" },
+  },
+};
