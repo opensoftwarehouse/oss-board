@@ -1,0 +1,116 @@
+// Domain types. They mirror the JSON the future Rust (Axum + sqlx) API
+// returns, so swapping the mock for a real client changes no call site.
+// Timestamps are ISO-8601 strings, ids are opaque strings.
+
+export const ROLES = ["owner", "admin", "member", "viewer"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const STATUSES = [
+  "backlog",
+  "todo",
+  "in_progress",
+  "review",
+  "done",
+] as const;
+export type Status = (typeof STATUSES)[number];
+
+export const PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+export type User = {
+  id: string;
+  name: string;
+  /** GitHub login, without the @ */
+  handle: string;
+  email: string;
+};
+
+export type Workspace = {
+  id: string;
+  /** URL segment, e.g. "oss-house" */
+  slug: string;
+  name: string;
+  createdAt: string;
+};
+
+export type Membership = {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  role: Role;
+  joinedAt: string;
+};
+
+/** A membership joined with its user, as GET /workspaces/:id/members returns. */
+export type Member = Membership & { user: User };
+
+export type Project = {
+  id: string;
+  workspaceId: string;
+  /** Uppercase task prefix, e.g. "OSS" */
+  key: string;
+  /** URL segment, the lowercase key */
+  slug: string;
+  name: string;
+};
+
+export type Label = {
+  id: string;
+  workspaceId: string;
+  name: string;
+};
+
+export type Task = {
+  id: string;
+  projectId: string;
+  /** Per-project sequence number */
+  number: number;
+  /** Display id: project key + number, e.g. "OSS-12" */
+  identifier: string;
+  title: string;
+  /** Markdown */
+  description: string;
+  status: Status;
+  priority: Priority;
+  labelIds: string[];
+  assigneeId: string | null;
+  /** Fractional-index string; orders tasks inside a status column */
+  rank: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Invite = {
+  id: string;
+  workspaceId: string;
+  kind: "link" | "github";
+  /** Set when kind is "github" */
+  githubHandle: string | null;
+  role: Exclude<Role, "owner">;
+  token: string;
+  createdAt: string;
+};
+
+export type CreateTaskInput = {
+  title: string;
+  status?: Status;
+  priority?: Priority;
+  description?: string;
+  labelIds?: string[];
+  assigneeId?: string | null;
+  /** Defaults to the end of the status column */
+  rank?: string;
+};
+
+export type UpdateTaskInput = Partial<
+  Pick<
+    Task,
+    "title" | "description" | "priority" | "labelIds" | "assigneeId" | "status"
+  >
+>;
+
+export type CreateInviteInput = {
+  kind: Invite["kind"];
+  role: Invite["role"];
+  githubHandle?: string;
+};

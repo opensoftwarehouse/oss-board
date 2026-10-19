@@ -1,0 +1,289 @@
+import { describe, expect, it, vi } from "vitest";
+import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
+import { type RealtimeEvent, topics } from "@/lib/realtime/types";
+import { ApiError } from "./client";
+import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
+import { createSeed } from "./seed";
+
+const make = (options: ConstructorParameters<typeof MockApi>[0] = {}) => {
+  const persistence = options.persistence ?? new MemoryPersistence();
+  const bus = new MemoryBus();
+  const realtime = new MemoryRealtime(bus);
+  const peer = new MemoryRealtime(bus);
+  const api = new MockApi({ latencyMs: 0, persistence, realtime, ...options });
+  const events: RealtimeEvent[] = [];
+  const listen = (topic: string) =>
+    peer.subscribe(topic, (e) => events.push(e));
+  return { api, persistence, peer, events, listen };
+};
+
+describe("MockApi seed", () => {
+  it("serves a realistic workspace", async () => {
+    const { api } = make();
+    const [workspaces, me] = await Promise.all([
+      api.listWorkspaces(),
+      api.getMe(),
+    ]);
+    expect(workspaces.map((w) => w.slug)).toEqual(["oss-house", "personal"]);
+    expect(me.name).toBe("Diório");
+
+    const projects = await api.listProjects("w_oss");
+    expect(projects.map((p) => p.key)).toEqual(["OSS", "ECH", "SIT"]);
+
+    let total = 0;
+    for (const p of [...projects, ...(await api.listProjects("w_me"))]) {
+      total += (await api.listTasks(p.id)).length;
+    }
+    expect(total).toBeGreaterThanOrEqual(30);
+
+    const members = await api.listMembers("w_oss");
+    expect(members.find((m) => m.user.name === "Diório")?.role).toBe("owner");
+    expect(members.find((m) => m.user.name === "Luan")?.role).toBe("admin");
+  });
+
+  it("returns tasks in rank order with display ids", async () => {
+    const { api } = make();
+    const tasks = await api.listTasks("p_oss");
+    const ranks = tasks.map((t) => t.rank);
+    expect([...ranks].sort()).toEqual(ranks);
+    expect(tasks[0].identifier).toMatch(/^OSS-\d+$/);
+  });
+});
+
+describe("MockApi task mutations", () => {
+  it("creates a task at the end of its column and publishes task.created", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    const column = (await api.listTasks("p_oss")).filter(
+      (t) => t.status === "todo",
+    );
+    const task = await api.createTask("p_oss", {
+      title: "  New one ",
+      status: "todo",
+    });
+
+    expect(task.title).toBe("New one");
+    expect(task.identifier).toBe("OSS-13");
+    expect(task.number).toBe(13);
+    expect(task.rank > (column.at(-1)?.rank ?? "")).toBe(true);
+    expect(events).toEqual([{ type: "task.created", task }]);
+  });
+
+  it("rejects an empty title", async () => {
+    const { api } = make();
+    await expect(
+      api.createTask("p_oss", { title: "  " }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("moves one task and leaves every other task untouched", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    const before = await api.listTasks("p_oss");
+    const moved = await api.moveTask("t_oss_9", "done", "a5");
+    const after = await api.listTasks("p_oss");
+
+    expect(moved).toMatchObject({ status: "done", rank: "a5" });
+    for (const task of after.filter((t) => t.id !== "t_oss_9")) {
+      expect(task).toEqual(before.find((t) => t.id === task.id));
+    }
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "task.updated",
+      task: { id: "t_oss_9" },
+    });
+  });
+
+  it("updates fields and bumps updatedAt", async () => {
+    let now = new Date("2026-11-01T00:00:00Z");
+    const { api } = make({ now: () => now });
+    const before = await api.getTask("t_oss_2");
+    now = new Date("2026-11-02T00:00:00Z");
+    const after = await api.updateTask("t_oss_2", {
+      priority: "low",
+      labelIds: [],
+    });
+    expect(after.priority).toBe("low");
+    expect(after.labelIds).toEqual([]);
+    expect(after.updatedAt > before.updatedAt).toBe(true);
+    expect(after.createdAt).toBe(before.createdAt);
+  });
+
+  it("deletes and restores a task with its id, number and rank", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    const original = await api.getTask("t_oss_3");
+    await api.deleteTask("t_oss_3");
+    await expect(api.getTask("t_oss_3")).rejects.toMatchObject({ status: 404 });
+    await api.restoreTask(original);
+    expect(await api.getTask("t_oss_3")).toEqual(original);
+    expect(events.map((e) => e.type)).toEqual(["task.deleted", "task.created"]);
+  });
+
+  it("never reuses a task number after a delete", async () => {
+    const { api } = make();
+    await api.deleteTask("t_oss_12");
+    const next = await api.createTask("p_oss", { title: "after delete" });
+    expect(next.number).toBe(13);
+  });
+});
+
+describe("MockApi persistence and failures", () => {
+  it("two instances on one store see each other's writes (two tabs)", async () => {
+    const persistence = new MemoryPersistence();
+    const a = new MockApi({ latencyMs: 0, persistence });
+    const b = new MockApi({ latencyMs: 0, persistence });
+    await a.createTask("p_oss", { title: "from a" });
+    const seen = await b.listTasks("p_oss");
+    expect(seen.some((t) => t.title === "from a")).toBe(true);
+    const next = await b.createTask("p_oss", { title: "from b" });
+    expect(next.number).toBe(14);
+  });
+
+  it("falls back to memory when localStorage throws", async () => {
+    const blocked = () => {
+      throw new Error("blocked");
+    };
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: blocked,
+        setItem: blocked,
+        removeItem: blocked,
+      },
+    });
+    try {
+      const api = new MockApi({
+        latencyMs: 0,
+        persistence: new LocalStoragePersistence("k"),
+      });
+      await api.createTask("p_oss", { title: "kept in memory" });
+      const tasks = await api.listTasks("p_oss");
+      expect(tasks.some((t) => t.title === "kept in memory")).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("resetDemo restores the seed and announces it", async () => {
+    const { api, events, listen } = make();
+    listen(topics.demo);
+    await api.createTask("p_oss", { title: "temp" });
+    await api.resetDemo();
+    expect((await api.listTasks("p_oss")).some((t) => t.title === "temp")).toBe(
+      false,
+    );
+    expect(events).toEqual([{ type: "demo.reset" }]);
+  });
+
+  it("failNext rejects once, then recovers", async () => {
+    const { api } = make();
+    api.failNext("moveTask");
+    await expect(api.moveTask("t_oss_9", "done", "a5")).rejects.toBeInstanceOf(
+      ApiError,
+    );
+    await expect(api.moveTask("t_oss_9", "done", "a5")).resolves.toMatchObject({
+      status: "done",
+    });
+  });
+
+  it("applies the configured latency", async () => {
+    vi.useFakeTimers();
+    try {
+      const api = new MockApi({ latencyMs: 120 });
+      let done = false;
+      api.getMe().then(() => {
+        done = true;
+      });
+      await vi.advanceTimersByTimeAsync(119);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("MockApi roles", () => {
+  const actAs = (userId: string) => {
+    const persistence = new MemoryPersistence();
+    const db = createSeed();
+    db.meId = userId;
+    persistence.write(db);
+    return new MockApi({ latencyMs: 0, persistence });
+  };
+
+  it("lets a viewer read but not write", async () => {
+    const api = actAs("u_caio");
+    expect((await api.listTasks("p_oss")).length).toBeGreaterThan(0);
+    await expect(
+      api.createTask("p_oss", { title: "nope" }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(api.moveTask("t_oss_9", "done", "a5")).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("lets an owner change roles and publishes member.updated", async () => {
+    const { api, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const member = await api.updateMemberRole("m_4", "member");
+    expect(member.role).toBe("member");
+    expect(events).toEqual([{ type: "member.updated", member }]);
+  });
+
+  it("keeps the last owner in place", async () => {
+    const { api } = make();
+    await expect(api.updateMemberRole("m_1", "admin")).rejects.toMatchObject({
+      status: 409,
+      code: "last_owner",
+    });
+  });
+
+  it("stops an admin from touching an owner or promoting to owner", async () => {
+    const api = actAs("u_luan"); // admin
+    await expect(api.updateMemberRole("m_1", "member")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(api.updateMemberRole("m_3", "owner")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(api.updateMemberRole("m_3", "admin")).resolves.toMatchObject({
+      role: "admin",
+    });
+  });
+
+  it("creates and revokes invites by link and by GitHub handle", async () => {
+    const { api, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const link = await api.createInvite("w_oss", {
+      kind: "link",
+      role: "member",
+    });
+    const gh = await api.createInvite("w_oss", {
+      kind: "github",
+      role: "viewer",
+      githubHandle: "@octocat",
+    });
+    expect(gh.githubHandle).toBe("octocat");
+    expect(link.githubHandle).toBeNull();
+    expect((await api.listInvites("w_oss")).map((i) => i.id)).toEqual([
+      link.id,
+      gh.id,
+    ]);
+    await api.revokeInvite(link.id);
+    expect((await api.listInvites("w_oss")).map((i) => i.id)).toEqual([gh.id]);
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "invite.created",
+      "invite.revoked",
+    ]);
+    await expect(
+      api.createInvite("w_oss", {
+        kind: "github",
+        role: "member",
+        githubHandle: "not valid!",
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+});
