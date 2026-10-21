@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { card, column, drag, openBoard } from "./helpers";
 
 test("board loads with five columns and seeded counts", async ({ page }) => {
@@ -33,6 +33,48 @@ test("dragging a card to another column persists after reload", async ({
     column(page, "done").locator("[data-identifier='OSS-9']"),
   ).toBeVisible();
   await expect(page.getByTestId("count-done")).toHaveText("2");
+});
+
+/** Records whether a check pop ever ran, since it only lasts a moment. */
+async function watchCheckPop(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { popped: boolean };
+    w.popped = false;
+    new MutationObserver(() => {
+      if (document.querySelector(".check-pop")) w.popped = true;
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { popped: boolean }).popped);
+}
+
+test("a card dropped into Done by pointer pops its check", async ({ page }) => {
+  await openBoard(page);
+  const popped = await watchCheckPop(page);
+  await drag(page, card(page, "OSS-9"), column(page, "done"));
+  await expect(
+    column(page, "done").locator("[data-identifier='OSS-9']"),
+  ).toBeVisible();
+  expect(await popped()).toBe(true);
+});
+
+test("moving a card to Done from the keyboard does not pop", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const popped = await watchCheckPop(page);
+  await page.keyboard.press("j");
+  await expect(card(page, "OSS-9")).toBeFocused();
+  await page.keyboard.press("5");
+  await expect(
+    column(page, "done").locator("[data-identifier='OSS-9']"),
+  ).toBeVisible();
+  await page.waitForTimeout(100);
+  expect(await popped()).toBe(false);
 });
 
 test("dragging into an empty column works", async ({ page }) => {

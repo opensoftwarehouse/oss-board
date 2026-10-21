@@ -172,12 +172,24 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const columns = useMemo(() => groupByStatus(tasks), [tasks]);
   const [composer, setComposer] = useState<Status | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
+  // How the live drag started; the board's data-drag-input lets CSS skip the
+  // lift for keyboard drags, and a key pressed mid-drag does not change it
+  const [dragInput, setDragInput] = useState<"pointer" | "keyboard" | null>(
+    null,
+  );
+  const dragging = dragInput !== null;
   // While a drag is live the columns render from this id layout, which the
   // drag's own events rearrange; the query cache is only touched on drop.
   const [layout, setLayout] = useState<Record<Status, string[]> | null>(null);
   const layoutRef = useRef<Record<Status, string[]> | null>(null);
   const lastDragEnd = useRef(0);
+  // A card dropped into Done by pointer pops its check once
+  const [landedId, setLandedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!landedId) return;
+    const id = setTimeout(() => setLandedId(null), 400);
+    return () => clearTimeout(id);
+  }, [landedId]);
 
   const focusedTask = tasks.find((task) => task.id === focusedId);
   const openLive = tasks.find((task) => task.identifier === param.task);
@@ -403,7 +415,11 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const userById = new Map(members.map((m) => [m.userId, m.user]));
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="board">
+    <div
+      className="relative flex min-h-0 flex-1 flex-col"
+      data-testid="board"
+      data-drag-input={dragInput ?? undefined}
+    >
       <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4">
         <div className="flex items-baseline gap-3">
           <h1 className="font-semibold text-sm tracking-tight">
@@ -456,7 +472,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           sensors={sensors}
           plugins={plugins}
           onDragStart={() => {
-            setDragging(true);
+            setDragInput(viaKeyboard() ? "keyboard" : "pointer");
             const initial = Object.fromEntries(
               STATUSES.map((st) => [st, columns[st].map((x) => x.id)]),
             ) as Record<Status, string[]>;
@@ -472,7 +488,8 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           onDragEnd={(event) => {
             const final = layoutRef.current;
             layoutRef.current = null;
-            setDragging(false);
+            const byPointer = dragInput === "pointer";
+            setDragInput(null);
             lastDragEnd.current = Date.now();
             const { source } = event.operation;
             const id = source?.id;
@@ -495,6 +512,13 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
                   const rank = rankForMove(shownColumn, task.id, index);
                   move.mutate({ id: task.id, status, rank });
                   setFocusedId(task.id);
+                  if (
+                    status === "done" &&
+                    task.status !== "done" &&
+                    byPointer
+                  ) {
+                    setLandedId(task.id);
+                  }
                 }
               }
             }
@@ -502,7 +526,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             setLayout(null);
           }}
         >
-          <div className="grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-px overflow-x-auto bg-border">
+          <div className="grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
             {STATUSES.map((status) => (
               <BoardColumn
                 key={status}
@@ -530,6 +554,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
                         : undefined
                     }
                     selected={openLive?.id === task.id}
+                    landed={landedId === task.id}
                     draggable={canEdit}
                     onOpen={(clicked) => {
                       // a drop should not also count as a click

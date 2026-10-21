@@ -41,11 +41,11 @@ export function BoardColumn({
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-col bg-background"
+      className="flex min-h-0 min-w-0 flex-col rounded-lane bg-foreground/[0.03]"
       aria-label={name}
       data-column={status}
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+      <header className="flex h-10 shrink-0 items-center gap-2 px-3">
         <StatusIcon status={status} />
         <h2 className="label flex-1 truncate text-[0.6875rem]">{name}</h2>
         <span
@@ -65,7 +65,7 @@ export function BoardColumn({
               type="button"
               onClick={onCompose}
               aria-label={t.components.board.column.addIn({ status: name })}
-              className="-mr-1 grid size-6 place-items-center text-muted-foreground hover:bg-foreground/6 hover:text-foreground"
+              className="-mr-1 grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-foreground/6 hover:text-foreground"
             >
               <Plus className="size-3.5" />
             </button>
@@ -73,13 +73,13 @@ export function BoardColumn({
         )}
       </header>
 
-      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto">
-        <div>{children}</div>
+      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto px-1.5">
+        <div className="flex flex-col gap-1.5">{children}</div>
         {composing && (
           <Composer onCreate={onCreate} onClose={onCloseComposer} />
         )}
         {count === 0 && !composing && (
-          <p className="label px-3 py-4 text-[0.625rem] text-muted-foreground/70">
+          <p className="label px-1.5 py-4 text-[0.625rem] text-muted-foreground/70">
             {t.components.board.column.empty}
           </p>
         )}
@@ -87,7 +87,7 @@ export function BoardColumn({
           <button
             type="button"
             onClick={onCompose}
-            className="label flex h-9 w-full items-center gap-2 px-3 text-[0.6875rem] text-muted-foreground hover:bg-foreground/4 hover:text-foreground"
+            className="label mt-1.5 flex h-9 w-full items-center gap-2 rounded-card px-3 text-[0.6875rem] text-muted-foreground hover:bg-foreground/4 hover:text-foreground"
           >
             <Plus className="size-3.5" />
             {t.components.board.column.add}
@@ -125,7 +125,7 @@ function Composer({
   };
 
   return (
-    <div className="border-b bg-foreground/4 px-3 py-2.5">
+    <div className="mt-1.5 rounded-card border bg-background px-3 py-2.5">
       <input
         ref={ref}
         value={title}
