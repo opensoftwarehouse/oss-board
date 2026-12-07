@@ -9,6 +9,7 @@ The mock defines what the API serves (`apps/web/src/lib/api/client.ts`), so mist
 1. **Realtime events match ADR 0003.** Today `RealtimeEvent` has no `id`, `version` or `actorId`. Without `version` a late event overwrites newer data; without `id` there is no dedupe. Add them to the envelope and make the cache patches ignore stale versions.
 2. **Restore by id.** `restoreTask(task)` sends the whole task back and the mock stores it as is. A real server cannot trust a client-sent id, number, rank and dates. Use a soft delete (`deleted_at`) and `POST /tasks/:id/restore` with no body.
 3. **Missing routes** in `ApiClient`: create workspace, create project, accept invite, list/create/revoke PATs.
+4. **Send only what the screen needs.** The board and the palette never show a description, yet `listTasks` returns it for every task. Lists return the card fields only; `getTask` returns the description when the panel opens. Realtime events carry the changed fields plus `version`, not the whole task. The board loads faster, events stay small, and with Postgres `LISTEN/NOTIFY` later they fit its 8000-byte limit.
 
 ## Phase 0 — Skeleton
 
@@ -54,11 +55,13 @@ The mock defines what the API serves (`apps/web/src/lib/api/client.ts`), so mist
 - `/mcp` with `rmcp`, Bearer PAT, the v0 tools calling the same services as REST.
 - Agents show up on the board through realtime events (what they are doing, on which task). The demo layer (ADR 0016) is deleted.
 
-## Phase 6 — Encryption (open question 4)
+## Encryption (ADR 0019)
 
-Already true from phase 0: TLS in transit, Neon encrypts disks, secrets and tokens hashed. That stops a stolen disk or leaked dump, not whoever runs the server.
+Not a phase of its own; it lands with the tables it protects.
 
-"Not even us" means end-to-end encryption: the browser encrypts, the server stores and relays ciphertext. Realtime keeps working (events carry ciphertext, clients decrypt), but the server, search and MCP agents cannot read those fields. So E2EE only on fields marked private. Blocked on the list of fields; then an ADR and a vetted library (WebCrypto / libsodium).
+- Phase 0: the `crypto` module (AES-256-GCM, key ids, `DATA_KEYS`) with tests, and hashing for tokens.
+- Phase 1: encrypted columns for the private fields in ADR 0019, as `bytea`.
+- Phase 2: check what Better Auth stores (email, GitHub tokens, IP, user agent) and drop or encrypt it.
 
 ## Later
 
