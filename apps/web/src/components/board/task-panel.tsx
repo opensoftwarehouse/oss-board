@@ -1,8 +1,17 @@
 "use client";
 
-import { Trash2, X } from "lucide-react";
+import {
+  CircleDashed,
+  SignalHigh,
+  Tag,
+  Trash2,
+  UserRound,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PriorityIcon, StatusIcon } from "@/components/icons";
+import { Landscape } from "@/components/scene/landscape";
+import { pickLandscape } from "@/components/scene/landscapes";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,10 +35,12 @@ import {
   type UpdateTaskInput,
 } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { LabelTag } from "./label-tag";
 import { Markdown } from "./markdown";
 
+// a value is a soft pill that lights on hover, never a table cell
 const trigger =
-  "flex min-h-8 w-full items-center gap-2 px-2 text-left text-[0.8125rem] hover:bg-foreground/5 disabled:opacity-100 disabled:hover:bg-transparent";
+  "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[0.8125rem] hover:bg-foreground/6 data-popup-open:bg-foreground/8 disabled:opacity-100 disabled:hover:bg-transparent";
 
 /** Local draft that follows the server value until the user is editing. */
 function useDraft(value: string) {
@@ -50,13 +61,22 @@ function useDraft(value: string) {
   };
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] items-center border-b">
-      <span className="label px-4 text-[0.625rem] text-muted-foreground">
+    <div className="grid grid-cols-[7rem_1fr] items-center gap-1">
+      <span className="text-muted-foreground flex items-center gap-2 px-2 text-[0.8125rem] [&_svg]:size-3.5">
+        {icon}
         {label}
       </span>
-      <div className="min-w-0 py-1 pr-2">{children}</div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -144,6 +164,7 @@ export function TaskPanel({
     setPreview(task.description.length > 0);
   }, [task.id]);
 
+  const cover = pickLandscape(task.id);
   const locale = useLocale();
   const date = (iso: string) =>
     new Date(iso).toLocaleDateString(locale, {
@@ -160,7 +181,7 @@ export function TaskPanel({
       data-testid="task-panel"
       data-instant={instant || undefined}
       data-exiting={exiting || undefined}
-      className="panel absolute inset-y-0 right-0 z-20 flex w-[min(30rem,100%)] flex-col border-l bg-background outline-none"
+      className="panel task-panel absolute top-2 right-2 bottom-2 z-20 flex w-[min(30rem,calc(100%-1rem))] flex-col overflow-hidden rounded-2xl border outline-none"
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
@@ -174,38 +195,53 @@ export function TaskPanel({
         }
       }}
     >
-      <header className="flex h-9 shrink-0 items-center justify-between border-b pr-1 pl-4">
-        <span className="num text-[0.75rem] text-muted-foreground">
-          {task.identifier}
-        </span>
-        <div className="flex items-center">
-          {canEdit && (
-            <Tip label={t.components.board.panel.delete}>
+      {/* Each task gets its own procedural scene, picked from its id: the
+          same task always opens on the same landscape */}
+      <div className="task-cover">
+        <Landscape
+          key={task.id}
+          name={cover.name}
+          seed={cover.seed}
+          cell={2}
+          className="task-cover__scene"
+        />
+        <header className="relative flex items-center justify-between p-2">
+          <span className="task-cover__glass num px-2 text-[0.75rem]">
+            {task.identifier}
+          </span>
+          <div className="task-cover__glass flex items-center p-0.5">
+            {canEdit && (
+              <Tip label={t.components.board.panel.delete}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t.components.board.panel.delete}
+                  onClick={onDelete}
+                >
+                  <Trash2 />
+                </Button>
+              </Tip>
+            )}
+            <Tip label={t.components.board.panel.close} shortcut="Esc">
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={t.components.board.panel.delete}
-                onClick={onDelete}
+                aria-label={t.components.board.panel.close}
+                onClick={onClose}
               >
-                <Trash2 />
+                <X />
               </Button>
             </Tip>
-          )}
-          <Tip label={t.components.board.panel.close} shortcut="Esc">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t.components.board.panel.close}
-              onClick={onClose}
-            >
-              <X />
-            </Button>
-          </Tip>
-        </div>
-      </header>
+          </div>
+        </header>
+        <span className="task-cover__caption num" aria-hidden>
+          № {String(task.number).padStart(3, "0")} ·{" "}
+          {t.components.board.panel.landscapes[cover.name]}
+        </span>
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="border-b px-4 py-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <div className="px-2 pt-1 pb-4">
           <textarea
             value={title.draft}
             rows={1}
@@ -225,106 +261,115 @@ export function TaskPanel({
                 e.currentTarget.blur();
               }
             }}
-            className="display w-full resize-none bg-transparent text-xl outline-none [field-sizing:content]"
+            className="display [field-sizing:content] w-full resize-none bg-transparent text-2xl outline-none"
           />
         </div>
 
-        <Field label={t.components.board.panel.status}>
-          <PickMenu<Status>
-            value={task.status}
+        <section
+          aria-label={t.components.board.panel.properties}
+          className="bg-foreground/[0.03] grid gap-0.5 rounded-xl p-1 shadow-[inset_0_0_0_1px_var(--border)]"
+        >
+          <Field
             label={t.components.board.panel.status}
-            disabled={!canEdit}
-            onChange={(status) => onUpdate({ status })}
-            options={STATUSES.map((s) => ({
-              value: s,
-              label: t.components.status[s],
-              icon: <StatusIcon status={s} />,
-            }))}
-          />
-        </Field>
-        <Field label={t.components.board.panel.priority}>
-          <PickMenu<Priority>
-            value={task.priority}
-            label={t.components.board.panel.priority}
-            disabled={!canEdit}
-            onChange={(priority) => onUpdate({ priority })}
-            options={PRIORITIES.map((p) => ({
-              value: p,
-              label: t.components.priority[p],
-              icon: <PriorityIcon priority={p} />,
-            }))}
-          />
-        </Field>
-        <Field label={t.components.board.panel.assignee}>
-          <PickMenu<string>
-            value={task.assigneeId ?? "none"}
-            label={t.components.board.panel.assignee}
-            disabled={!canEdit}
-            onChange={(id) =>
-              onUpdate({ assigneeId: id === "none" ? null : id })
-            }
-            options={[
-              { value: "none", label: t.components.unassigned },
-              ...members.map((m) => ({
-                value: m.userId,
-                label: m.user.name,
-                icon: <UserAvatar user={m.user} className="size-4" />,
-              })),
-            ]}
-          />
-        </Field>
-        <Field label={t.components.board.panel.labels}>
-          <Menu>
-            <MenuTrigger
-              className={cn(trigger, "flex-wrap py-1")}
+            icon={<CircleDashed />}
+          >
+            <PickMenu<Status>
+              value={task.status}
+              label={t.components.board.panel.status}
               disabled={!canEdit}
-              aria-label={t.components.board.panel.labels}
-            >
-              {task.labelIds.length === 0 ? (
-                <span className="text-muted-foreground">
-                  {t.components.board.panel.noLabels}
-                </span>
-              ) : (
-                labels
-                  .filter((l) => task.labelIds.includes(l.id))
-                  .map((l) => (
+              onChange={(status) => onUpdate({ status })}
+              options={STATUSES.map((s) => ({
+                value: s,
+                label: t.components.status[s],
+                icon: <StatusIcon status={s} />,
+              }))}
+            />
+          </Field>
+          <Field
+            label={t.components.board.panel.priority}
+            icon={<SignalHigh />}
+          >
+            <PickMenu<Priority>
+              value={task.priority}
+              label={t.components.board.panel.priority}
+              disabled={!canEdit}
+              onChange={(priority) => onUpdate({ priority })}
+              options={PRIORITIES.map((p) => ({
+                value: p,
+                label: t.components.priority[p],
+                icon: <PriorityIcon priority={p} />,
+              }))}
+            />
+          </Field>
+          <Field label={t.components.board.panel.assignee} icon={<UserRound />}>
+            <PickMenu<string>
+              value={task.assigneeId ?? "none"}
+              label={t.components.board.panel.assignee}
+              disabled={!canEdit}
+              onChange={(id) =>
+                onUpdate({ assigneeId: id === "none" ? null : id })
+              }
+              options={[
+                { value: "none", label: t.components.unassigned },
+                ...members.map((m) => ({
+                  value: m.userId,
+                  label: m.user.name,
+                  icon: <UserAvatar user={m.user} className="size-4" />,
+                })),
+              ]}
+            />
+          </Field>
+          <Field label={t.components.board.panel.labels} icon={<Tag />}>
+            <Menu>
+              <MenuTrigger
+                className={cn(trigger, "flex-wrap gap-1 py-1")}
+                disabled={!canEdit}
+                aria-label={t.components.board.panel.labels}
+              >
+                {task.labelIds.length === 0 ? (
+                  <span className="text-muted-foreground">
+                    {t.components.board.panel.noLabels}
+                  </span>
+                ) : (
+                  labels
+                    .filter((l) => task.labelIds.includes(l.id))
+                    .map((l) => <LabelTag key={l.id} label={l} />)
+                )}
+              </MenuTrigger>
+              <MenuPopup align="start" className="min-w-48">
+                {labels.map((l) => (
+                  <MenuCheckboxItem
+                    key={l.id}
+                    checked={task.labelIds.includes(l.id)}
+                    closeOnClick={false}
+                    onCheckedChange={(checked) =>
+                      onUpdate({
+                        labelIds: checked
+                          ? [...task.labelIds, l.id]
+                          : task.labelIds.filter((id) => id !== l.id),
+                      })
+                    }
+                  >
                     <span
-                      key={l.id}
-                      className="label px-1.5 text-[0.625rem] leading-4 shadow-[inset_0_0_0_1px_var(--border)]"
-                    >
-                      {l.name}
-                    </span>
-                  ))
-              )}
-            </MenuTrigger>
-            <MenuPopup align="start" className="min-w-48">
-              {labels.map((l) => (
-                <MenuCheckboxItem
-                  key={l.id}
-                  checked={task.labelIds.includes(l.id)}
-                  closeOnClick={false}
-                  onCheckedChange={(checked) =>
-                    onUpdate({
-                      labelIds: checked
-                        ? [...task.labelIds, l.id]
-                        : task.labelIds.filter((id) => id !== l.id),
-                    })
-                  }
-                >
-                  {l.name}
-                </MenuCheckboxItem>
-              ))}
-            </MenuPopup>
-          </Menu>
-        </Field>
+                      className="size-2 rounded-full"
+                      style={{ background: `var(--label-${l.color})` }}
+                      aria-hidden
+                    />
+                    {l.name}
+                  </MenuCheckboxItem>
+                ))}
+              </MenuPopup>
+            </Menu>
+          </Field>
+        </section>
 
-        <div className="px-4 py-3">
+        <div className="px-2 pt-6">
           <div className="mb-2 flex items-center justify-between">
-            <span className="label text-[0.625rem] text-muted-foreground">
+            <span className="text-[0.8125rem] font-medium">
               {t.components.board.panel.description}
             </span>
             {canEdit && (
-              <div className="flex">
+              <div className="bg-foreground/5 flex rounded-lg p-0.5">
                 {(
                   [
                     [false, t.components.board.panel.write],
@@ -336,7 +381,7 @@ export function TaskPanel({
                     type="button"
                     aria-pressed={preview === isPreview}
                     onClick={() => setPreview(isPreview)}
-                    className="label h-6 px-2 text-[0.625rem] text-muted-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground"
+                    className="label text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground h-6 rounded-md px-2.5 aria-pressed:shadow-[0_1px_2px_oklch(0_0_0/0.2)]"
                   >
                     {name}
                   </button>
@@ -348,7 +393,7 @@ export function TaskPanel({
             task.description.trim() ? (
               <Markdown source={task.description} />
             ) : (
-              <p className="text-[0.8125rem] text-muted-foreground">
+              <p className="text-muted-foreground text-[0.8125rem]">
                 {t.components.board.panel.nothingToPreview}
               </p>
             )
@@ -366,25 +411,18 @@ export function TaskPanel({
                   onUpdate({ description: description.draft });
                 }
               }}
-              className="w-full resize-y bg-foreground/4 p-2.5 font-mono text-[0.8125rem] leading-relaxed outline-none [field-sizing:content] focus-visible:bg-foreground/6"
+              className="bg-foreground/[0.03] focus-visible:bg-foreground/5 [field-sizing:content] min-h-28 w-full resize-y rounded-xl p-3 font-mono text-[0.8125rem] leading-relaxed shadow-[inset_0_0_0_1px_var(--border)] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--ring)]"
             />
           )}
         </div>
 
-        <dl className="num flex gap-6 border-t px-4 py-3 text-[0.6875rem] text-muted-foreground">
-          <div>
-            <dt className="label text-[0.625rem]">
-              {t.components.board.panel.created}
-            </dt>
-            <dd>{date(task.createdAt)}</dd>
-          </div>
-          <div>
-            <dt className="label text-[0.625rem]">
-              {t.components.board.panel.updated}
-            </dt>
-            <dd>{date(task.updatedAt)}</dd>
-          </div>
-        </dl>
+        <p className="text-muted-foreground px-2 pt-6 text-[0.75rem]">
+          {t.components.board.panel.created}{" "}
+          <span className="num">{date(task.createdAt)}</span>
+          <span className="px-1.5">·</span>
+          {t.components.board.panel.updated}{" "}
+          <span className="num">{date(task.updatedAt)}</span>
+        </p>
       </div>
     </aside>
   );

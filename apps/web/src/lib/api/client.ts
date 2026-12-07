@@ -1,5 +1,6 @@
 import type {
   CreateInviteInput,
+  CreateLabelInput,
   CreateTaskInput,
   Invite,
   Label,
@@ -8,6 +9,7 @@ import type {
   Role,
   Status,
   Task,
+  UpdateLabelInput,
   UpdateTaskInput,
   User,
   Workspace,
@@ -27,6 +29,10 @@ export interface ApiClient {
   listProjects(workspaceId: string): Promise<Project[]>;
   /** GET /workspaces/:id/labels */
   listLabels(workspaceId: string): Promise<Label[]>;
+  /** POST /workspaces/:id/labels */
+  createLabel(workspaceId: string, input: CreateLabelInput): Promise<Label>;
+  /** PATCH /labels/:id */
+  updateLabel(labelId: string, patch: UpdateLabelInput): Promise<Label>;
 
   /** GET /projects/:id/tasks, ordered by rank within each status */
   listTasks(projectId: string): Promise<Task[]>;

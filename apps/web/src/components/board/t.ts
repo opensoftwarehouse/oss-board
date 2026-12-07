@@ -22,6 +22,20 @@ export default {
   card: {
     open: { en: "Open {id}", pt: "Abrir {id}" },
   },
+  agents: {
+    toggle: { en: "Agents", pt: "Agentes" },
+    hint: {
+      en: "Simulated MCP agents working this board (sample)",
+      pt: "Agentes MCP simulados trabalhando neste quadro (exemplo)",
+    },
+    reading: { en: "reading {id}", pt: "lendo {id}" },
+    moving: { en: "moving {id}", pt: "movendo {id}" },
+    labelling: { en: "tagging {id} {label}", pt: "marcando {id} {label}" },
+    prioritising: {
+      en: "raising {id}'s priority",
+      pt: "subindo a prioridade de {id}",
+    },
+  },
   error: {
     title: {
       en: "Could not load the board",
@@ -67,5 +81,15 @@ export default {
     noLabels: { en: "No labels", pt: "Sem etiquetas" },
     created: { en: "Created", pt: "Criada" },
     updated: { en: "Updated", pt: "Atualizada" },
+    properties: { en: "Properties", pt: "Propriedades" },
+    // the cover's caption names the generated scene
+    landscapes: {
+      farm: { en: "Farm", pt: "Fazenda" },
+      industry: { en: "Industry", pt: "Indústria" },
+      cosmos: { en: "Cosmos", pt: "Cosmos" },
+      mountains: { en: "Mountains", pt: "Montanhas" },
+      coast: { en: "Coast", pt: "Litoral" },
+      desert: { en: "Desert", pt: "Deserto" },
+    },
   },
 };

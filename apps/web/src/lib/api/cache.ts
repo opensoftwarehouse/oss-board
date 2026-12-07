@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { byRank } from "@/lib/rank";
 import type { RealtimeEvent } from "@/lib/realtime/types";
-import type { Invite, Member, Task } from "./types";
+import type { Invite, Label, Member, Task } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -33,6 +33,13 @@ export function upsertMember(list: Member[] | undefined, member: Member) {
     : [...list, member];
 }
 
+export function upsertLabel(list: Label[] | undefined, label: Label) {
+  if (!list) return [label];
+  return list.some((l) => l.id === label.id)
+    ? list.map((l) => (l.id === label.id ? label : l))
+    : [...list, label];
+}
+
 export function upsertInvite(list: Invite[] | undefined, invite: Invite) {
   if (!list) return [invite];
   return list.some((i) => i.id === invite.id) ? list : [...list, invite];
@@ -56,6 +63,14 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       const key = keys.tasks(event.projectId);
       if (qc.getQueryData(key)) {
         qc.setQueryData<Task[]>(key, (list) => removeTask(list, event.taskId));
+      }
+      return;
+    }
+    case "label.created":
+    case "label.updated": {
+      const key = keys.labels(event.label.workspaceId);
+      if (qc.getQueryData(key)) {
+        qc.setQueryData<Label[]>(key, (list) => upsertLabel(list, event.label));
       }
       return;
     }

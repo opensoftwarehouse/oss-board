@@ -204,6 +204,32 @@ describe("MockApi persistence and failures", () => {
   });
 });
 
+describe("MockApi labels", () => {
+  it("creates and recolours a label and publishes both", async () => {
+    const { api, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const label = await api.createLabel("w_oss", {
+      name: "  Perf ",
+      color: "teal",
+    });
+    expect(label).toMatchObject({ name: "Perf", color: "teal" });
+    const recoloured = await api.updateLabel(label.id, { color: "pink" });
+    expect(recoloured.color).toBe("pink");
+    expect((await api.listLabels("w_oss")).at(-1)).toEqual(recoloured);
+    expect(events).toEqual([
+      { type: "label.created", label },
+      { type: "label.updated", label: recoloured },
+    ]);
+  });
+
+  it("rejects an empty name", async () => {
+    const { api } = make();
+    await expect(
+      api.updateLabel("l_bug", { name: "   " }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+});
+
 describe("MockApi roles", () => {
   const actAs = (userId: string) => {
     const persistence = new MemoryPersistence();
@@ -222,6 +248,9 @@ describe("MockApi roles", () => {
     await expect(api.moveTask("t_oss_9", "done", "a5")).rejects.toMatchObject({
       status: 403,
     });
+    await expect(
+      api.updateLabel("l_bug", { color: "blue" }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
   it("lets an owner change roles and publishes member.updated", async () => {

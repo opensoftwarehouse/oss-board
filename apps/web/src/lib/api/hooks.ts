@@ -10,15 +10,18 @@ import { useCallback } from "react";
 import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
 import { byRank, rankAtEnd } from "@/lib/rank";
-import { keys, removeTask, upsertTask } from "./cache";
+import { keys, removeTask, upsertLabel, upsertTask } from "./cache";
 import { useServices } from "./context";
 import type {
   CreateInviteInput,
+  CreateLabelInput,
   CreateTaskInput,
+  Label,
   Project,
   Role,
   Status,
   Task,
+  UpdateLabelInput,
   UpdateTaskInput,
 } from "./types";
 
@@ -302,6 +305,64 @@ export function useDeleteTask(projectId: string) {
 }
 
 // ---- members and invites ----------------------------------------------------
+
+export function useCreateLabel(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+
+  return useMutation({
+    mutationFn: (input: CreateLabelInput) =>
+      api.createLabel(workspaceId, input),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
+      const temp: Label = { id: `tmp_${++tempCounter}`, workspaceId, ...input };
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        upsertLabel(list, temp),
+      );
+      return { tempId: temp.id };
+    },
+    onSuccess: (label, _vars, ctx) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        upsertLabel(
+          list?.filter((l) => l.id !== ctx?.tempId),
+          label,
+        ),
+      );
+    },
+    // drop only the temporary label, so realtime labels that arrived
+    // meanwhile survive the rollback
+    onError: (_error, _vars, ctx) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.filter((l) => l.id !== ctx?.tempId),
+      );
+      fail(t.lib.toast.labelFailed);
+    },
+  });
+}
+
+export function useUpdateLabel(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: UpdateLabelInput }) =>
+      api.updateLabel(id, patch),
+    onMutate: async ({ id, patch }) => {
+      await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
+      const previous = qc.getQueryData<Label[]>(keys.labels(workspaceId));
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+      );
+      return { previous };
+    },
+    onError: (_error, _vars, ctx) => {
+      qc.setQueryData(keys.labels(workspaceId), ctx?.previous);
+      fail(t.lib.toast.labelFailed);
+    },
+  });
+}
 
 export function useUpdateMemberRole(workspaceId: string) {
   const qc = useQueryClient();

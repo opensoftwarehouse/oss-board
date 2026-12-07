@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
+import { HeroMark } from "@/components/scene/hero-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
+import { EnterToContinue } from "./enter-to-continue";
+import { TaskChip } from "./task-chip";
+
+const DEMO = "/oss-house/oss";
 
 export async function generateMetadata(): Promise<Metadata> {
   await setLocale();
@@ -19,47 +25,55 @@ function GithubMark() {
 }
 
 export default async function LoginPage() {
-  await setLocale();
+  const locale = await setLocale();
+  const L = t.app.login;
 
   return (
-    <main className="flex min-h-full flex-1 flex-col">
-      <header className="flex h-16 items-center justify-between border-b px-4 sm:px-8">
-        <Logo animate={false} className="[--h:1.75rem]" />
+    <main className="flex min-h-full flex-1 flex-col overflow-x-clip">
+      <header className="hero-gutter mx-auto flex h-16 w-full max-w-[calc(1240px+2*var(--hero-g))] items-center justify-between">
+        <Logo animate={false} className="[--h:1.5rem]" />
         <div className="flex items-center gap-1">
-          <LocaleToggle
-            locale={await setLocale()}
-            labels={t.components.language}
-          />
+          <LocaleToggle locale={locale} labels={t.components.language} />
           <ThemeToggle labels={t.components.theme} />
         </div>
       </header>
 
-      <div className="grid flex-1 grid-cols-1 gap-px bg-border lg:grid-cols-[1fr_28rem]">
-        <section className="flex min-h-[40vh] flex-col justify-between bg-background p-6 sm:p-10">
-          <p className="label text-muted-foreground">{t.app.login.sample}</p>
-          <div>
-            <h1 className="display max-w-[14ch] text-5xl sm:text-7xl">
-              {t.app.login.title}
-            </h1>
-            <p className="mt-6 max-w-[46ch] text-muted-foreground">
-              {t.app.login.lead}
-            </p>
-          </div>
+      {/* The landing's first viewport: the claim left, the snake over a
+          procedural dither field right */}
+      <div className="hero">
+        <section className="hero-copy">
+          <h1 className="display text-[clamp(2.75rem,5.6vw,4.75rem)]">
+            <span className="hero-line" style={{ "--i": 0 } as CSSProperties}>
+              <span>
+                {L.title} <TaskChip />
+              </span>
+            </span>
+            <span
+              className="hero-line text-muted-foreground"
+              style={{ "--i": 1 } as CSSProperties}
+            >
+              <span>{L.titleRest}</span>
+            </span>
+          </h1>
+          <p className="hero-lead">{L.lead}</p>
+          <Link href={DEMO} className="btn btn-primary hero-cta">
+            <GithubMark />
+            {L.github}
+            <kbd aria-hidden>↵</kbd>
+          </Link>
+          <p className="hero-note">
+            <span className="hero-note__live">
+              <i aria-hidden />
+              {L.sample}
+            </span>
+            <span className="hero-note__text">{L.demo}</span>
+          </p>
+          <EnterToContinue href={DEMO} />
         </section>
 
-        <section className="flex flex-col justify-end gap-4 bg-background p-6 sm:p-10">
-          <Link
-            href="/oss-house/oss"
-            className="btn btn-brand w-full"
-            data-press
-          >
-            <GithubMark />
-            {t.app.login.github}
-          </Link>
-          <p className="text-[0.8125rem] text-muted-foreground">
-            {t.app.login.demo}
-          </p>
-        </section>
+        <div className="hero-mark-slot">
+          <HeroMark className="w-full max-w-[640px]" />
+        </div>
       </div>
     </main>
   );

@@ -2,6 +2,7 @@
 
 import { Copy, Link2, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { SettingsHeader } from "@/components/settings/settings-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -56,12 +57,10 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-4xl">
-        <header className="border-b px-4 py-8 sm:px-8">
-          <h1 className="display text-3xl">{t.components.members.title}</h1>
-          <p className="mt-2 text-muted-foreground">
-            {t.components.members.lead}
-          </p>
-        </header>
+        <SettingsHeader
+          title={t.components.members.title}
+          lead={t.components.members.lead}
+        />
 
         {members.isError ? (
           <div className="flex items-center gap-4 border-b px-4 py-6 sm:px-8">
@@ -74,13 +73,13 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="label pl-4 text-[0.625rem] sm:pl-8">
+                <TableHead className="label text-muted-foreground pl-4 sm:pl-8">
                   {t.components.members.table.name}
                 </TableHead>
-                <TableHead className="label text-[0.625rem]">
+                <TableHead className="label text-muted-foreground">
                   {t.components.members.table.role}
                 </TableHead>
-                <TableHead className="label hidden text-[0.625rem] sm:table-cell">
+                <TableHead className="label text-muted-foreground hidden sm:table-cell">
                   {t.components.members.table.joined}
                 </TableHead>
                 <TableHead className="w-12 pr-4 sm:pr-8" />
@@ -107,15 +106,15 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
                           <div className="flex items-center gap-3">
                             <UserAvatar user={m.user} className="size-7" />
                             <div className="min-w-0">
-                              <p className="truncate font-medium text-[0.8125rem]">
+                              <p className="truncate text-[0.8125rem] font-medium">
                                 {m.user.name}
                                 {m.userId === me.data?.id && (
-                                  <span className="label ml-2 text-[0.625rem] text-muted-foreground">
+                                  <span className="tag text-muted-foreground ml-2">
                                     {t.components.members.table.you}
                                   </span>
                                 )}
                               </p>
-                              <p className="num truncate text-[0.6875rem] text-muted-foreground">
+                              <p className="num text-muted-foreground truncate text-[0.6875rem]">
                                 @{m.user.handle}
                               </p>
                             </div>
@@ -127,7 +126,7 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
                               disabled={!editable}
                               aria-label={`${t.components.members.table.role}: ${t.components.role[m.role]}`}
                               className={cn(
-                                "label flex h-7 items-center px-2 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-foreground/5",
+                                "label hover:bg-foreground/5 flex h-7 items-center rounded-md px-2.5 shadow-[inset_0_0_0_1px_var(--border)]",
                                 !editable &&
                                   "shadow-none hover:bg-transparent disabled:opacity-100",
                               )}
@@ -155,7 +154,7 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
                             </MenuPopup>
                           </Menu>
                         </TableCell>
-                        <TableCell className="num hidden text-[0.75rem] text-muted-foreground sm:table-cell">
+                        <TableCell className="num text-muted-foreground hidden text-[0.75rem] sm:table-cell">
                           {new Date(m.joinedAt).toLocaleDateString(locale, {
                             month: "short",
                             year: "numeric",
@@ -183,16 +182,19 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
         )}
 
         <section className="border-t px-4 py-8 sm:px-8">
-          <h2 className="label mb-4 text-muted-foreground">
+          <h2 className="mb-4 text-[0.9375rem] font-medium">
             {t.components.members.roles.title}
           </h2>
-          <dl className="grid gap-px bg-border sm:grid-cols-2">
+          <dl className="grid gap-2 sm:grid-cols-2">
             {ROLES.map((role) => (
-              <div key={role} className="bg-background p-4">
-                <dt className="label text-[0.6875rem]">
+              <div
+                key={role}
+                className="bg-card rounded-xl p-4 shadow-[inset_0_0_0_1px_var(--border)]"
+              >
+                <dt className="text-[0.8125rem] font-medium">
                   {t.components.role[role]}
                 </dt>
-                <dd className="mt-1.5 text-[0.8125rem] text-muted-foreground">
+                <dd className="text-muted-foreground mt-1.5 text-[0.8125rem]">
                   {t.components.members.roles[role]}
                 </dd>
               </div>
@@ -238,23 +240,23 @@ function InviteSection({
 
   return (
     <section className="border-t px-4 py-8 sm:px-8">
-      <h2 className="label mb-4 text-muted-foreground">
+      <h2 className="mb-4 text-[0.9375rem] font-medium">
         {t.components.members.invite.title}
       </h2>
       {!canInvite ? (
-        <p className="text-[0.8125rem] text-muted-foreground">
+        <p className="text-muted-foreground text-[0.8125rem]">
           {t.components.members.invite.onlyAdmins}
         </p>
       ) : (
         <>
-          <div className="mb-4 flex">
+          <div className="mb-4 flex w-fit rounded-lg p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
             {(["link", "github"] as const).map((k) => (
               <button
                 key={k}
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className="label h-8 px-3 text-[0.6875rem] text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] aria-pressed:bg-foreground aria-pressed:text-background"
+                className="label text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground h-7 rounded-md px-3"
               >
                 {t.components.members.invite[k]}
               </button>
@@ -287,7 +289,7 @@ function InviteSection({
             )}
             <Menu>
               <MenuTrigger
-                className="label flex h-9 items-center px-3 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-foreground/5"
+                className="hover:bg-foreground/5 flex h-9 items-center rounded-lg px-3 text-[0.8125rem] font-medium shadow-[inset_0_0_0_1px_var(--border)]"
                 aria-label={t.components.members.invite.role}
               >
                 {t.components.role[role]}
@@ -305,7 +307,10 @@ function InviteSection({
                 </MenuRadioGroup>
               </MenuPopup>
             </Menu>
-            <button type="submit" className="btn btn-brand h-9 px-4">
+            <button
+              type="submit"
+              className="btn btn-primary h-9 px-4 text-[0.8125rem]"
+            >
               {kind === "link" ? (
                 <>
                   <Link2 className="size-3.5" />
@@ -319,11 +324,11 @@ function InviteSection({
         </>
       )}
 
-      <h3 className="label mt-8 mb-2 text-[0.6875rem] text-muted-foreground">
+      <h3 className="label text-muted-foreground mt-8 mb-2">
         {t.components.members.invite.pending}
       </h3>
       {invites.length === 0 ? (
-        <p className="text-[0.8125rem] text-muted-foreground">
+        <p className="text-muted-foreground text-[0.8125rem]">
           {t.components.members.invite.none}
         </p>
       ) : (
@@ -335,7 +340,7 @@ function InviteSection({
                   ? `@${invite.githubHandle}`
                   : t.components.members.invite.anyone}
               </span>
-              <span className="label text-[0.625rem] text-muted-foreground">
+              <span className="label text-muted-foreground">
                 {t.components.role[invite.role]}
               </span>
               {invite.kind === "link" && (

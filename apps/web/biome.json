@@ -10,12 +10,15 @@
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2 },
   "javascript": { "formatter": { "quoteStyle": "double" } },
   "css": { "parser": { "tailwindDirectives": true } },
+  "markdown": { "formatter": { "enabled": false } },
   "linter": {
     "enabled": true,
     "domains": { "next": "recommended", "react": "recommended" },
     "rules": {
       "preset": "recommended",
-      "nursery": { "useSortedClasses": { "level": "warn", "fix": "safe" } }
+      "nursery": {
+        "useTailwindSortedClasses": { "level": "warn", "fix": "safe" }
+      }
     }
   },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },

@@ -1,10 +1,12 @@
-import type { Invite, Member, Task } from "@/lib/api/types";
+import type { Invite, Label, Member, Task } from "@/lib/api/types";
 
 /** Events the API publishes after every mutation. */
 export type RealtimeEvent =
   | { type: "task.created"; task: Task }
   | { type: "task.updated"; task: Task }
   | { type: "task.deleted"; taskId: string; projectId: string }
+  | { type: "label.created"; label: Label }
+  | { type: "label.updated"; label: Label }
   | { type: "member.updated"; member: Member }
   | { type: "member.removed"; membershipId: string; workspaceId: string }
   | { type: "invite.created"; invite: Invite }

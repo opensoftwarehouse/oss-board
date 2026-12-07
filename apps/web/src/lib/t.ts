@@ -19,6 +19,10 @@ export default {
       en: "Could not delete the task",
       pt: "Não foi possível excluir a tarefa",
     },
+    labelFailed: {
+      en: "Could not save the label",
+      pt: "Não foi possível salvar a etiqueta",
+    },
     roleFailed: {
       en: "Could not change the role",
       pt: "Não foi possível alterar o papel",

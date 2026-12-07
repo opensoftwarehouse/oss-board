@@ -19,7 +19,10 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Board app layer (ADR 0013); the kit's --radius stays near-square */
+  /* sign-in entrance only, as on the landing (ADR 0014) */
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Board app layer (ADR 0013): lanes and cards keep their own radii, apart
+     from the kit's --radius (ADR 0014) */
   --radius-card: 0.75rem;
   --radius-lane: 1rem;
 }
@@ -169,13 +172,13 @@
   }
 }
 
-/* Signal: Motion's night for a software house. A class on <html>, set by
-   next-themes (the system's light or dark until someone picks one). Each theme
-   names its seeds: ground, ink, muted ink, focus, the signal yellow with the
-   ink that sits on it, and the spark (orange, only inside the particle mark).
-   Everything else is derived from those seeds below, so a [data-scheme] scope
-   that re-declares them re-derives its own surfaces and hairlines. Muted ink
-   keeps 4.5:1 on the ground. */
+/* Night (ADR 0014): oss-house's /brand2 direction, the near-black of
+   0.security with one yellow and one orange. A class on <html>, set by
+   next-themes; dark is the default scene. Each theme names its seeds: ground,
+   ink, muted ink, focus, the signal yellow with the ink that sits on it, and
+   the spark (orange). Everything else is derived from those seeds below, so a
+   [data-scheme] scope that re-declares them re-derives its own surfaces and
+   hairlines. Muted ink keeps 4.5:1 on the ground. */
 :root,
 [data-scheme="light"] {
   --background: oklch(0.973 0.003 106);
@@ -186,18 +189,29 @@
   --brand-foreground: oklch(0.18 0.02 90);
   --spark: oklch(0.64 0.19 45);
   --logo-accent: oklch(0.66 0.17 65);
+  /* dither scene dots (components/scene), "r g b" for the canvas */
+  --dither-ink: 112 112 118;
+  --dither-accent: 205 132 18;
+  --card-dither: 24 24 27;
+  --label-l: 0.6;
+  --label-ch: 0.16;
   color-scheme: light;
 }
 .dark,
 [data-scheme="dark"] {
-  --background: oklch(0.135 0.003 250);
-  --foreground: oklch(0.96 0.004 100);
-  --muted-foreground: oklch(0.68 0.006 100);
-  --ring: oklch(0.5 0.006 100);
+  --background: oklch(0.145 0.003 285);
+  --foreground: oklch(0.965 0.003 85);
+  --muted-foreground: oklch(0.72 0.006 285);
+  --ring: oklch(0.88 0.18 94);
   --brand: oklch(0.88 0.18 94);
   --brand-foreground: oklch(0.18 0.02 90);
-  --spark: oklch(0.74 0.17 52);
+  --spark: oklch(0.78 0.16 55);
   --logo-accent: var(--brand);
+  --dither-ink: 154 156 163;
+  --dither-accent: 255 212 4;
+  --card-dither: 255 255 255;
+  --label-l: 0.74;
+  --label-ch: 0.15;
   color-scheme: dark;
 }
 
@@ -205,7 +219,8 @@
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --radius: 0.125rem;
+  /* /brand2's buttons; the kit's sm..4xl radii scale from it */
+  --radius: 0.625rem;
 
   --destructive: var(--color-red-500);
   --destructive-foreground: var(--color-red-700);
@@ -235,7 +250,7 @@
 
 :root,
 [data-scheme] {
-  --card: color-mix(in oklab, var(--background) 96%, var(--foreground));
+  --card: color-mix(in oklab, var(--background) 95%, var(--foreground));
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
@@ -246,7 +261,7 @@
   --muted: color-mix(in oklab, var(--foreground) 5%, transparent);
   --accent: color-mix(in oklab, var(--foreground) 5%, transparent);
   --accent-foreground: var(--foreground);
-  --border: color-mix(in oklab, var(--foreground) 13%, transparent);
+  --border: color-mix(in oklab, var(--foreground) 11%, transparent);
   --input: color-mix(in oklab, var(--foreground) 16%, transparent);
   --code: var(--card);
   --code-foreground: var(--foreground);
@@ -263,6 +278,25 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+}
+
+/* Label and status hues. One lightness and chroma per theme, so no label
+   shouts louder than another; only the hue angle differs. */
+:root,
+[data-scheme] {
+  --label-gray: oklch(var(--label-l) 0.01 285);
+  --label-red: oklch(var(--label-l) var(--label-ch) 22);
+  --label-orange: oklch(var(--label-l) var(--label-ch) 52);
+  --label-yellow: oklch(calc(var(--label-l) + 0.12) var(--label-ch) 94);
+  --label-green: oklch(var(--label-l) var(--label-ch) 150);
+  --label-teal: oklch(var(--label-l) calc(var(--label-ch) * 0.8) 195);
+  --label-blue: oklch(var(--label-l) var(--label-ch) 250);
+  --label-violet: oklch(var(--label-l) var(--label-ch) 295);
+  --label-pink: oklch(var(--label-l) var(--label-ch) 345);
+  /* yellow vanishes on paper; light mode's logo amber stands in */
+  --status-progress: var(--logo-accent);
+  --status-review: var(--label-blue);
+  --status-done: var(--label-green);
 }
 
 @layer base {
@@ -291,6 +325,19 @@
   textarea {
     caret-color: var(--brand);
   }
+  /* Anything you can click says so. Base layer, so a component's own
+     cursor utility (resize handles, a drag in progress) still wins. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  summary,
+  label[for],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"] {
+    cursor: pointer;
+  }
   code,
   kbd,
   samp,
@@ -304,23 +351,30 @@
   }
 }
 
-/* Type and controls. Display is Geist set tight; labels and values are Geist
-   Mono, uppercase and tracked; buttons are square, the primary one a yellow
-   block with a chevron, the rest hairline. */
+/* Type and controls (ADR 0014). Display is Geist 500 set tight, as on
+   /brand2. Labels are quiet sans; Geist Mono is kept for ids, numbers, keys
+   and tags (uppercase, tracked, like /brand2's "made by both"). Buttons are
+   sans with a 10px radius: the primary is an ink fill, the secondary a raised
+   card with an edge. Yellow is an accent, not a button fill. */
 @layer components {
   .display {
     font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    line-height: 1.08;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1.02;
     text-wrap: balance;
   }
   .label {
-    font-family: var(--font-mono);
     font-size: 0.75rem;
     line-height: 1rem;
     font-weight: 500;
-    letter-spacing: 0.12em;
+  }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
   }
   .num {
@@ -331,47 +385,373 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.875rem;
-    height: 3rem;
-    padding-inline: 1.375rem;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding-inline: 1.125rem;
+    border-radius: var(--radius);
+    font-size: 0.9375rem;
     font-weight: 500;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     white-space: nowrap;
     transition:
       background-color 150ms ease,
       color 150ms ease,
       box-shadow 150ms ease,
-      scale 150ms cubic-bezier(0.23, 1, 0.32, 1);
+      scale 150ms var(--ease-out);
     &:active {
-      scale: 0.96;
+      scale: 0.97;
     }
   }
-  .btn-brand {
-    background: var(--brand);
-    color: var(--brand-foreground);
-    @media (hover: hover) {
+  .btn-primary {
+    background: var(--foreground);
+    color: var(--background);
+    @media (hover: hover) and (pointer: fine) {
       &:hover {
-        background: color-mix(in oklab, var(--brand) 86%, white);
+        background: color-mix(
+          in oklab,
+          var(--foreground) 86%,
+          var(--background)
+        );
       }
     }
-  }
-  /* yellow on off-white needs an edge to read as a button */
-  :root:not(.dark) .btn-brand,
-  [data-scheme="light"] .btn-brand {
-    box-shadow: inset 0 0 0 1px
-      color-mix(in oklab, var(--foreground) 16%, transparent);
   }
   .btn-line {
+    background: var(--card);
     box-shadow: inset 0 0 0 1px var(--border);
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       &:hover {
         box-shadow: inset 0 0 0 1px
-          color-mix(in oklab, var(--foreground) 40%, transparent);
+          color-mix(in oklab, var(--foreground) 28%, transparent);
       }
     }
+  }
+}
+
+/* Sign-in hero (login/page.tsx): the landing's first viewport. A page seen
+   about once per session, so it may take more than the 300ms UI budget and
+   carry some delight (ADR 0015). Rhythm, by proximity: headline, 20 to the
+   lead it explains, 32 to the action, 16 to the fine print under it. */
+:root {
+  --hero-g: clamp(20px, 4vw, 64px);
+}
+@layer components {
+  .hero-gutter {
+    padding-inline: var(--hero-g);
+  }
+  .hero {
+    display: grid;
+    flex: 1;
+    align-items: center;
+    gap: 40px;
+    width: 100%;
+    max-width: calc(1240px + 2 * var(--hero-g));
+    margin-inline: auto;
+    padding: clamp(28px, 6vw, 56px) var(--hero-g) 32px;
+    @media (min-width: 1024px) {
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 32px;
+      padding-block: 24px 56px;
+    }
+  }
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .hero-lead {
+    max-width: 44ch;
+    margin-top: 20px;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .hero-cta {
+    margin-top: 32px;
+    width: 100%;
+    @media (min-width: 640px) {
+      width: auto;
+    }
+    & kbd {
+      display: grid;
+      place-items: center;
+      min-width: 1.5rem;
+      height: 1.5rem;
+      margin-right: -0.375rem;
+      border-radius: 6px;
+      background: color-mix(in oklab, var(--background) 10%, transparent);
+      font-size: 0.75rem;
+    }
+  }
+  /* the landing's status chip language: a live dot, a short name in ink,
+     the explanation muted after a hairline */
+  .hero-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 16px;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    color: var(--muted-foreground);
+  }
+  .hero-note__live {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--foreground);
+    font-weight: 500;
+    & i {
+      position: relative;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--label-green);
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: var(--label-green);
+        opacity: 0;
+      }
+    }
+  }
+  /* on a phone the note wraps anyway: stack it, centred under the
+     full-width button, rather than start line two with a hairline */
+  .hero-note__text {
+    @media (min-width: 640px) {
+      padding-left: 10px;
+      box-shadow: inset 1px 0 0 var(--border);
+    }
+  }
+  @media (max-width: 639px) {
+    .hero-note {
+      flex-direction: column;
+      align-self: stretch;
+      text-align: center;
+    }
+  }
+  .hero-mark-slot {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+    max-width: 420px;
+    margin-inline: auto;
+    @media (min-width: 1024px) {
+      justify-items: end;
+      max-width: none;
+      /* the field bleeds toward the viewport edge */
+      margin-right: calc(var(--hero-g) * -0.75);
+    }
+  }
+  .hero-line {
+    display: block;
+    overflow: hidden;
+    /* room for descenders and for the chip's tapping cursor */
+    padding-bottom: 0.16em;
+    margin-bottom: -0.16em;
+    & > span {
+      display: block;
+      text-wrap: balance;
+    }
+    /* line 2's rise leaves a transform, so a stacking context: lift line 1
+       over it or the cursor's tag slides under "without the wait" */
+    &[data-open] {
+      position: relative;
+      z-index: 1;
+      overflow: visible;
+    }
+  }
+  /* The chip sits from cap height to baseline, sized in em of the h1.
+     vertical-align: top + margin measures from the line box, not from the
+     chip's own text baseline, which would hang it below the line. */
+  .hero-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.12em;
+    height: 0.72em;
+    margin: 0.2em 0 0 0.06em;
+    padding-inline: 0.18em 0.22em;
+    vertical-align: top;
+    border-radius: 0.18em;
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--border);
+    letter-spacing: 0;
+  }
+  .hero-chip__check {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 0.3em;
+    height: 0.3em;
+    border-radius: 9999px;
+    background: var(--status-done);
+    color: var(--background);
+    & svg {
+      width: 70%;
+      height: 70%;
+    }
+  }
+  .hero-chip__id {
+    font-size: 0.28em;
+    color: var(--foreground);
+  }
+  /* the agent's cursor: its tip on the chip, its tag trailing */
+  .hero-chip__agent {
+    position: absolute;
+    top: 62%;
+    left: 74%;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1rem;
+    pointer-events: none;
+    filter: drop-shadow(0 4px 10px oklch(0 0 0 / 0.35));
+    & svg {
+      width: 16px;
+      height: 16px;
+    }
+    & > span {
+      margin-top: 12px;
+      padding: 1px 7px;
+      border-radius: 9999px;
+      background: var(--label-orange);
+      color: oklch(0.16 0.01 285);
+      white-space: nowrap;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* entrance: the lines rise out of their masks, then the rest follows in a
+     short stagger; the mark resolves out of a blur */
+  .hero-line > span {
+    animation: hero-line 0.95s var(--ease-expo) calc(60ms + var(--i) * 80ms)
+      both;
+  }
+  .hero-lead,
+  .hero-cta,
+  .hero-note {
+    animation: hero-rise 0.7s var(--ease-out) both;
+  }
+  .hero-lead {
+    animation-delay: 380ms;
+  }
+  .hero-cta {
+    animation-delay: 440ms;
+  }
+  .hero-note {
+    animation-delay: 500ms;
+  }
+  /* the live dot breathes: state, not decoration, and slow enough to ignore */
+  .hero-note__live i::after {
+    animation: live-ping 2.4s var(--ease-out) 1.2s infinite;
+  }
+  .hero-mark-slot .hero-mark__field {
+    animation: hero-fade 1.2s var(--ease-out) 150ms both;
+  }
+  .hero-mark-slot .hero-mark__snake {
+    animation: hero-resolve 0.9s var(--ease-expo) 300ms both;
+  }
+  /* each completion: the id blurs over and the check pops (.check-pop) */
+  .hero-chip__id[data-swap] {
+    animation: chip-id 260ms var(--ease-out);
+  }
+  .hero-chip__agent {
+    animation: agent-loop 2.8s var(--ease-in-out) both;
+  }
+  /* the first visit flies in from off the chip instead of starting on it */
+  .hero-chip__agent[data-first] {
+    animation-name: agent-arrive;
+  }
+  /* the CTA's key cap answers the cursor */
+  @media (hover: hover) and (pointer: fine) {
+    .hero-cta kbd {
+      transition: translate 150ms var(--ease-out);
+    }
+    .hero-cta:hover kbd {
+      translate: 0 -1px;
+    }
+  }
+}
+@keyframes hero-line {
+  from {
+    transform: translateY(108%);
+  }
+}
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes live-ping {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hero-resolve {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    filter: blur(8px);
+  }
+}
+@keyframes chip-id {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(35%);
+  }
+}
+/* 0%: just tapped. Drift off, come back, press at the end: the next
+   completion remounts it at 0%, so the loop is seamless. */
+@keyframes agent-loop {
+  0% {
+    transform: translate(0, 0) scale(0.86);
+    opacity: 1;
+  }
+  8% {
+    transform: translate(2px, 1px) scale(1);
+  }
+  42% {
+    transform: translate(52px, -10px) scale(1);
+  }
+  82% {
+    transform: translate(0, 0) scale(1);
+  }
+  92%,
+  100% {
+    transform: translate(0, 0) scale(0.86);
+  }
+}
+@keyframes agent-arrive {
+  0% {
+    transform: translate(96px, -28px) scale(1);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  82% {
+    transform: translate(0, 0) scale(1);
+  }
+  92%,
+  100% {
+    transform: translate(0, 0) scale(0.86);
   }
 }
 
@@ -636,8 +1016,9 @@ html[data-reveal]::view-transition-new(root) {
 }
 
 /* ---------------------------------------------------------------------------
-   Product UI (the task manager). Everything below is flat, square and
-   hairline-drawn, like the rest of Signal. Only transform and opacity move.
+   Product UI (the task manager). In-flow surfaces stay flat and edge-drawn;
+   only what floats casts a shadow (ADR 0013, 0014). Only transform and
+   opacity move.
    ------------------------------------------------------------------------ */
 
 /* Pressables answer on pointer-down and settle back in 120ms. The scale is
@@ -672,8 +1053,11 @@ html[data-reveal]::view-transition-new(root) {
   }
 }
 
-/* The coss primitives ship soft shadows and radii; Signal has neither. These
-   are unlayered, so they win over the utilities in the copied components. */
+/* The coss primitives keep their radii (they scale from --radius) but drop
+   their light-theme shadows, which read as grey smudges on the night ground.
+   What floats keeps the kit's 1px border and gets /brand2's soft drop.
+   These are unlayered, so they win over the utilities in the copied
+   components. */
 [data-slot="button"],
 [data-slot="button"]::before,
 [data-slot="input"],
@@ -682,26 +1066,14 @@ html[data-reveal]::view-transition-new(root) {
 [data-slot="textarea"]::before,
 [data-slot="select-trigger"],
 [data-slot="select-trigger"]::before,
-[data-slot$="popup"],
 [data-slot$="popup"]::before,
-[data-slot="toast-root"],
-[data-slot="toast-root"]::before,
-[data-slot="command-dialog-popup"],
-[data-slot="command-dialog-popup"]::before,
-[data-slot="avatar"],
 [data-slot="kbd"],
 [data-slot="badge"] {
-  border-radius: 0;
   box-shadow: none;
 }
-/* Board app layer (ADR 0013): avatars on cards are round */
-[data-task-card] [data-slot="avatar"] {
-  border-radius: 9999px;
-}
-[data-slot="toast-root"] {
-  box-shadow: inset 0 0 0 1px var(--border);
-}
+/* toast-popup and command-dialog-popup match the suffix too */
 [data-slot$="popup"] {
+  box-shadow: 0 16px 40px -16px oklch(0 0 0 / 0.5);
   transition-duration: 140ms;
   transition-timing-function: var(--ease-out);
 }
@@ -765,6 +1137,7 @@ html[data-reveal]::view-transition-new(root) {
 
 /* A card being dragged: a stronger edge, nothing else. The plugin moves it. */
 [data-task-card][data-dragging] {
+  cursor: grabbing;
   box-shadow: inset 0 0 0 1px var(--foreground);
   background: var(--card);
   z-index: 20;
@@ -784,6 +1157,7 @@ html[data-reveal]::view-transition-new(root) {
   }
   button:not(:disabled):active,
   [data-press]:active,
+  .btn:active,
   .press:not(:disabled):active {
     scale: 1;
   }
@@ -802,6 +1176,10 @@ html[data-reveal]::view-transition-new(root) {
 /* Solid surfaces: no blur behind overlays; popovers and panels are already
    opaque (card mix of ground and ink). */
 @media (prefers-reduced-transparency: reduce) {
+  .task-cover__glass {
+    backdrop-filter: none;
+    background: var(--card);
+  }
   [data-slot$="backdrop"] {
     backdrop-filter: none;
     background: rgb(0 0 0 / 0.5);
@@ -841,21 +1219,119 @@ html[data-reveal]::view-transition-new(root) {
     > .card-surface::after {
     opacity: 1;
   }
-  .card-spot {
+  /* task-panel.tsx: a floating card like the inset shell, its cover a
+     generated landscape that fades into the panel */
+  .task-panel {
+    background: var(--card);
+    box-shadow: 0 24px 60px -24px oklch(0 0 0 / 0.55);
+  }
+  .task-cover {
+    position: relative;
+    flex-shrink: 0;
+    height: 13rem;
+  }
+  .task-cover__scene {
     position: absolute;
-    top: -5rem;
-    left: -5rem;
-    width: 10rem;
-    height: 10rem;
+    inset: 0;
+    mask-image: linear-gradient(to bottom, #000 72%, transparent);
+    animation: fade-in 300ms var(--ease-out);
+  }
+  /* controls over the scene sit on frosted glass so they stay legible */
+  .task-cover__glass {
+    display: inline-flex;
+    align-items: center;
+    height: 2rem;
+    /* concentric with the card: its 16px radius minus the 8px inset */
+    border-radius: 0.5rem;
+    background: color-mix(in oklab, var(--card) 70%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .task-cover__caption {
+    position: absolute;
+    right: 0.875rem;
+    bottom: 0.5rem;
+    font-size: 0.625rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  /* the board's background field (board-page.tsx): under the header, faint,
+     fading in toward the bottom where the lanes run empty */
+  .board-field {
+    position: absolute;
+    inset: 2.75rem 0 0;
+    width: 100%;
+    height: calc(100% - 2.75rem);
+    pointer-events: none;
+    opacity: 0.16;
+    mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  }
+  /* label-tag.tsx: the hue faint behind, mixed toward ink in front, so the
+     text holds contrast in both themes */
+  .label-tag {
+    background: color-mix(in oklab, var(--c) 16%, transparent);
+    color: color-mix(in oklab, var(--c) 72%, var(--foreground));
+  }
+  /* settings-header.tsx: the field on the right half, fading toward the title */
+  .settings-head__field {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 60%;
+    height: 100%;
+    opacity: 0.4;
+    mask-image: linear-gradient(to left, #000 30%, transparent);
+  }
+  /* demo agents (agents.tsx): a cursor in the agent's hue with a name tag
+     that grows to say what it is doing. agents.tsx moves it via translate. */
+  .agent-cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    filter: drop-shadow(0 4px 10px oklch(0 0 0 / 0.35));
+  }
+  .agent-cursor__tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 12px;
+    max-width: 18rem;
+    padding: 2px 8px;
     border-radius: 9999px;
-    background: radial-gradient(
-      closest-side,
-      color-mix(in oklab, var(--brand) 16%, transparent),
-      transparent
-    );
-    translate: var(--spot-x, 0) var(--spot-y, 0);
-    opacity: 0;
-    transition: opacity 150ms var(--ease-out);
+    background: var(--c);
+    color: oklch(0.16 0.01 285);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+  .agent-cursor__says {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 4px;
+    border-left: 1px solid oklch(0.16 0.01 285 / 0.25);
+    animation: fade-in 150ms var(--ease-out);
+  }
+  /* a live dot on the Agents toggle while they run */
+  .agents-live {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--label-green);
+    box-shadow: 0 0 0 3px
+      color-mix(in oklab, var(--label-green) 25%, transparent);
+  }
+  /* the hover dither (card-dither.tsx): ink dots, faint, fading in */
+  .card-dither {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    opacity: 0.2;
+    animation: card-dither-in 150ms var(--ease-out);
   }
   .check-pop {
     animation: check-pop 280ms var(--ease-out);
@@ -864,7 +1340,7 @@ html[data-reveal]::view-transition-new(root) {
       position: absolute;
       inset: 0;
       border-radius: inherit;
-      box-shadow: 0 0 0 1.5px var(--brand);
+      box-shadow: 0 0 0 1.5px var(--status-done);
       opacity: 0;
       animation: check-ring 280ms var(--ease-out);
     }
@@ -876,11 +1352,6 @@ html[data-reveal]::view-transition-new(root) {
       scale: 1.03;
       rotate: 1.5deg;
     }
-    @media (hover: hover) and (pointer: fine) {
-      [data-task-card]:not([data-dnd-dragging]):hover .card-spot {
-        opacity: 1;
-      }
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .card-surface,
@@ -891,6 +1362,11 @@ html[data-reveal]::view-transition-new(root) {
     .check-pop::after {
       animation: none;
     }
+  }
+}
+@keyframes card-dither-in {
+  from {
+    opacity: 0;
   }
 }
 @keyframes check-pop {

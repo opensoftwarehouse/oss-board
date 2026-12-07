@@ -8,9 +8,12 @@ import {
 } from "@dnd-kit/dom";
 import { move as moveItems } from "@dnd-kit/helpers";
 import { DragDropProvider } from "@dnd-kit/react";
-import { Plus } from "lucide-react";
+import { Bot, Plus } from "lucide-react";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DitherScene } from "@/components/scene/dither-scene";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -37,12 +40,24 @@ import {
 import { can } from "@/lib/api/permissions";
 import { STATUSES, type Status, type Task } from "@/lib/api/types";
 import { resolveShortcut } from "@/lib/board/shortcuts";
+import { whenIdle } from "@/lib/idle";
 import { viaKeyboard } from "@/lib/input-modality";
-import { rankForMove } from "@/lib/rank";
+import { rankAtEnd, rankForMove } from "@/lib/rank";
 import { BoardColumn } from "./board-column";
 import { BoardSkeleton } from "./board-skeleton";
 import { TaskCard } from "./task-card";
-import { TaskPanel } from "./task-panel";
+import { useAgentsToggle } from "./use-agents-toggle";
+
+// Off the first load: the panel opens on a click, so its code (menus,
+// markdown, the landscape) is fetched when the browser is idle; the demo
+// agents only when someone turns them on.
+const loadPanel = () => import("./task-panel");
+const TaskPanel = dynamic(() => loadPanel().then((m) => m.TaskPanel), {
+  ssr: false,
+});
+const AgentLayer = dynamic(() => import("./agents").then((m) => m.AgentLayer), {
+  ssr: false,
+});
 
 /** Reads and writes ?task= without a server round trip. */
 function useTaskParam() {
@@ -183,6 +198,15 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const [layout, setLayout] = useState<Record<Status, string[]> | null>(null);
   const layoutRef = useRef<Record<Status, string[]> | null>(null);
   const lastDragEnd = useRef(0);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [agentsOn, toggleAgents] = useAgentsToggle();
+  useEffect(
+    () =>
+      whenIdle(() => {
+        void loadPanel();
+      }),
+    [],
+  );
   // A card dropped into Done by pointer pops its check once
   const [landedId, setLandedId] = useState<string | null>(null);
   useEffect(() => {
@@ -416,38 +440,69 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
 
   return (
     <div
+      ref={boardRef}
       className="relative flex min-h-0 flex-1 flex-col"
       data-testid="board"
       data-drag-input={dragInput ?? undefined}
     >
-      <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4">
+      <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-5">
         <div className="flex items-baseline gap-3">
-          <h1 className="font-semibold text-sm tracking-tight">
+          <h1 className="text-[0.9375rem] font-medium tracking-tight">
             {project.name}
           </h1>
-          <span className="num text-[0.6875rem] text-muted-foreground">
+          <span className="num text-muted-foreground text-[0.6875rem]">
             {project.key}
           </span>
           {!canEdit && (
-            <span className="label text-[0.625rem] text-muted-foreground">
+            <span className="tag text-muted-foreground">
               {t.components.board.readOnly}
             </span>
           )}
         </div>
         {canEdit && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setComposer("backlog")}
-          >
-            <Plus />
-            <span className="label text-[0.6875rem]">
-              {t.components.board.column.add}
-            </span>
-            <kbd className="label text-[0.625rem] text-muted-foreground">C</kbd>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Tip label={t.components.board.agents.hint}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={agentsOn}
+                onClick={toggleAgents}
+                className="aria-pressed:bg-foreground/8"
+              >
+                <Bot />
+                <span className="text-[0.8125rem]">
+                  {t.components.board.agents.toggle}
+                </span>
+                {agentsOn && <span className="agents-live" aria-hidden />}
+              </Button>
+            </Tip>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setComposer("backlog")}
+            >
+              <Plus />
+              <span className="text-[0.8125rem]">
+                {t.components.board.column.add}
+              </span>
+              <kbd className="num text-muted-foreground text-[0.6875rem]">
+                C
+              </kbd>
+            </Button>
+          </div>
         )}
       </header>
+
+      {/* The landing's living field, turned down: it shows through the lanes
+          and the empty space under them, never behind a card */}
+      <DitherScene
+        className="board-field"
+        scenes={["topo", "mesh", "signal"]}
+        cell={4}
+        fps={10}
+        mask="none"
+        interactive={false}
+      />
 
       {empty ? (
         <div className="grid flex-1 place-items-center p-6">
@@ -526,7 +581,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             setLayout(null);
           }}
         >
-          <div className="grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
+          <div className="relative grid min-h-0 flex-1 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
             {STATUSES.map((status) => (
               <BoardColumn
                 key={status}
@@ -569,6 +624,24 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             ))}
           </div>
         </DragDropProvider>
+      )}
+
+      {agentsOn && canEdit && !empty && (
+        <AgentLayer
+          root={boardRef}
+          tasks={tasks}
+          labels={labels}
+          busy={new Set(openLive ? [openLive.id] : [])}
+          paused={dragging}
+          onMove={(task, to) =>
+            move.mutate({
+              id: task.id,
+              status: to,
+              rank: rankAtEnd(columns[to]),
+            })
+          }
+          onUpdate={(task, patch) => update.mutate({ id: task.id, patch })}
+        />
       )}
 
       {shown && (

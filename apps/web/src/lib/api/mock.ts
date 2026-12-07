@@ -9,14 +9,17 @@ import { can } from "./permissions";
 import { createSeed, type DbState } from "./seed";
 import {
   type CreateInviteInput,
+  type CreateLabelInput,
   type CreateTaskInput,
   type Invite,
+  type Label,
   type Member,
   PRIORITIES,
   type Role,
   STATUSES,
   type Status,
   type Task,
+  type UpdateLabelInput,
   type UpdateTaskInput,
 } from "./types";
 
@@ -53,7 +56,7 @@ export class LocalStoragePersistence implements Persistence {
       const raw = window.localStorage.getItem(this.key);
       if (raw) {
         const parsed = JSON.parse(raw) as DbState;
-        if (parsed?.version === 1) return parsed;
+        if (parsed?.version === 2) return parsed;
       }
     } catch {
       // unavailable or corrupt: use the in-memory copy
@@ -362,6 +365,52 @@ export class MockApi implements ApiClient, DemoControls {
         value: task,
         events: [
           [topics.project(task.projectId), { type: "task.created", task }],
+        ],
+      };
+    });
+  }
+
+  // ---- labels ---------------------------------------------------------
+
+  createLabel(workspaceId: string, input: CreateLabelInput) {
+    return this.write("createLabel", (db) => {
+      this.requireRole(db, workspaceId, can.editTasks);
+      const name = input.name.trim();
+      if (!name) throw new ApiError(422, "invalid", "A label needs a name");
+      const label: Label = {
+        id: `l_${this.newId()}`,
+        workspaceId,
+        name,
+        color: input.color,
+      };
+      db.labels.push(label);
+      return {
+        value: label,
+        events: [
+          [topics.workspace(workspaceId), { type: "label.created", label }],
+        ],
+      };
+    });
+  }
+
+  updateLabel(labelId: string, patch: UpdateLabelInput) {
+    return this.write("updateLabel", (db) => {
+      const label = db.labels.find((l) => l.id === labelId);
+      if (!label) throw new ApiError(404, "not_found", "Label not found");
+      this.requireRole(db, label.workspaceId, can.editTasks);
+      if (patch.name !== undefined) {
+        const name = patch.name.trim();
+        if (!name) throw new ApiError(422, "invalid", "A label needs a name");
+        label.name = name;
+      }
+      if (patch.color) label.color = patch.color;
+      return {
+        value: label,
+        events: [
+          [
+            topics.workspace(label.workspaceId),
+            { type: "label.updated", label },
+          ],
         ],
       };
     });

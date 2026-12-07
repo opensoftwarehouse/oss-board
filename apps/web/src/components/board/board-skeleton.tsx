@@ -6,10 +6,10 @@ const COUNTS = [4, 3, 3, 2, 3];
 export function BoardSkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col" aria-busy="true">
-      <header className="flex h-11 shrink-0 items-center border-b pl-4">
+      <header className="flex h-11 shrink-0 items-center border-b pl-5">
         <Skeleton className="h-4 w-24" />
       </header>
-      <div className="grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-2 overflow-hidden p-2">
+      <div className="grid min-h-0 flex-1 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col gap-2 overflow-hidden p-2">
         {COUNTS.map((count, column) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder
           <div key={column} className="rounded-lane bg-foreground/[0.03]">
@@ -22,7 +22,7 @@ export function BoardSkeleton() {
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder
                   key={row}
-                  className="space-y-2 rounded-card border bg-background px-3 py-2.5"
+                  className="rounded-card bg-background space-y-2 border px-3 py-2.5"
                 >
                   <div className="flex justify-between">
                     <Skeleton className="h-3 w-12" />

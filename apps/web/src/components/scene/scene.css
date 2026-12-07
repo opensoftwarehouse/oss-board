@@ -1,0 +1,81 @@
+.dither-scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.dither-scene[data-mask="radial"] {
+  mask-image: radial-gradient(closest-side, #000 55%, transparent);
+}
+
+/* hero: field behind, crisp snake on top; --lx/--ly come from useParallax */
+.hero-mark {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  --lx: 0px;
+  --ly: 0px;
+}
+.hero-mark__field {
+  position: absolute;
+  inset: 0;
+  translate: calc(var(--lx) / -3) calc(var(--ly) / -3);
+}
+.hero-mark__snake {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38%;
+  height: auto;
+  color: var(--foreground);
+  translate: calc(-50% + var(--lx)) calc(-50% + var(--ly));
+}
+
+/* closing mark: dither resolve overlay, then the crisp children */
+.materialise {
+  position: relative;
+  display: inline-block;
+  --lx: 0px;
+  --ly: 0px;
+  translate: var(--lx) var(--ly);
+}
+.materialise__mark {
+  display: block;
+  transition: opacity 0.55s var(--ease-out);
+}
+.materialise__canvas {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  pointer-events: none;
+  image-rendering: pixelated;
+  transition: opacity 0.55s var(--ease-out);
+}
+.materialise:not([data-state]) .materialise__canvas,
+.materialise[data-state="done"] .materialise__canvas {
+  opacity: 0;
+}
+.materialise[data-state="wait"] .materialise__mark,
+.materialise[data-state="play"] .materialise__mark {
+  opacity: 0;
+}
+.materialise[data-state="play"] .materialise__mark,
+.materialise[data-state="wait"] .materialise__canvas {
+  transition: none;
+}
+
+/* footer wordmark: the field shows through the letters */
+.wordmark-fill {
+  width: 100%;
+  aspect-ratio: 476 / 192;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+.wordmark-fill__field {
+  width: 100%;
+  height: 100%;
+}
