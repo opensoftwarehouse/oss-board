@@ -1,6 +1,6 @@
 # 0014 — The app adopts the Night identity from oss-house /brand2
 
-- Status: Accepted · 2026-12-07
+- Status: Accepted · 2026-12-07 · item 6 superseded by [0015](0015-dither-surfaces-and-hues.md)
 - Supersedes: the "buttons, `<kbd>` and the header stay square" clause of ADR 0013
 
 ## Context
