@@ -2,13 +2,18 @@
 
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Check } from "lucide-react";
-import { useRef } from "react";
+import { useState } from "react";
 import { PriorityIcon } from "@/components/icons";
 import { UserAvatar } from "@/components/user-avatar";
 import { useT } from "@/i18n/use-t";
 import { isPending } from "@/lib/api/hooks";
 import type { Label, Status, Task, User } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { CardDither } from "./card-dither";
+import { LabelTag } from "./label-tag";
+
+const stillMotion = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function TaskCard({
   task,
@@ -37,8 +42,8 @@ export function TaskCard({
 }) {
   const t = useT();
   const pending = isPending(task);
-  // Measured once per hover so the spotlight does no layout work per move
-  const box = useRef<DOMRect | null>(null);
+  // Where a mouse entered, so the dither's first frame starts under it
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const { ref, isDragging } = useSortable({
     id: task.id,
     index,
@@ -64,14 +69,11 @@ export function TaskCard({
       onClick={() => !pending && onOpen(task)}
       onFocus={() => onFocus(task)}
       onPointerEnter={(e) => {
-        box.current = e.currentTarget.getBoundingClientRect();
+        if (e.pointerType !== "mouse" || e.buttons || stillMotion()) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        setHover({ x: e.clientX - r.left, y: e.clientY - r.top });
       }}
-      onPointerMove={(e) => {
-        if (e.pointerType !== "mouse" || !box.current) return;
-        const { style } = e.currentTarget;
-        style.setProperty("--spot-x", `${e.clientX - box.current.left}px`);
-        style.setProperty("--spot-y", `${e.clientY - box.current.top}px`);
-      }}
+      onPointerLeave={() => setHover(null)}
       className="group/card relative cursor-default text-left outline-none select-none focus-visible:outline-none"
     >
       <div className="card-surface rounded-card group-hover/card:border-foreground/25 group-focus-visible/card:border-foreground/50 group-data-selected/card:border-foreground/30 relative flex flex-col gap-1.5 border px-3 py-2.5">
@@ -79,7 +81,7 @@ export function TaskCard({
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
           aria-hidden
         >
-          <div className="card-spot" />
+          {hover && !isDragging && <CardDither x={hover.x} y={hover.y} />}
           <div className="bg-foreground/5 absolute inset-0 opacity-0 group-focus-visible/card:opacity-100 group-data-selected/card:opacity-100" />
           <div className="bg-brand absolute inset-y-2.5 left-0 w-[3px] rounded-r-full opacity-0 group-focus-visible/card:opacity-100" />
         </div>
@@ -88,7 +90,7 @@ export function TaskCard({
             {task.status === "done" && (
               <span
                 className={cn(
-                  "bg-brand text-brand-foreground relative grid size-3.5 place-items-center rounded-full",
+                  "text-background relative grid size-3.5 place-items-center rounded-full bg-(--status-done)",
                   landed && "check-pop",
                 )}
                 aria-hidden
@@ -122,12 +124,7 @@ export function TaskCard({
             <PriorityIcon priority={task.priority} />
           </span>
           {labels.map((label) => (
-            <span
-              key={label.id}
-              className="tag bg-foreground/6 text-muted-foreground rounded-full px-2"
-            >
-              {label.name}
-            </span>
+            <LabelTag key={label.id} label={label} />
           ))}
         </div>
       </div>

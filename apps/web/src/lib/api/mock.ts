@@ -53,7 +53,7 @@ export class LocalStoragePersistence implements Persistence {
       const raw = window.localStorage.getItem(this.key);
       if (raw) {
         const parsed = JSON.parse(raw) as DbState;
-        if (parsed?.version === 1) return parsed;
+        if (parsed?.version === 2) return parsed;
       }
     } catch {
       // unavailable or corrupt: use the in-memory copy

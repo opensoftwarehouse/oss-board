@@ -189,6 +189,12 @@
   --brand-foreground: oklch(0.18 0.02 90);
   --spark: oklch(0.64 0.19 45);
   --logo-accent: oklch(0.66 0.17 65);
+  /* dither scene dots (components/scene), "r g b" for the canvas */
+  --dither-ink: 112 112 118;
+  --dither-accent: 205 132 18;
+  --card-dither: 24 24 27;
+  --label-l: 0.6;
+  --label-ch: 0.16;
   color-scheme: light;
 }
 .dark,
@@ -201,6 +207,11 @@
   --brand-foreground: oklch(0.18 0.02 90);
   --spark: oklch(0.78 0.16 55);
   --logo-accent: var(--brand);
+  --dither-ink: 154 156 163;
+  --dither-accent: 255 212 4;
+  --card-dither: 255 255 255;
+  --label-l: 0.74;
+  --label-ch: 0.15;
   color-scheme: dark;
 }
 
@@ -267,6 +278,25 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+}
+
+/* Label and status hues. One lightness and chroma per theme, so no label
+   shouts louder than another; only the hue angle differs. */
+:root,
+[data-scheme] {
+  --label-gray: oklch(var(--label-l) 0.01 285);
+  --label-red: oklch(var(--label-l) var(--label-ch) 22);
+  --label-orange: oklch(var(--label-l) var(--label-ch) 52);
+  --label-yellow: oklch(calc(var(--label-l) + 0.12) var(--label-ch) 94);
+  --label-green: oklch(var(--label-l) var(--label-ch) 150);
+  --label-teal: oklch(var(--label-l) calc(var(--label-ch) * 0.8) 195);
+  --label-blue: oklch(var(--label-l) var(--label-ch) 250);
+  --label-violet: oklch(var(--label-l) var(--label-ch) 295);
+  --label-pink: oklch(var(--label-l) var(--label-ch) 345);
+  /* yellow vanishes on paper; light mode's logo amber stands in */
+  --status-progress: var(--logo-accent);
+  --status-review: var(--label-blue);
+  --status-done: var(--label-green);
 }
 
 @layer base {
@@ -953,21 +983,32 @@ html[data-reveal]::view-transition-new(root) {
     > .card-surface::after {
     opacity: 1;
   }
-  .card-spot {
+  /* the board's background field (board-page.tsx): under the header, faint,
+     fading in toward the bottom where the lanes run empty */
+  .board-field {
     position: absolute;
-    top: -5rem;
-    left: -5rem;
-    width: 10rem;
-    height: 10rem;
-    border-radius: 9999px;
-    background: radial-gradient(
-      closest-side,
-      color-mix(in oklab, var(--brand) 16%, transparent),
-      transparent
-    );
-    translate: var(--spot-x, 0) var(--spot-y, 0);
-    opacity: 0;
-    transition: opacity 150ms var(--ease-out);
+    inset: 2.75rem 0 0;
+    width: 100%;
+    height: calc(100% - 2.75rem);
+    pointer-events: none;
+    opacity: 0.16;
+    mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  }
+  /* label-tag.tsx: the hue faint behind, mixed toward ink in front, so the
+     text holds contrast in both themes */
+  .label-tag {
+    background: color-mix(in oklab, var(--c) 16%, transparent);
+    color: color-mix(in oklab, var(--c) 72%, var(--foreground));
+  }
+  /* the hover dither (card-dither.tsx): ink dots, faint, fading in */
+  .card-dither {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    opacity: 0.2;
+    animation: card-dither-in 150ms var(--ease-out);
   }
   .check-pop {
     animation: check-pop 280ms var(--ease-out);
@@ -976,7 +1017,7 @@ html[data-reveal]::view-transition-new(root) {
       position: absolute;
       inset: 0;
       border-radius: inherit;
-      box-shadow: 0 0 0 1.5px var(--brand);
+      box-shadow: 0 0 0 1.5px var(--status-done);
       opacity: 0;
       animation: check-ring 280ms var(--ease-out);
     }
@@ -988,11 +1029,6 @@ html[data-reveal]::view-transition-new(root) {
       scale: 1.03;
       rotate: 1.5deg;
     }
-    @media (hover: hover) and (pointer: fine) {
-      [data-task-card]:not([data-dnd-dragging]):hover .card-spot {
-        opacity: 1;
-      }
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .card-surface,
@@ -1003,6 +1039,11 @@ html[data-reveal]::view-transition-new(root) {
     .check-pop::after {
       animation: none;
     }
+  }
+}
+@keyframes card-dither-in {
+  from {
+    opacity: 0;
   }
 }
 @keyframes check-pop {

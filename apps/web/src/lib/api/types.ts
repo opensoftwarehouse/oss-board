@@ -54,10 +54,26 @@ export type Project = {
   name: string;
 };
 
+// Named hues, not raw colours: each theme decides how a hue renders, so a
+// label stays legible on the night ground and on paper.
+export const LABEL_COLORS = [
+  "gray",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "violet",
+  "pink",
+] as const;
+export type LabelColor = (typeof LABEL_COLORS)[number];
+
 export type Label = {
   id: string;
   workspaceId: string;
   name: string;
+  color: LabelColor;
 };
 
 export type Task = {

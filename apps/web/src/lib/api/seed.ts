@@ -13,7 +13,8 @@ import type {
 
 /** Everything the mock API stores. The Rust API keeps the same shapes in Postgres. */
 export type DbState = {
-  version: 1;
+  /** bumped when the shape changes; an older saved demo is reseeded */
+  version: 2;
   meId: string;
   users: User[];
   workspaces: Workspace[];
@@ -108,15 +109,23 @@ const projects: Project[] = [
   },
 ];
 
-const labelNames = ["Bug", "Feature", "Design", "Docs", "Infra", "Chore"];
+const labelColors = {
+  Bug: "red",
+  Feature: "violet",
+  Design: "pink",
+  Docs: "teal",
+  Infra: "orange",
+  Chore: "gray",
+} as const;
 const labels: Label[] = [
-  ...labelNames.map((name) => ({
+  ...Object.entries(labelColors).map(([name, color]) => ({
     id: `l_${name.toLowerCase()}`,
     workspaceId: "w_oss",
     name,
+    color,
   })),
-  { id: "l_idea", workspaceId: "w_me", name: "Idea" },
-  { id: "l_errand", workspaceId: "w_me", name: "Errand" },
+  { id: "l_idea", workspaceId: "w_me", name: "Idea", color: "yellow" },
+  { id: "l_errand", workspaceId: "w_me", name: "Errand", color: "green" },
 ];
 
 type Row = [
@@ -281,7 +290,7 @@ export function createSeed(): DbState {
   }
 
   return {
-    version: 1,
+    version: 2,
     meId: "u_diorio",
     users,
     workspaces,

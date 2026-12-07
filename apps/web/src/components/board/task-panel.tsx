@@ -26,6 +26,7 @@ import {
   type UpdateTaskInput,
 } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { LabelTag } from "./label-tag";
 import { Markdown } from "./markdown";
 
 const trigger =
@@ -285,14 +286,7 @@ export function TaskPanel({
               ) : (
                 labels
                   .filter((l) => task.labelIds.includes(l.id))
-                  .map((l) => (
-                    <span
-                      key={l.id}
-                      className="tag rounded-full px-2 shadow-[inset_0_0_0_1px_var(--border)]"
-                    >
-                      {l.name}
-                    </span>
-                  ))
+                  .map((l) => <LabelTag key={l.id} label={l} />)
               )}
             </MenuTrigger>
             <MenuPopup align="start" className="min-w-48">
@@ -309,6 +303,11 @@ export function TaskPanel({
                     })
                   }
                 >
+                  <span
+                    className="size-2 rounded-full"
+                    style={{ background: `var(--label-${l.color})` }}
+                    aria-hidden
+                  />
                   {l.name}
                 </MenuCheckboxItem>
               ))}

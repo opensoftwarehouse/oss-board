@@ -11,6 +11,7 @@ import { DragDropProvider } from "@dnd-kit/react";
 import { Plus } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DitherScene } from "@/components/scene/dither-scene";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -449,6 +450,17 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         )}
       </header>
 
+      {/* The landing's living field, turned down: it shows through the lanes
+          and the empty space under them, never behind a card */}
+      <DitherScene
+        className="board-field"
+        scenes={["topo", "mesh", "signal"]}
+        cell={4}
+        fps={10}
+        mask="none"
+        interactive={false}
+      />
+
       {empty ? (
         <div className="grid flex-1 place-items-center p-6">
           <Empty>
@@ -526,7 +538,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             setLayout(null);
           }}
         >
-          <div className="grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
+          <div className="relative grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
             {STATUSES.map((status) => (
               <BoardColumn
                 key={status}
