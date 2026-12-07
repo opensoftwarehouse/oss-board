@@ -17,7 +17,7 @@ Debug builds read `crates/api/.env` themselves (dotenvy), from any working direc
 
 | Path | What |
 | --- | --- |
-| `src/lib.rs` | `AppState` and `router()`; tests build the router from here |
+| `src/lib.rs` | `AppState`, `pool()` and `router()`; tests build the app from here |
 | `src/main.rs` | `.env` in debug, tracing, config, serve, graceful shutdown |
 | `src/config.rs` | every env var, read once at startup |
 | `src/error.rs` | `ApiError` → `{ status, code, message }` |
@@ -30,5 +30,5 @@ Debug builds read `crates/api/.env` themselves (dotenvy), from any working direc
 - Private fields (ADR 0019) are encrypted with `Keyring` and an AAD naming the column and row, e.g. `tasks.description:<id>`.
 - Check the installed crate source (`~/.cargo/registry/src`) or docs.rs for the exact version in `Cargo.lock`: axum 0.8, sqlx 0.9 and aes-gcm 0.11 differ from older examples.
 - The first `sqlx::query!` macro needs a database at compile time: set up `SQLX_OFFLINE` with a committed `.sqlx/` (`cargo sqlx prepare`) so lint, typecheck and CI keep building without one.
-- Timeouts answer 408 with an empty body, outside the `ApiError` shape. Fine until the web app reads them; then map it.
+- Timeouts answer 503 with an empty body, outside the `ApiError` shape. Fine until the web app reads them; then map it.
 - `bun run lint --filter=@oss/api` (fmt + clippy with `-D warnings`) and `bun run test --filter=@oss/api` before finishing.

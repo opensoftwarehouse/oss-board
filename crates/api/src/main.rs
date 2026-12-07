@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use api::{AppState, config::Config, router};
-use sqlx::postgres::PgPoolOptions;
+use api::{AppState, config::Config, pool, router};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -25,10 +24,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
     };
-    // lazy: the server starts even while Postgres is still booting; /health tells the truth
-    let db = PgPoolOptions::new()
-        .max_connections(10)
-        .connect_lazy(&config.database_url)?;
+    let db = pool(&config.database_url)?;
     let state = AppState {
         db,
         keys: Arc::new(config.keys),

@@ -6,7 +6,7 @@ use std::{sync::Arc, time::Duration};
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower_http::{timeout::TimeoutLayer, trace::TraceLayer};
 
 use crate::{crypto::Keyring, error::ApiError};
@@ -17,13 +17,25 @@ pub struct AppState {
     pub keys: Arc<Keyring>,
 }
 
+/// Lazy, so the server starts while Postgres is still booting; /health tells
+/// the truth. A connection that can't be had in 3 s is an error, not a wait:
+/// sqlx's default is 30 s, longer than the request timeout below, which turned
+/// "database down" into a silent timeout.
+pub fn pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
+    PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(3))
+        .connect_lazy(database_url)
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .layer(TraceLayer::new_for_http())
-        // a hung query must not hold a connection forever; WebSockets get their own route later
+        // a hung query must not hold a connection forever; WebSockets get their own route later.
+        // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
+            StatusCode::SERVICE_UNAVAILABLE,
             Duration::from_secs(10),
         ))
         .with_state(state)
