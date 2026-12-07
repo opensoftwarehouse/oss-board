@@ -7,7 +7,7 @@ A kanban task manager in the spirit of Linear: fast, realtime, keyboard-first, o
 ```
 apps/web       Next.js 16 frontend (OSS House brand)         ── today: backend-free demo
 apps/desktop   Tauri shell around the web app                ── planned (ADR 0010)
-crates/api     Rust: Axum HTTP + WebSocket + MCP, sqlx        ── planned (ADR 0002)
+crates/api     Rust: Axum HTTP + WebSocket + MCP, sqlx        ── skeleton (ADR 0002)
 Postgres       Neon                                          ── planned
 ```
 

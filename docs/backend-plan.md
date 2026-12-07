@@ -13,6 +13,8 @@ The mock defines what the API serves (`apps/web/src/lib/api/client.ts`), so mist
 
 ## Phase 0 — Skeleton
 
+Status: done except migrations, which start with the schema in phase 1.
+
 - Cargo workspace, `crates/api` with Axum, config from env, `tracing`.
 - sqlx migrations, local Postgres in Docker Compose.
 - `GET /health`.

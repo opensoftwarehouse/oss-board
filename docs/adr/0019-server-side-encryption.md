@@ -15,7 +15,8 @@ Everything is server side, in three layers:
 2. **Secrets are hashed, never encrypted:** session tokens, PATs and invite tokens are stored as hashes. Nobody needs to read them back.
 3. **Private fields are encrypted per column** by the Rust API before they reach Postgres:
    - AES-256-GCM from a vetted crate (RustCrypto `aes-gcm`), never hand-rolled.
-   - Fresh nonce per value. The ciphertext carries a key id so the key can rotate.
+   - Fresh random 96-bit nonce per value. NIST caps that at 2^32 encryptions per key; rotating the key (a new active id in `DATA_KEYS`) resets the count long before a team our size gets near it.
+   - The ciphertext carries the key id, so the key can rotate.
    - The key comes from the environment (`DATA_KEYS`), never from the database or the repo.
 
 Private fields (proposed):

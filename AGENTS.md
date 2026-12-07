@@ -8,17 +8,20 @@ Kanban task manager (Linear-like, realtime, keyboard-first) by OSS House. Read o
 | --- | --- | --- |
 | `apps/web` | Next.js 16 frontend, OSS House brand | `apps/web/AGENTS.md` |
 | `apps/desktop` | Tauri shell (planned) | — |
-| `crates/api` | Rust API: Axum + sqlx (planned) | — |
+| `crates/api` | Rust API: Axum + sqlx, phase 0 of `docs/backend-plan.md` | `crates/api/AGENTS.md` |
 | `docs/` | Architecture, ADRs, open questions | `docs/README.md` is the index |
 
-## Commands (repo root, bun)
+## Commands (repo root, bun + Turborepo)
+
+Every script runs through `turbo` across `apps/*` and `crates/*` (ADR 0020). Add `--filter=@oss/web` or `--filter=@oss/api` to run one package.
 
 ```
 bun install
-bun run dev          # web on :3000
-bun run lint         # biome
-bun run typecheck
-bun run test         # vitest
+bun run dev          # web demo on :3000, no backend needed
+bun run dev:all      # web + api (needs crates/api/.env and `docker compose up -d`)
+bun run lint         # biome, cargo fmt + clippy
+bun run typecheck    # tsc, cargo check
+bun run test         # vitest, cargo test (api tests need Postgres)
 bun run test:e2e     # playwright
 bun run build
 ```

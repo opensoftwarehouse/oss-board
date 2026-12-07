@@ -1,0 +1,4 @@
+# Pinned so a new clippy lint (CI runs with -D warnings) lands on purpose, not by surprise.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]

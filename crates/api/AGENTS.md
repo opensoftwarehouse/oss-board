@@ -1,0 +1,34 @@
+# crates/api
+
+Rust API: Axum + sqlx on Postgres. Plan and phases: `docs/backend-plan.md`. Decisions: ADRs 0002, 0003, 0007, 0008, 0018, 0019.
+
+## Run it
+
+```
+docker compose up -d                      # Postgres 18 on 127.0.0.1:55432
+cp crates/api/.env.example crates/api/.env
+# fill DATA_KEYS: echo "dev:$(openssl rand -base64 32)"
+bun run dev:all                           # web :3000 + api :3001
+```
+
+bun loads `crates/api/.env` when turbo runs a script here. Running `cargo` by hand, export the variables yourself.
+
+## Where things live
+
+| Path | What |
+| --- | --- |
+| `src/lib.rs` | `AppState` and `router()`; tests build the router from here |
+| `src/main.rs` | env, tracing, pool, serve, graceful shutdown |
+| `src/config.rs` | every env var, read once at startup |
+| `src/error.rs` | `ApiError` → `{ status, code, message }` |
+| `src/crypto.rs` | AES-256-GCM column encryption with key rotation (ADR 0019) |
+| `tests/` | HTTP tests through `router()`; `#[sqlx::test]` gives each test its own database |
+
+## Rules
+
+- Errors leave through `ApiError`. Never send database errors or internals to the client; log them.
+- Private fields (ADR 0019) are encrypted with `Keyring` and an AAD naming the column and row, e.g. `tasks.description:<id>`.
+- Check the installed crate source (`~/.cargo/registry/src`) or docs.rs for the exact version in `Cargo.lock`: axum 0.8, sqlx 0.9 and aes-gcm 0.11 differ from older examples.
+- The first `sqlx::query!` macro needs a database at compile time: set up `SQLX_OFFLINE` with a committed `.sqlx/` (`cargo sqlx prepare`) so lint, typecheck and CI keep building without one.
+- Timeouts answer 408 with an empty body, outside the `ApiError` shape. Fine until the web app reads them; then map it.
+- `bun run lint --filter=@oss/api` (fmt + clippy with `-D warnings`) and `bun run test --filter=@oss/api` before finishing.
