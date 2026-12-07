@@ -7,6 +7,7 @@ Everything about how this project is built and why. Load only the file you need.
 | [architecture.md](architecture.md) | The big picture: pieces, how they talk, where each lives |
 | [glossary.md](glossary.md) | Domain words (workspace, project, task, rank…) and what they mean here |
 | [testing.md](testing.md) | Test layers, commands, and the regression-test rule |
+| [backend-plan.md](backend-plan.md) | Phases from the demo to the real API, and what to fix in the contract first |
 | [open-questions.md](open-questions.md) | Decisions not made yet, with options, for Diório and Luan to settle |
 | [sources.md](sources.md) | External references the decisions were based on |
 | [adr/](adr/) | Architecture Decision Records: one decision per file, with alternatives and why they lost |
