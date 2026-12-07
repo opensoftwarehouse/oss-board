@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
+import { ParticleMark } from "@/components/particle-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
 
@@ -22,9 +23,9 @@ export default async function LoginPage() {
   await setLocale();
 
   return (
-    <main className="flex min-h-full flex-1 flex-col">
-      <header className="flex h-16 items-center justify-between border-b px-4 sm:px-8">
-        <Logo animate={false} className="[--h:1.75rem]" />
+    <main className="flex min-h-full flex-1 flex-col overflow-x-clip">
+      <header className="mx-auto flex h-16 w-full max-w-[1240px] items-center justify-between px-5">
+        <Logo animate={false} className="[--h:1.5rem]" />
         <div className="flex items-center gap-1">
           <LocaleToggle
             locale={await setLocale()}
@@ -34,32 +35,34 @@ export default async function LoginPage() {
         </div>
       </header>
 
-      <div className="bg-border grid flex-1 grid-cols-1 gap-px lg:grid-cols-[1fr_28rem]">
-        <section className="bg-background flex min-h-[40vh] flex-col justify-between p-6 sm:p-10">
-          <p className="label text-muted-foreground">{t.app.login.sample}</p>
-          <div>
-            <h1 className="display max-w-[14ch] text-5xl sm:text-7xl">
-              {t.app.login.title}
-            </h1>
-            <p className="text-muted-foreground mt-6 max-w-[46ch]">
-              {t.app.login.lead}
-            </p>
-          </div>
-        </section>
-
-        <section className="bg-background flex flex-col justify-end gap-4 p-6 sm:p-10">
-          <Link
-            href="/oss-house/oss"
-            className="btn btn-brand w-full"
-            data-press
-          >
+      {/* /brand2's first viewport: the claim left, the particle mark right */}
+      <div className="mx-auto grid w-full max-w-[1240px] flex-1 items-center gap-2 px-5 pt-10 pb-6 lg:min-h-[min(calc(100dvh-4rem),820px)] lg:grid-cols-2 lg:gap-8 lg:py-6">
+        <section className="grid justify-items-start gap-7">
+          <h1 className="display text-[clamp(3rem,7vw,5.75rem)]">
+            {t.app.login.title}
+            <br />
+            <span className="text-muted-foreground">
+              {t.app.login.titleRest}
+            </span>
+          </h1>
+          <Link href="/oss-house/oss" className="btn btn-primary" data-press>
             <GithubMark />
             {t.app.login.github}
           </Link>
-          <p className="text-muted-foreground text-[0.8125rem]">
+          <p className="text-muted-foreground max-w-[46ch] text-[1.0625rem] leading-relaxed">
+            {t.app.login.lead}
+          </p>
+          <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+            <span className="tag text-foreground rounded-full px-2 shadow-[inset_0_0_0_1px_var(--border)] dark:text-[var(--brand)]">
+              {t.app.login.sample}
+            </span>
             {t.app.login.demo}
           </p>
         </section>
+
+        <div className="relative h-[clamp(260px,50vw,420px)] lg:h-[min(560px,70dvh)]">
+          <ParticleMark fill={0.6} />
+        </div>
       </div>
     </main>
   );

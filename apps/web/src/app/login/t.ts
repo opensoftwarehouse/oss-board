@@ -2,9 +2,14 @@ export default {
   meta: {
     title: { en: "Sign in", pt: "Entrar" },
   },
+  // Two lines in two tones, like /brand2's hero: the claim, then the muted rest
   title: {
-    en: "Tasks, without the wait.",
-    pt: "Tarefas, sem espera.",
+    en: "Tasks,",
+    pt: "Tarefas,",
+  },
+  titleRest: {
+    en: "without the wait.",
+    pt: "sem espera.",
   },
   lead: {
     en: "A keyboard-first board for small teams. Every change lands the moment you make it.",
