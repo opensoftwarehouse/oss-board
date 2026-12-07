@@ -162,7 +162,7 @@ export function AppShell({
 
   return (
     <SidebarProvider className="h-svh min-h-0">
-      <Sidebar variant="inset">
+      <Sidebar variant="inset" label={t.components.shell.navigation}>
         <SidebarHeader>
           <div className="flex h-8 items-center justify-between px-2">
             <Link href="/login" aria-label="OSS">
@@ -334,7 +334,10 @@ export function AppShell({
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
-        <SidebarRail />
+        <SidebarRail
+          aria-label={t.components.shell.toggleSidebar}
+          title={t.components.shell.toggleSidebar}
+        />
       </Sidebar>
 
       <SidebarInset className="min-h-0 overflow-hidden md:h-[calc(100svh-1rem)]">

@@ -7,6 +7,8 @@ export default {
   switchWorkspace: { en: "Switch workspace", pt: "Trocar de workspace" },
   signOut: { en: "Sign out", pt: "Sair" },
   openMenu: { en: "Open navigation", pt: "Abrir navegação" },
+  navigation: { en: "Navigation", pt: "Navegação" },
+  toggleSidebar: { en: "Toggle sidebar", pt: "Alternar barra lateral" },
   notFound: {
     title: { en: "Workspace not found", pt: "Workspace não encontrado" },
     description: {
