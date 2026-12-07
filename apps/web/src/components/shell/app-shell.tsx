@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Menu, Search, Users, X } from "lucide-react";
+import { ChevronsUpDown, LogOut, Search, Tags, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import {
   CommandPalette,
   ShortcutsSheet,
 } from "@/components/palette/command-palette";
+import { ProjectGlyph } from "@/components/project-glyph";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +25,23 @@ import {
   MenuPopup,
   MenuTrigger,
 } from "@/components/ui/menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Locale } from "@/i18n/generated";
@@ -34,8 +52,10 @@ import { useRealtimeSync } from "@/lib/realtime/sync";
 import { topics } from "@/lib/realtime/types";
 import { cn } from "@/lib/utils";
 
-const navItem =
-  "flex h-8 items-center gap-2 rounded-lg px-2.5 text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-foreground/8 aria-[current=page]:text-foreground";
+const settingsLinks = [
+  { slug: "members", icon: Users },
+  { slug: "labels", icon: Tags },
+] as const;
 
 export function AppShell({
   workspaceSlug,
@@ -56,7 +76,6 @@ export function AppShell({
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
 
   const segments = pathname.split("/").filter(Boolean);
   const currentProject =
@@ -88,10 +107,6 @@ export function AppShell({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-
-  // Close the mobile drawer on navigation
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger
-  useEffect(() => setNavOpen(false), [pathname]);
 
   const newTask = useCallback(() => {
     const slug = currentProject ?? projects.data?.[0]?.slug;
@@ -125,169 +140,189 @@ export function AppShell({
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1">
-      {navOpen && (
-        <button
-          type="button"
-          aria-label={t.components.shell.closeMenu}
-          className="bg-background/70 fixed inset-0 z-30 md:hidden"
-          onClick={() => setNavOpen(false)}
-        />
-      )}
-      <aside
-        className={cn(
-          "bg-background ease-drawer fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 -translate-x-full flex-col border-r transition-transform duration-200 motion-reduce:transition-none md:static md:translate-x-0 md:transition-none",
-          navOpen && "translate-x-0",
-        )}
-      >
-        <div className="flex h-12 items-center justify-between border-b pr-1 pl-3">
-          <Link href="/login" aria-label="OSS">
-            <Logo animate={false} className="[--h:1.375rem]" />
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="md:hidden"
-            aria-label={t.components.shell.closeMenu}
-            onClick={() => setNavOpen(false)}
-          >
-            <X />
-          </Button>
-        </div>
-
-        <div className="border-b p-1.5">
-          <DropdownMenu>
-            <MenuTrigger
-              className="hover:bg-foreground/5 flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-left"
-              aria-label={t.components.shell.switchWorkspace}
-              data-testid="workspace-switcher"
-            >
-              {workspace ? (
-                <>
-                  <span className="grid size-6 place-items-center rounded-md bg-[var(--brand)] font-mono text-[0.6875rem] font-medium text-[var(--brand-foreground)]">
-                    {workspace.name.slice(0, 1)}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
-                    {workspace.name}
-                  </span>
-                </>
-              ) : (
-                <Skeleton className="h-4 w-28" />
-              )}
-              <ChevronsUpDown className="text-muted-foreground size-3.5" />
-            </MenuTrigger>
-            <MenuPopup align="start" className="min-w-52">
-              {workspaces.data?.map((w) => (
-                <MenuItem
-                  key={w.id}
-                  render={<Link href={`/${w.slug}`} />}
-                  className={cn(w.id === workspace?.id && "bg-foreground/5")}
-                >
-                  <span className="bg-foreground/10 grid size-5 place-items-center rounded-md font-mono text-[0.625rem]">
-                    {w.name.slice(0, 1)}
-                  </span>
-                  {w.name}
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </DropdownMenu>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto p-2">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className={cn(navItem, "w-full")}
-          >
-            <Search className="size-3.5" />
-            <span className="flex-1 text-left">
-              {t.components.shell.search}
-            </span>
-            <kbd className="num text-muted-foreground text-[0.6875rem]">⌘K</kbd>
-          </button>
-
-          <p className="label text-muted-foreground px-2.5 pt-5 pb-1.5">
-            {t.components.shell.projects}
-          </p>
-          {projects.isPending
-            ? [0, 1, 2].map((i) => (
-                <div key={i} className="flex h-8 items-center px-2.5">
-                  <Skeleton className="h-3.5 w-32" />
-                </div>
-              ))
-            : projects.data?.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/${workspaceSlug}/${p.slug}`}
-                  className={navItem}
-                  aria-current={currentProject === p.slug ? "page" : undefined}
-                >
-                  <span className="num text-muted-foreground w-8 text-[0.6875rem]">
-                    {p.key}
-                  </span>
-                  <span className="truncate">{p.name}</span>
-                </Link>
-              ))}
-
-          <p className="label text-muted-foreground px-2.5 pt-5 pb-1.5">
-            {t.components.shell.workspace}
-          </p>
-          <Link
-            href={`/${workspaceSlug}/settings/members`}
-            className={navItem}
-            aria-current={segments[1] === "settings" ? "page" : undefined}
-          >
-            <Users className="size-3.5" />
-            {t.components.shell.members}
-          </Link>
-        </nav>
-
-        <div className="flex items-center justify-between gap-1 border-t p-1.5">
-          <div className="flex min-w-0 items-center gap-2 pl-1">
-            {me.data ? (
-              <>
-                <UserAvatar user={me.data} />
-                <span className="truncate text-[0.8125rem]">
-                  {me.data.name}
-                </span>
-              </>
-            ) : (
-              <Skeleton className="h-4 w-20" />
-            )}
+    <SidebarProvider className="h-svh min-h-0">
+      <Sidebar variant="inset">
+        <SidebarHeader>
+          <div className="flex h-8 items-center justify-between px-2">
+            <Link href="/login" aria-label="OSS">
+              <Logo animate={false} className="[--h:1.25rem]" />
+            </Link>
           </div>
-          <div className="flex shrink-0 items-center">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <MenuTrigger
+                  render={<SidebarMenuButton size="lg" />}
+                  aria-label={t.components.shell.switchWorkspace}
+                  data-testid="workspace-switcher"
+                >
+                  {workspace ? (
+                    <>
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--brand)] font-mono text-[0.8125rem] font-medium text-[var(--brand-foreground)]">
+                        {workspace.name.slice(0, 1)}
+                      </span>
+                      <span className="grid min-w-0 flex-1 leading-tight">
+                        <span className="text-foreground truncate text-[0.8125rem] font-medium">
+                          {workspace.name}
+                        </span>
+                        <span className="num text-muted-foreground truncate text-[0.6875rem]">
+                          {workspace.slug}
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    <Skeleton className="h-4 w-28" />
+                  )}
+                  <ChevronsUpDown className="text-muted-foreground size-3.5" />
+                </MenuTrigger>
+                <MenuPopup align="start" className="min-w-56">
+                  {workspaces.data?.map((w) => (
+                    <MenuItem
+                      key={w.id}
+                      render={<Link href={`/${w.slug}`} />}
+                      className={cn(
+                        w.id === workspace?.id && "bg-foreground/5",
+                      )}
+                    >
+                      <span className="bg-foreground/10 grid size-5 place-items-center rounded-md font-mono text-[0.625rem]">
+                        {w.name.slice(0, 1)}
+                      </span>
+                      {w.name}
+                    </MenuItem>
+                  ))}
+                </MenuPopup>
+              </DropdownMenu>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => setPaletteOpen(true)}>
+                <Search />
+                <span className="flex-1">{t.components.shell.search}</span>
+                <kbd className="num text-muted-foreground text-[0.6875rem]">
+                  ⌘K
+                </kbd>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>{t.components.shell.projects}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {projects.isPending
+                  ? [0, 1, 2].map((i) => (
+                      <SidebarMenuItem key={i}>
+                        {/* not SidebarMenuSkeleton: its random width
+                            differs between server and client render */}
+                        <div className="flex h-8 items-center gap-2 px-2">
+                          <Skeleton className="size-4 rounded-[4px]" />
+                          <Skeleton className="h-3.5 w-28" />
+                        </div>
+                      </SidebarMenuItem>
+                    ))
+                  : projects.data?.map((p) => (
+                      <SidebarMenuItem key={p.id}>
+                        <SidebarMenuButton
+                          isActive={currentProject === p.slug}
+                          render={
+                            <Link
+                              href={`/${workspaceSlug}/${p.slug}`}
+                              aria-current={
+                                currentProject === p.slug ? "page" : undefined
+                              }
+                            />
+                          }
+                        >
+                          <ProjectGlyph projectKey={p.key} />
+                          <span className="truncate">{p.name}</span>
+                        </SidebarMenuButton>
+                        <SidebarMenuBadge className="num text-muted-foreground text-[0.625rem]">
+                          {p.key}
+                        </SidebarMenuBadge>
+                      </SidebarMenuItem>
+                    ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+
+          <SidebarGroup>
+            <SidebarGroupLabel>
+              {t.components.shell.workspace}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {settingsLinks.map(({ slug, icon: Icon }) => {
+                  const active =
+                    segments[1] === "settings" && segments[2] === slug;
+                  return (
+                    <SidebarMenuItem key={slug}>
+                      <SidebarMenuButton
+                        isActive={active}
+                        render={
+                          <Link
+                            href={`/${workspaceSlug}/settings/${slug}`}
+                            aria-current={active ? "page" : undefined}
+                          />
+                        }
+                      >
+                        <Icon />
+                        {t.components.shell[slug]}
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+
+        <SidebarFooter>
+          <div className="flex items-center justify-between gap-1">
+            <LocaleToggle locale={locale} labels={t.components.language} />
             <ThemeToggle labels={t.components.theme} className="size-8" />
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              render={<Link href="/login" />}
-              aria-label={t.components.shell.signOut}
-            >
-              <LogOut />
-            </Button>
           </div>
-        </div>
-        <div className="flex justify-end border-t px-1.5 py-1">
-          <LocaleToggle locale={locale} labels={t.components.language} />
-        </div>
-      </aside>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <MenuTrigger render={<SidebarMenuButton size="lg" />}>
+                  {me.data ? (
+                    <>
+                      <UserAvatar user={me.data} className="size-8" />
+                      <span className="grid min-w-0 flex-1 leading-tight">
+                        <span className="text-foreground truncate text-[0.8125rem] font-medium">
+                          {me.data.name}
+                        </span>
+                        <span className="num text-muted-foreground truncate text-[0.6875rem]">
+                          @{me.data.handle}
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    <Skeleton className="h-4 w-20" />
+                  )}
+                  <ChevronsUpDown className="text-muted-foreground size-3.5" />
+                </MenuTrigger>
+                <MenuPopup align="start" side="top" className="min-w-56">
+                  <MenuItem render={<Link href="/login" />}>
+                    <LogOut />
+                    {t.components.shell.signOut}
+                  </MenuItem>
+                </MenuPopup>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-11 items-center gap-2 border-b px-2 md:hidden">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t.components.shell.openMenu}
-            onClick={() => setNavOpen(true)}
-          >
-            <Menu />
-          </Button>
+      <SidebarInset className="min-h-0 overflow-hidden md:h-[calc(100svh-1rem)]">
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2 md:hidden">
+          <SidebarTrigger aria-label={t.components.shell.openMenu} />
           <Logo animate={false} className="[--h:1.25rem]" />
         </div>
-        <main className="relative flex min-h-0 flex-1 flex-col">
-          {children}
-        </main>
-      </div>
+        <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
+      </SidebarInset>
 
       <CommandPalette
         open={paletteOpen}
@@ -299,7 +334,7 @@ export function AppShell({
         onShowHelp={() => setHelpOpen(true)}
       />
       <ShortcutsSheet open={helpOpen} onOpenChange={setHelpOpen} />
-    </div>
+    </SidebarProvider>
   );
 }
 

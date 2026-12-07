@@ -3,10 +3,10 @@ export default {
   projects: { en: "Projects", pt: "Projetos" },
   workspace: { en: "Workspace", pt: "Workspace" },
   members: { en: "Members", pt: "Membros" },
+  labels: { en: "Labels", pt: "Etiquetas" },
   switchWorkspace: { en: "Switch workspace", pt: "Trocar de workspace" },
   signOut: { en: "Sign out", pt: "Sair" },
   openMenu: { en: "Open navigation", pt: "Abrir navegação" },
-  closeMenu: { en: "Close navigation", pt: "Fechar navegação" },
   notFound: {
     title: { en: "Workspace not found", pt: "Workspace não encontrado" },
     description: {
