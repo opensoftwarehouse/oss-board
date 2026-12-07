@@ -7,7 +7,11 @@ use std::{sync::Arc, time::Duration};
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use tower_http::{timeout::TimeoutLayer, trace::TraceLayer};
+use tower_http::{
+    timeout::TimeoutLayer,
+    trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer},
+};
+use tracing::Level;
 
 use crate::{crypto::Keyring, error::ApiError};
 
@@ -31,7 +35,12 @@ pub fn pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
-        .layer(TraceLayer::new_for_http())
+        // tower-http logs at DEBUG by default: one INFO line per request instead
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
         // a hung query must not hold a connection forever; WebSockets get their own route later.
         // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(
