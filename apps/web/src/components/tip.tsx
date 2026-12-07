@@ -22,7 +22,7 @@ export function Tip({
       <TooltipPopup>
         {label}
         {shortcut && (
-          <kbd className="label text-muted-foreground ml-2 text-[0.625rem]">
+          <kbd className="num text-muted-foreground ml-2 text-[0.6875rem]">
             {shortcut}
           </kbd>
         )}

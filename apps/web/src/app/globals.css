@@ -19,7 +19,8 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Board app layer (ADR 0013); the kit's --radius stays near-square */
+  /* Board app layer (ADR 0013): lanes and cards keep their own radii, apart
+     from the kit's --radius (ADR 0014) */
   --radius-card: 0.75rem;
   --radius-lane: 1rem;
 }
@@ -169,13 +170,13 @@
   }
 }
 
-/* Signal: Motion's night for a software house. A class on <html>, set by
-   next-themes (the system's light or dark until someone picks one). Each theme
-   names its seeds: ground, ink, muted ink, focus, the signal yellow with the
-   ink that sits on it, and the spark (orange, only inside the particle mark).
-   Everything else is derived from those seeds below, so a [data-scheme] scope
-   that re-declares them re-derives its own surfaces and hairlines. Muted ink
-   keeps 4.5:1 on the ground. */
+/* Night (ADR 0014): oss-house's /brand2 direction, the near-black of
+   0.security with one yellow and one orange. A class on <html>, set by
+   next-themes; dark is the default scene. Each theme names its seeds: ground,
+   ink, muted ink, focus, the signal yellow with the ink that sits on it, and
+   the spark (orange). Everything else is derived from those seeds below, so a
+   [data-scheme] scope that re-declares them re-derives its own surfaces and
+   hairlines. Muted ink keeps 4.5:1 on the ground. */
 :root,
 [data-scheme="light"] {
   --background: oklch(0.973 0.003 106);
@@ -190,13 +191,13 @@
 }
 .dark,
 [data-scheme="dark"] {
-  --background: oklch(0.135 0.003 250);
-  --foreground: oklch(0.96 0.004 100);
-  --muted-foreground: oklch(0.68 0.006 100);
-  --ring: oklch(0.5 0.006 100);
+  --background: oklch(0.145 0.003 285);
+  --foreground: oklch(0.965 0.003 85);
+  --muted-foreground: oklch(0.72 0.006 285);
+  --ring: oklch(0.88 0.18 94);
   --brand: oklch(0.88 0.18 94);
   --brand-foreground: oklch(0.18 0.02 90);
-  --spark: oklch(0.74 0.17 52);
+  --spark: oklch(0.78 0.16 55);
   --logo-accent: var(--brand);
   color-scheme: dark;
 }
@@ -205,7 +206,8 @@
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --radius: 0.125rem;
+  /* /brand2's buttons; the kit's sm..4xl radii scale from it */
+  --radius: 0.625rem;
 
   --destructive: var(--color-red-500);
   --destructive-foreground: var(--color-red-700);
@@ -235,7 +237,7 @@
 
 :root,
 [data-scheme] {
-  --card: color-mix(in oklab, var(--background) 96%, var(--foreground));
+  --card: color-mix(in oklab, var(--background) 95%, var(--foreground));
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
@@ -246,7 +248,7 @@
   --muted: color-mix(in oklab, var(--foreground) 5%, transparent);
   --accent: color-mix(in oklab, var(--foreground) 5%, transparent);
   --accent-foreground: var(--foreground);
-  --border: color-mix(in oklab, var(--foreground) 13%, transparent);
+  --border: color-mix(in oklab, var(--foreground) 11%, transparent);
   --input: color-mix(in oklab, var(--foreground) 16%, transparent);
   --code: var(--card);
   --code-foreground: var(--foreground);
@@ -304,23 +306,30 @@
   }
 }
 
-/* Type and controls. Display is Geist set tight; labels and values are Geist
-   Mono, uppercase and tracked; buttons are square, the primary one a yellow
-   block with a chevron, the rest hairline. */
+/* Type and controls (ADR 0014). Display is Geist 500 set tight, as on
+   /brand2. Labels are quiet sans; Geist Mono is kept for ids, numbers, keys
+   and tags (uppercase, tracked, like /brand2's "made by both"). Buttons are
+   sans with a 10px radius: the primary is an ink fill, the secondary a raised
+   card with an edge. Yellow is an accent, not a button fill. */
 @layer components {
   .display {
     font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    line-height: 1.08;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1.02;
     text-wrap: balance;
   }
   .label {
-    font-family: var(--font-mono);
     font-size: 0.75rem;
     line-height: 1rem;
     font-weight: 500;
-    letter-spacing: 0.12em;
+  }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
   }
   .num {
@@ -331,14 +340,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.875rem;
-    height: 3rem;
-    padding-inline: 1.375rem;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding-inline: 1.125rem;
+    border-radius: var(--radius);
+    font-size: 0.9375rem;
     font-weight: 500;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
     white-space: nowrap;
     transition:
       background-color 150ms ease,
@@ -346,30 +353,29 @@
       box-shadow 150ms ease,
       scale 150ms cubic-bezier(0.23, 1, 0.32, 1);
     &:active {
-      scale: 0.96;
+      scale: 0.97;
     }
   }
-  .btn-brand {
-    background: var(--brand);
-    color: var(--brand-foreground);
+  .btn-primary {
+    background: var(--foreground);
+    color: var(--background);
     @media (hover: hover) {
       &:hover {
-        background: color-mix(in oklab, var(--brand) 86%, white);
+        background: color-mix(
+          in oklab,
+          var(--foreground) 86%,
+          var(--background)
+        );
       }
     }
   }
-  /* yellow on off-white needs an edge to read as a button */
-  :root:not(.dark) .btn-brand,
-  [data-scheme="light"] .btn-brand {
-    box-shadow: inset 0 0 0 1px
-      color-mix(in oklab, var(--foreground) 16%, transparent);
-  }
   .btn-line {
+    background: var(--card);
     box-shadow: inset 0 0 0 1px var(--border);
     @media (hover: hover) {
       &:hover {
         box-shadow: inset 0 0 0 1px
-          color-mix(in oklab, var(--foreground) 40%, transparent);
+          color-mix(in oklab, var(--foreground) 28%, transparent);
       }
     }
   }
@@ -636,8 +642,9 @@ html[data-reveal]::view-transition-new(root) {
 }
 
 /* ---------------------------------------------------------------------------
-   Product UI (the task manager). Everything below is flat, square and
-   hairline-drawn, like the rest of Signal. Only transform and opacity move.
+   Product UI (the task manager). In-flow surfaces stay flat and edge-drawn;
+   only what floats casts a shadow (ADR 0013, 0014). Only transform and
+   opacity move.
    ------------------------------------------------------------------------ */
 
 /* Pressables answer on pointer-down and settle back in 120ms. The scale is
@@ -672,8 +679,11 @@ html[data-reveal]::view-transition-new(root) {
   }
 }
 
-/* The coss primitives ship soft shadows and radii; Signal has neither. These
-   are unlayered, so they win over the utilities in the copied components. */
+/* The coss primitives keep their radii (they scale from --radius) but drop
+   their light-theme shadows, which read as grey smudges on the night ground.
+   What floats gets /brand2's window shadow instead: an edge and a soft drop.
+   These are unlayered, so they win over the utilities in the copied
+   components. */
 [data-slot="button"],
 [data-slot="button"]::before,
 [data-slot="input"],
@@ -682,24 +692,22 @@ html[data-reveal]::view-transition-new(root) {
 [data-slot="textarea"]::before,
 [data-slot="select-trigger"],
 [data-slot="select-trigger"]::before,
-[data-slot$="popup"],
 [data-slot$="popup"]::before,
-[data-slot="toast-root"],
 [data-slot="toast-root"]::before,
-[data-slot="command-dialog-popup"],
 [data-slot="command-dialog-popup"]::before,
-[data-slot="avatar"],
 [data-slot="kbd"],
 [data-slot="badge"] {
-  border-radius: 0;
   box-shadow: none;
 }
-/* Board app layer (ADR 0013): avatars on cards are round */
-[data-task-card] [data-slot="avatar"] {
-  border-radius: 9999px;
+[data-slot$="popup"],
+[data-slot="toast-root"],
+[data-slot="command-dialog-popup"] {
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 16px 40px -16px oklch(0 0 0 / 0.5);
 }
-[data-slot="toast-root"] {
-  box-shadow: inset 0 0 0 1px var(--border);
+[data-slot="avatar"] {
+  border-radius: 9999px;
 }
 [data-slot$="popup"] {
   transition-duration: 140ms;

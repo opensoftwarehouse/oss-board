@@ -422,14 +422,14 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     >
       <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-sm font-semibold tracking-tight">
+          <h1 className="text-[0.9375rem] font-medium tracking-tight">
             {project.name}
           </h1>
           <span className="num text-muted-foreground text-[0.6875rem]">
             {project.key}
           </span>
           {!canEdit && (
-            <span className="label text-muted-foreground text-[0.625rem]">
+            <span className="tag text-muted-foreground">
               {t.components.board.readOnly}
             </span>
           )}
@@ -441,10 +441,10 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             onClick={() => setComposer("backlog")}
           >
             <Plus />
-            <span className="label text-[0.6875rem]">
+            <span className="text-[0.8125rem]">
               {t.components.board.column.add}
             </span>
-            <kbd className="label text-muted-foreground text-[0.625rem]">C</kbd>
+            <kbd className="num text-muted-foreground text-[0.6875rem]">C</kbd>
           </Button>
         )}
       </header>

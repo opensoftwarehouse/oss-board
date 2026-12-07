@@ -34,7 +34,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`h-full font-sans antialiased ${sans.variable} ${mono.variable}`}
     >
       <body className="flex h-full min-h-0 flex-col">
-        <ThemeProvider attribute="class" disableTransitionOnChange>
+        {/* Night is a dark-first scene (ADR 0014); light is one toggle away */}
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="dark"
+          disableTransitionOnChange
+        >
           <Providers locale={locale}>{children}</Providers>
         </ThemeProvider>
       </body>

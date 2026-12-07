@@ -47,7 +47,7 @@ export function BoardColumn({
     >
       <header className="flex h-10 shrink-0 items-center gap-2 px-3">
         <StatusIcon status={status} />
-        <h2 className="label flex-1 truncate text-[0.6875rem]">{name}</h2>
+        <h2 className="flex-1 truncate text-[0.8125rem] font-medium">{name}</h2>
         <span
           className="num text-muted-foreground text-[0.6875rem]"
           role="img"
@@ -79,7 +79,7 @@ export function BoardColumn({
           <Composer onCreate={onCreate} onClose={onCloseComposer} />
         )}
         {count === 0 && !composing && (
-          <p className="label text-muted-foreground/70 px-1.5 py-4 text-[0.625rem]">
+          <p className="label text-muted-foreground px-1.5 py-4">
             {t.components.board.column.empty}
           </p>
         )}
@@ -87,7 +87,7 @@ export function BoardColumn({
           <button
             type="button"
             onClick={onCompose}
-            className="label rounded-card text-muted-foreground hover:bg-foreground/4 hover:text-foreground mt-1.5 flex h-9 w-full items-center gap-2 px-3 text-[0.6875rem]"
+            className="rounded-card text-muted-foreground hover:bg-foreground/4 hover:text-foreground mt-1.5 flex h-9 w-full items-center gap-2 px-3 text-[0.8125rem]"
           >
             <Plus className="size-3.5" />
             {t.components.board.column.add}
@@ -152,7 +152,7 @@ function Composer({
           onClose();
         }}
       />
-      <p className="label text-muted-foreground/70 mt-1.5 text-[0.625rem]">
+      <p className="label text-muted-foreground mt-1.5">
         {t.components.board.composer.hint}
       </p>
     </div>

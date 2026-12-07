@@ -35,7 +35,7 @@ import { topics } from "@/lib/realtime/types";
 import { cn } from "@/lib/utils";
 
 const navItem =
-  "relative flex h-8 items-center gap-2 px-3 text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-foreground/6 aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-1.5 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:bg-[var(--brand)]";
+  "flex h-8 items-center gap-2 rounded-lg px-2.5 text-[0.8125rem] text-muted-foreground hover:bg-foreground/5 hover:text-foreground aria-[current=page]:bg-foreground/8 aria-[current=page]:text-foreground";
 
 export function AppShell({
   workspaceSlug,
@@ -158,13 +158,13 @@ export function AppShell({
         <div className="border-b p-1.5">
           <DropdownMenu>
             <MenuTrigger
-              className="hover:bg-foreground/5 flex h-9 w-full items-center gap-2 px-1.5 text-left"
+              className="hover:bg-foreground/5 flex h-9 w-full items-center gap-2 rounded-lg px-1.5 text-left"
               aria-label={t.components.shell.switchWorkspace}
               data-testid="workspace-switcher"
             >
               {workspace ? (
                 <>
-                  <span className="grid size-6 place-items-center bg-[var(--brand)] font-mono text-[0.6875rem] font-medium text-[var(--brand-foreground)]">
+                  <span className="grid size-6 place-items-center rounded-md bg-[var(--brand)] font-mono text-[0.6875rem] font-medium text-[var(--brand-foreground)]">
                     {workspace.name.slice(0, 1)}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
@@ -183,7 +183,7 @@ export function AppShell({
                   render={<Link href={`/${w.slug}`} />}
                   className={cn(w.id === workspace?.id && "bg-foreground/5")}
                 >
-                  <span className="bg-foreground/10 grid size-5 place-items-center font-mono text-[0.625rem]">
+                  <span className="bg-foreground/10 grid size-5 place-items-center rounded-md font-mono text-[0.625rem]">
                     {w.name.slice(0, 1)}
                   </span>
                   {w.name}
@@ -193,7 +193,7 @@ export function AppShell({
           </DropdownMenu>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-2">
+        <nav className="flex-1 overflow-y-auto p-2">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
@@ -203,17 +203,15 @@ export function AppShell({
             <span className="flex-1 text-left">
               {t.components.shell.search}
             </span>
-            <kbd className="label text-muted-foreground text-[0.625rem]">
-              ⌘K
-            </kbd>
+            <kbd className="num text-muted-foreground text-[0.6875rem]">⌘K</kbd>
           </button>
 
-          <p className="label text-muted-foreground px-3 pt-4 pb-1 text-[0.625rem]">
+          <p className="label text-muted-foreground px-2.5 pt-5 pb-1.5">
             {t.components.shell.projects}
           </p>
           {projects.isPending
             ? [0, 1, 2].map((i) => (
-                <div key={i} className="flex h-8 items-center px-3">
+                <div key={i} className="flex h-8 items-center px-2.5">
                   <Skeleton className="h-3.5 w-32" />
                 </div>
               ))
@@ -231,7 +229,7 @@ export function AppShell({
                 </Link>
               ))}
 
-          <p className="label text-muted-foreground px-3 pt-4 pb-1 text-[0.625rem]">
+          <p className="label text-muted-foreground px-2.5 pt-5 pb-1.5">
             {t.components.shell.workspace}
           </p>
           <Link

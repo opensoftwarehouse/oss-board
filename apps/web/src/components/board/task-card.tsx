@@ -124,7 +124,7 @@ export function TaskCard({
           {labels.map((label) => (
             <span
               key={label.id}
-              className="label bg-foreground/5 text-muted-foreground rounded-full px-2 text-[0.625rem] leading-4"
+              className="tag bg-foreground/6 text-muted-foreground rounded-full px-2"
             >
               {label.name}
             </span>

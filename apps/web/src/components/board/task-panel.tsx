@@ -53,9 +53,7 @@ function useDraft(value: string) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[6.5rem_1fr] items-center border-b">
-      <span className="label text-muted-foreground px-4 text-[0.625rem]">
-        {label}
-      </span>
+      <span className="label text-muted-foreground px-4">{label}</span>
       <div className="min-w-0 py-1 pr-2">{children}</div>
     </div>
   );
@@ -290,7 +288,7 @@ export function TaskPanel({
                   .map((l) => (
                     <span
                       key={l.id}
-                      className="label px-1.5 text-[0.625rem] leading-4 shadow-[inset_0_0_0_1px_var(--border)]"
+                      className="tag rounded-full px-2 shadow-[inset_0_0_0_1px_var(--border)]"
                     >
                       {l.name}
                     </span>
@@ -320,7 +318,7 @@ export function TaskPanel({
 
         <div className="px-4 py-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="label text-muted-foreground text-[0.625rem]">
+            <span className="label text-muted-foreground">
               {t.components.board.panel.description}
             </span>
             {canEdit && (
@@ -336,7 +334,7 @@ export function TaskPanel({
                     type="button"
                     aria-pressed={preview === isPreview}
                     onClick={() => setPreview(isPreview)}
-                    className="label text-muted-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground h-6 px-2 text-[0.625rem]"
+                    className="label text-muted-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground h-6 rounded-md px-2"
                   >
                     {name}
                   </button>
@@ -373,13 +371,13 @@ export function TaskPanel({
 
         <dl className="num text-muted-foreground flex gap-6 border-t px-4 py-3 text-[0.6875rem]">
           <div>
-            <dt className="label text-[0.625rem]">
+            <dt className="label font-sans">
               {t.components.board.panel.created}
             </dt>
             <dd>{date(task.createdAt)}</dd>
           </div>
           <div>
-            <dt className="label text-[0.625rem]">
+            <dt className="label font-sans">
               {t.components.board.panel.updated}
             </dt>
             <dd>{date(task.updatedAt)}</dd>
