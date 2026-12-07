@@ -85,7 +85,9 @@ export const BAYER8 = bayer(8);
 type Make = (seed: number, aspect: number) => Scene;
 
 // A sonar: dotted rings, a sweep (period 18s, tail 2.5 rad) and yellow blips
-// that live ~9s, ramp in fast and dither away.
+// that live ~9s, ramp in fast and dither away. A blip depends only on t, so
+// frame() places the live ones once; b and a only measure distances to them
+// (recomputing all 11 for every pixel made this scene ~8x slower).
 const orbit: Make = (seed, aspect) => {
   const cx = aspect / 2;
   const blips = 11;
@@ -104,42 +106,48 @@ const orbit: Make = (seed, aspect) => {
       power: v < 0 || v > 1 ? 0 : v < 0.03 ? v / 0.03 : (1 - v) ** 1.4,
     };
   };
+  let live: ReturnType<typeof blip>[] = [];
+  let head = 0;
   return {
-    b(x, y, t) {
+    frame(t) {
+      head = ((t / 18) % 1) * TAU;
+      live = [];
+      for (let i = 0; i < blips; i++) {
+        const p = blip(i, t);
+        if (p.power > 0) live.push(p);
+      }
+    },
+    b(x, y) {
       const dx = x - cx;
       const dy = y - 0.5;
       const r = Math.hypot(dx, dy);
       const fall = clamp(1 - r / 0.5) ** 0.7;
-      const head = ((t / 18) % 1) * TAU;
       const behind = (((head - Math.atan2(dy, dx)) % TAU) + TAU) % TAU;
       const sweep = clamp(1 - behind / 2.5) ** 1.9 * 0.85 * fall;
       let v = sweep;
       if (behind < 0.035) v = Math.max(v, 0.95 * fall);
       const ring = Math.abs(fract(r / 0.1) - 0.5) * 0.1;
       if (ring > 0.04) v = Math.max(v, 0.5 * fall);
-      for (let i = 0; i < blips; i++) {
-        const p = blip(i, t);
+      for (const p of live) {
         if (
-          p.power > 0 &&
           Math.abs(Math.hypot(x - p.x, y - p.y) - (0.012 + p.v * 0.05)) < 0.004
         )
           v = Math.max(v, 0.9 * p.power);
       }
       return v * smooth((r - 0.1) / 0.06);
     },
-    a(x, y, t) {
+    a(x, y) {
       let m = 0;
-      for (let i = 0; i < blips; i++) {
-        const p = blip(i, t);
-        if (p.power > 0 && Math.hypot(x - p.x, y - p.y) < 0.014)
-          m = Math.max(m, p.power);
-      }
+      for (const p of live)
+        if (Math.hypot(x - p.x, y - p.y) < 0.014) m = Math.max(m, p.power);
       return m;
     },
   };
 };
 
-// Three waveforms, summed sines whose amplitude breathes with slow noise.
+// Three waveforms, summed sines whose amplitude breathes with slow noise. A
+// wave's height depends on x and t only, so each column is computed once a
+// frame and reused down the column; the pulse is placed once a frame.
 const signal: Make = (seed, aspect) => {
   const lines = [0.3, 0.5, 0.7].map((y, i) => ({
     y,
@@ -160,22 +168,34 @@ const signal: Make = (seed, aspect) => {
         (k + 1.6);
     return l.y + w * amp;
   };
+  // x -> the three wave heights at that column, this frame
+  const columns = new Map<number, number[]>();
+  let pulse = { x: 0, y: 0 };
   return {
+    frame(t) {
+      columns.clear();
+      const px = ((t * 0.07) % 1.2) * aspect - 0.1 * aspect;
+      pulse = { x: px, y: wave(lines[1], px, t) };
+    },
     b(x, y, t) {
+      let heights = columns.get(x);
+      if (!heights) {
+        heights = lines.map((l) => wave(l, x, t));
+        columns.set(x, heights);
+      }
       let v = 0;
-      for (const l of lines) {
-        const d = Math.abs(y - wave(l, x, t));
+      for (const h of heights) {
+        const d = Math.abs(y - h);
         v = Math.max(
           v,
           clamp(1 - d / 0.03) ** 1.2 * 0.95,
-          y > wave(l, x, t) && d < 0.09 ? 0.16 : 0,
+          y > h && d < 0.09 ? 0.16 : 0,
         );
       }
       return v;
     },
-    a(x, y, t) {
-      const px = ((t * 0.07) % 1.2) * aspect - 0.1 * aspect;
-      return Math.hypot(x - px, y - wave(lines[1], px, t)) < 0.018 ? 1 : 0;
+    a(x, y) {
+      return Math.hypot(x - pulse.x, y - pulse.y) < 0.018 ? 1 : 0;
     },
   };
 };
@@ -203,8 +223,12 @@ const mesh: Make = (seed, aspect) => {
   });
   let links: [number, number][] = [];
   let pulse = { ax: 0, ay: 0, bx: 0, by: 0, k: 0 };
+  let rowY = Number.NaN;
+  let rowNodes: typeof nodes = [];
+  let rowLinks: [number, number][] = [];
   return {
     frame(t) {
+      rowY = Number.NaN;
       for (const o of nodes) {
         o.px = o.x + Math.sin(t * o.s + o.p) * 0.06;
         o.py = o.y + Math.cos(t * o.s * 0.8 + o.p) * 0.06;
@@ -230,9 +254,21 @@ const mesh: Make = (seed, aspect) => {
       };
     },
     b(x, y) {
+      // Pixels arrive row by row: keep only the nodes and links that can
+      // touch this row, so most of the frame skips the distance maths.
+      if (y !== rowY) {
+        rowY = y;
+        rowNodes = nodes.filter((o) => Math.abs(y - o.py) < 0.022);
+        rowLinks = links.filter(([i, j]) => {
+          const a = nodes[i].py;
+          const b = nodes[j].py;
+          return y > Math.min(a, b) - 0.0045 && y < Math.max(a, b) + 0.0045;
+        });
+      }
       let v = 0;
-      for (const o of nodes) if (Math.hypot(x - o.px, y - o.py) < 0.022) v = 1;
-      for (const [i, j] of links)
+      for (const o of rowNodes)
+        if (Math.hypot(x - o.px, y - o.py) < 0.022) v = 1;
+      for (const [i, j] of rowLinks)
         if (
           seg(x, y, nodes[i].px, nodes[i].py, nodes[j].px, nodes[j].py) < 0.0045
         )
