@@ -8,7 +8,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // local runs read crates/api/.env from any working directory; release
     // builds (deploys) see only the real environment. Set variables win.
     #[cfg(debug_assertions)]
-    let _ = dotenvy::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/.env"));
+    match dotenvy::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/.env")) {
+        // a bad line stops the load midway: say so, instead of "X is not set" later.
+        // Never echo the line: it may be a pasted key
+        Err(dotenvy::Error::LineParse(_, at)) => {
+            eprintln!("api: crates/api/.env: a line is not NAME=value (stopped at character {at})")
+        }
+        Err(e) if !e.not_found() => eprintln!("api: crates/api/.env: {e}"),
+        _ => {}
+    }
 
     tracing_subscriber::fmt()
         .with_env_filter(
