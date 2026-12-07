@@ -130,13 +130,13 @@ export function AppShell({
         <button
           type="button"
           aria-label={t.components.shell.closeMenu}
-          className="fixed inset-0 z-30 bg-background/70 md:hidden"
+          className="bg-background/70 fixed inset-0 z-30 md:hidden"
           onClick={() => setNavOpen(false)}
         />
       )}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 -translate-x-full flex-col border-r bg-background transition-transform duration-200 ease-drawer motion-reduce:transition-none md:static md:translate-x-0 md:transition-none",
+          "bg-background ease-drawer fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 -translate-x-full flex-col border-r transition-transform duration-200 motion-reduce:transition-none md:static md:translate-x-0 md:transition-none",
           navOpen && "translate-x-0",
         )}
       >
@@ -158,23 +158,23 @@ export function AppShell({
         <div className="border-b p-1.5">
           <DropdownMenu>
             <MenuTrigger
-              className="flex h-9 w-full items-center gap-2 px-1.5 text-left hover:bg-foreground/5"
+              className="hover:bg-foreground/5 flex h-9 w-full items-center gap-2 px-1.5 text-left"
               aria-label={t.components.shell.switchWorkspace}
               data-testid="workspace-switcher"
             >
               {workspace ? (
                 <>
-                  <span className="grid size-6 place-items-center bg-[var(--brand)] font-medium font-mono text-[0.6875rem] text-[var(--brand-foreground)]">
+                  <span className="grid size-6 place-items-center bg-[var(--brand)] font-mono text-[0.6875rem] font-medium text-[var(--brand-foreground)]">
                     {workspace.name.slice(0, 1)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-[0.8125rem]">
+                  <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
                     {workspace.name}
                   </span>
                 </>
               ) : (
                 <Skeleton className="h-4 w-28" />
               )}
-              <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+              <ChevronsUpDown className="text-muted-foreground size-3.5" />
             </MenuTrigger>
             <MenuPopup align="start" className="min-w-52">
               {workspaces.data?.map((w) => (
@@ -183,7 +183,7 @@ export function AppShell({
                   render={<Link href={`/${w.slug}`} />}
                   className={cn(w.id === workspace?.id && "bg-foreground/5")}
                 >
-                  <span className="grid size-5 place-items-center bg-foreground/10 font-mono text-[0.625rem]">
+                  <span className="bg-foreground/10 grid size-5 place-items-center font-mono text-[0.625rem]">
                     {w.name.slice(0, 1)}
                   </span>
                   {w.name}
@@ -203,12 +203,12 @@ export function AppShell({
             <span className="flex-1 text-left">
               {t.components.shell.search}
             </span>
-            <kbd className="label text-[0.625rem] text-muted-foreground">
+            <kbd className="label text-muted-foreground text-[0.625rem]">
               ⌘K
             </kbd>
           </button>
 
-          <p className="label px-3 pt-4 pb-1 text-[0.625rem] text-muted-foreground">
+          <p className="label text-muted-foreground px-3 pt-4 pb-1 text-[0.625rem]">
             {t.components.shell.projects}
           </p>
           {projects.isPending
@@ -224,14 +224,14 @@ export function AppShell({
                   className={navItem}
                   aria-current={currentProject === p.slug ? "page" : undefined}
                 >
-                  <span className="num w-8 text-[0.6875rem] text-muted-foreground">
+                  <span className="num text-muted-foreground w-8 text-[0.6875rem]">
                     {p.key}
                   </span>
                   <span className="truncate">{p.name}</span>
                 </Link>
               ))}
 
-          <p className="label px-3 pt-4 pb-1 text-[0.625rem] text-muted-foreground">
+          <p className="label text-muted-foreground px-3 pt-4 pb-1 text-[0.625rem]">
             {t.components.shell.workspace}
           </p>
           <Link

@@ -58,7 +58,7 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
       <div className="mx-auto max-w-4xl">
         <header className="border-b px-4 py-8 sm:px-8">
           <h1 className="display text-3xl">{t.components.members.title}</h1>
-          <p className="mt-2 text-muted-foreground">
+          <p className="text-muted-foreground mt-2">
             {t.components.members.lead}
           </p>
         </header>
@@ -107,15 +107,15 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
                           <div className="flex items-center gap-3">
                             <UserAvatar user={m.user} className="size-7" />
                             <div className="min-w-0">
-                              <p className="truncate font-medium text-[0.8125rem]">
+                              <p className="truncate text-[0.8125rem] font-medium">
                                 {m.user.name}
                                 {m.userId === me.data?.id && (
-                                  <span className="label ml-2 text-[0.625rem] text-muted-foreground">
+                                  <span className="label text-muted-foreground ml-2 text-[0.625rem]">
                                     {t.components.members.table.you}
                                   </span>
                                 )}
                               </p>
-                              <p className="num truncate text-[0.6875rem] text-muted-foreground">
+                              <p className="num text-muted-foreground truncate text-[0.6875rem]">
                                 @{m.user.handle}
                               </p>
                             </div>
@@ -127,7 +127,7 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
                               disabled={!editable}
                               aria-label={`${t.components.members.table.role}: ${t.components.role[m.role]}`}
                               className={cn(
-                                "label flex h-7 items-center px-2 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-foreground/5",
+                                "label hover:bg-foreground/5 flex h-7 items-center px-2 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)]",
                                 !editable &&
                                   "shadow-none hover:bg-transparent disabled:opacity-100",
                               )}
@@ -155,7 +155,7 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
                             </MenuPopup>
                           </Menu>
                         </TableCell>
-                        <TableCell className="num hidden text-[0.75rem] text-muted-foreground sm:table-cell">
+                        <TableCell className="num text-muted-foreground hidden text-[0.75rem] sm:table-cell">
                           {new Date(m.joinedAt).toLocaleDateString(locale, {
                             month: "short",
                             year: "numeric",
@@ -183,16 +183,16 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
         )}
 
         <section className="border-t px-4 py-8 sm:px-8">
-          <h2 className="label mb-4 text-muted-foreground">
+          <h2 className="label text-muted-foreground mb-4">
             {t.components.members.roles.title}
           </h2>
-          <dl className="grid gap-px bg-border sm:grid-cols-2">
+          <dl className="bg-border grid gap-px sm:grid-cols-2">
             {ROLES.map((role) => (
               <div key={role} className="bg-background p-4">
                 <dt className="label text-[0.6875rem]">
                   {t.components.role[role]}
                 </dt>
-                <dd className="mt-1.5 text-[0.8125rem] text-muted-foreground">
+                <dd className="text-muted-foreground mt-1.5 text-[0.8125rem]">
                   {t.components.members.roles[role]}
                 </dd>
               </div>
@@ -238,11 +238,11 @@ function InviteSection({
 
   return (
     <section className="border-t px-4 py-8 sm:px-8">
-      <h2 className="label mb-4 text-muted-foreground">
+      <h2 className="label text-muted-foreground mb-4">
         {t.components.members.invite.title}
       </h2>
       {!canInvite ? (
-        <p className="text-[0.8125rem] text-muted-foreground">
+        <p className="text-muted-foreground text-[0.8125rem]">
           {t.components.members.invite.onlyAdmins}
         </p>
       ) : (
@@ -254,7 +254,7 @@ function InviteSection({
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className="label h-8 px-3 text-[0.6875rem] text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] aria-pressed:bg-foreground aria-pressed:text-background"
+                className="label text-muted-foreground aria-pressed:bg-foreground aria-pressed:text-background h-8 px-3 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)]"
               >
                 {t.components.members.invite[k]}
               </button>
@@ -287,7 +287,7 @@ function InviteSection({
             )}
             <Menu>
               <MenuTrigger
-                className="label flex h-9 items-center px-3 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-foreground/5"
+                className="label hover:bg-foreground/5 flex h-9 items-center px-3 text-[0.6875rem] shadow-[inset_0_0_0_1px_var(--border)]"
                 aria-label={t.components.members.invite.role}
               >
                 {t.components.role[role]}
@@ -319,11 +319,11 @@ function InviteSection({
         </>
       )}
 
-      <h3 className="label mt-8 mb-2 text-[0.6875rem] text-muted-foreground">
+      <h3 className="label text-muted-foreground mt-8 mb-2 text-[0.6875rem]">
         {t.components.members.invite.pending}
       </h3>
       {invites.length === 0 ? (
-        <p className="text-[0.8125rem] text-muted-foreground">
+        <p className="text-muted-foreground text-[0.8125rem]">
           {t.components.members.invite.none}
         </p>
       ) : (
@@ -335,7 +335,7 @@ function InviteSection({
                   ? `@${invite.githubHandle}`
                   : t.components.members.invite.anyone}
               </span>
-              <span className="label text-[0.625rem] text-muted-foreground">
+              <span className="label text-muted-foreground text-[0.625rem]">
                 {t.components.role[invite.role]}
               </span>
               {invite.kind === "link" && (

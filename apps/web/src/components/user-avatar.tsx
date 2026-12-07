@@ -20,12 +20,12 @@ export function UserAvatar({
   return (
     <Avatar
       className={cn(
-        "size-5 rounded-none bg-foreground/8 text-[0.625rem] text-foreground",
+        "bg-foreground/8 text-foreground size-5 rounded-none text-[0.625rem]",
         className,
       )}
       title={user.name}
     >
-      <AvatarFallback className="rounded-none bg-transparent font-mono uppercase tracking-wider">
+      <AvatarFallback className="rounded-none bg-transparent font-mono tracking-wider uppercase">
         {initials(user.name)}
       </AvatarFallback>
     </Avatar>

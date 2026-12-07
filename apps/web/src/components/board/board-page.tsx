@@ -422,14 +422,14 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     >
       <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4">
         <div className="flex items-baseline gap-3">
-          <h1 className="font-semibold text-sm tracking-tight">
+          <h1 className="text-sm font-semibold tracking-tight">
             {project.name}
           </h1>
-          <span className="num text-[0.6875rem] text-muted-foreground">
+          <span className="num text-muted-foreground text-[0.6875rem]">
             {project.key}
           </span>
           {!canEdit && (
-            <span className="label text-[0.625rem] text-muted-foreground">
+            <span className="label text-muted-foreground text-[0.625rem]">
               {t.components.board.readOnly}
             </span>
           )}
@@ -444,7 +444,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             <span className="label text-[0.6875rem]">
               {t.components.board.column.add}
             </span>
-            <kbd className="label text-[0.625rem] text-muted-foreground">C</kbd>
+            <kbd className="label text-muted-foreground text-[0.625rem]">C</kbd>
           </Button>
         )}
       </header>

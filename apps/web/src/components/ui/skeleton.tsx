@@ -8,7 +8,7 @@ export function Skeleton({
   return (
     <div
       className={cn(
-        "animate-skeleton rounded-none bg-muted motion-reduce:animate-none",
+        "animate-skeleton bg-muted rounded-none motion-reduce:animate-none",
         className,
       )}
       data-slot="skeleton"

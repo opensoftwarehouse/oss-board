@@ -72,23 +72,23 @@ export function TaskCard({
         style.setProperty("--spot-x", `${e.clientX - box.current.left}px`);
         style.setProperty("--spot-y", `${e.clientY - box.current.top}px`);
       }}
-      className="group/card relative cursor-default select-none text-left outline-none focus-visible:outline-none"
+      className="group/card relative cursor-default text-left outline-none select-none focus-visible:outline-none"
     >
-      <div className="card-surface relative flex flex-col gap-1.5 rounded-card border px-3 py-2.5 group-hover/card:border-foreground/25 group-focus-visible/card:border-foreground/50 group-data-selected/card:border-foreground/30">
+      <div className="card-surface rounded-card group-hover/card:border-foreground/25 group-focus-visible/card:border-foreground/50 group-data-selected/card:border-foreground/30 relative flex flex-col gap-1.5 border px-3 py-2.5">
         <div
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
           aria-hidden
         >
           <div className="card-spot" />
-          <div className="absolute inset-0 bg-foreground/5 opacity-0 group-focus-visible/card:opacity-100 group-data-selected/card:opacity-100" />
-          <div className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-brand opacity-0 group-focus-visible/card:opacity-100" />
+          <div className="bg-foreground/5 absolute inset-0 opacity-0 group-focus-visible/card:opacity-100 group-data-selected/card:opacity-100" />
+          <div className="bg-brand absolute inset-y-2.5 left-0 w-[3px] rounded-r-full opacity-0 group-focus-visible/card:opacity-100" />
         </div>
         <div className="relative flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5">
             {task.status === "done" && (
               <span
                 className={cn(
-                  "relative grid size-3.5 place-items-center rounded-full bg-brand text-brand-foreground",
+                  "bg-brand text-brand-foreground relative grid size-3.5 place-items-center rounded-full",
                   landed && "check-pop",
                 )}
                 aria-hidden
@@ -96,7 +96,7 @@ export function TaskCard({
                 <Check className="size-2.5" strokeWidth={3} />
               </span>
             )}
-            <span className="num text-[0.6875rem] text-muted-foreground">
+            <span className="num text-muted-foreground text-[0.6875rem]">
               {task.identifier}
             </span>
           </span>
@@ -104,7 +104,7 @@ export function TaskCard({
             <UserAvatar user={assignee} className="size-5" />
           ) : (
             <span
-              className="size-5 rounded-full border border-foreground/25 border-dashed"
+              className="border-foreground/25 size-5 rounded-full border border-dashed"
               role="img"
               aria-label={t.components.unassigned}
             />
@@ -124,7 +124,7 @@ export function TaskCard({
           {labels.map((label) => (
             <span
               key={label.id}
-              className="label rounded-full bg-foreground/5 px-2 text-[0.625rem] text-muted-foreground leading-4"
+              className="label bg-foreground/5 text-muted-foreground rounded-full px-2 text-[0.625rem] leading-4"
             >
               {label.name}
             </span>

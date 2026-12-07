@@ -73,7 +73,7 @@ export function Markdown({ source }: { source: string }) {
       blocks.push(
         <pre
           key={key++}
-          className="overflow-x-auto bg-foreground/6 p-3 text-[0.8125rem]"
+          className="bg-foreground/6 overflow-x-auto p-3 text-[0.8125rem]"
         >
           <code>{code.join("\n")}</code>
         </pre>,

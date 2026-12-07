@@ -240,16 +240,16 @@ export function ShortcutsSheet({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandDialogPopup>
-        <CommandDialogPrimitive.Title className="label border-b px-5 py-3.5 text-muted-foreground">
+        <CommandDialogPrimitive.Title className="label text-muted-foreground border-b px-5 py-3.5">
           {t.components.palette.shortcuts.title}
         </CommandDialogPrimitive.Title>
-        <dl className="grid grid-cols-[auto_1fr] gap-px gap-x-6 overflow-y-auto bg-border p-0">
+        <dl className="bg-border grid grid-cols-[auto_1fr] gap-px gap-x-6 overflow-y-auto p-0">
           {shortcuts(t).map(([keys, label]) => (
             <Fragment key={keys}>
-              <dt className="label bg-popover px-5 py-3 text-foreground">
+              <dt className="label bg-popover text-foreground px-5 py-3">
                 {keys}
               </dt>
-              <dd className="bg-popover py-3 pr-5 text-[0.8125rem] text-muted-foreground">
+              <dd className="bg-popover text-muted-foreground py-3 pr-5 text-[0.8125rem]">
                 {label}
               </dd>
             </Fragment>

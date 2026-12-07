@@ -53,7 +53,7 @@ export function ThemeToggle({
       onClick={toggle}
       aria-label={dark ? labels.toLight : labels.toDark}
       className={cn(
-        "inline-flex size-9 items-center justify-center text-foreground/80 transition-[color,background-color,scale] duration-150 ease-out hover:bg-foreground/6 hover:text-foreground active:scale-[0.96]",
+        "text-foreground/80 hover:bg-foreground/6 hover:text-foreground inline-flex size-9 items-center justify-center transition-[color,background-color,scale] duration-150 ease-out active:scale-[0.96]",
         className,
       )}
     >

@@ -22,7 +22,7 @@ export function BoardSkeleton() {
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder
                   key={row}
-                  className="space-y-2 rounded-card border bg-background px-3 py-2.5"
+                  className="rounded-card bg-background space-y-2 border px-3 py-2.5"
                 >
                   <div className="flex justify-between">
                     <Skeleton className="h-3 w-12" />

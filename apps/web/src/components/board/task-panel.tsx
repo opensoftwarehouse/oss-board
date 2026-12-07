@@ -53,7 +53,7 @@ function useDraft(value: string) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[6.5rem_1fr] items-center border-b">
-      <span className="label px-4 text-[0.625rem] text-muted-foreground">
+      <span className="label text-muted-foreground px-4 text-[0.625rem]">
         {label}
       </span>
       <div className="min-w-0 py-1 pr-2">{children}</div>
@@ -160,7 +160,7 @@ export function TaskPanel({
       data-testid="task-panel"
       data-instant={instant || undefined}
       data-exiting={exiting || undefined}
-      className="panel absolute inset-y-0 right-0 z-20 flex w-[min(30rem,100%)] flex-col border-l bg-background outline-none"
+      className="panel bg-background absolute inset-y-0 right-0 z-20 flex w-[min(30rem,100%)] flex-col border-l outline-none"
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
@@ -175,7 +175,7 @@ export function TaskPanel({
       }}
     >
       <header className="flex h-9 shrink-0 items-center justify-between border-b pr-1 pl-4">
-        <span className="num text-[0.75rem] text-muted-foreground">
+        <span className="num text-muted-foreground text-[0.75rem]">
           {task.identifier}
         </span>
         <div className="flex items-center">
@@ -225,7 +225,7 @@ export function TaskPanel({
                 e.currentTarget.blur();
               }
             }}
-            className="display w-full resize-none bg-transparent text-xl outline-none [field-sizing:content]"
+            className="display [field-sizing:content] w-full resize-none bg-transparent text-xl outline-none"
           />
         </div>
 
@@ -320,7 +320,7 @@ export function TaskPanel({
 
         <div className="px-4 py-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="label text-[0.625rem] text-muted-foreground">
+            <span className="label text-muted-foreground text-[0.625rem]">
               {t.components.board.panel.description}
             </span>
             {canEdit && (
@@ -336,7 +336,7 @@ export function TaskPanel({
                     type="button"
                     aria-pressed={preview === isPreview}
                     onClick={() => setPreview(isPreview)}
-                    className="label h-6 px-2 text-[0.625rem] text-muted-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground"
+                    className="label text-muted-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground h-6 px-2 text-[0.625rem]"
                   >
                     {name}
                   </button>
@@ -348,7 +348,7 @@ export function TaskPanel({
             task.description.trim() ? (
               <Markdown source={task.description} />
             ) : (
-              <p className="text-[0.8125rem] text-muted-foreground">
+              <p className="text-muted-foreground text-[0.8125rem]">
                 {t.components.board.panel.nothingToPreview}
               </p>
             )
@@ -366,12 +366,12 @@ export function TaskPanel({
                   onUpdate({ description: description.draft });
                 }
               }}
-              className="w-full resize-y bg-foreground/4 p-2.5 font-mono text-[0.8125rem] leading-relaxed outline-none [field-sizing:content] focus-visible:bg-foreground/6"
+              className="bg-foreground/4 focus-visible:bg-foreground/6 [field-sizing:content] w-full resize-y p-2.5 font-mono text-[0.8125rem] leading-relaxed outline-none"
             />
           )}
         </div>
 
-        <dl className="num flex gap-6 border-t px-4 py-3 text-[0.6875rem] text-muted-foreground">
+        <dl className="num text-muted-foreground flex gap-6 border-t px-4 py-3 text-[0.6875rem]">
           <div>
             <dt className="label text-[0.625rem]">
               {t.components.board.panel.created}

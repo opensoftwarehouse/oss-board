@@ -42,7 +42,7 @@ export function LocaleToggle({
           lang={code}
           aria-pressed={shown === code}
           onClick={() => speak(code)}
-          className="label h-8 px-2 text-muted-foreground transition-[color,background-color] duration-150 hover:text-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground"
+          className="label text-muted-foreground hover:text-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground h-8 px-2 transition-[color,background-color] duration-150"
         >
           {code}
           <span className="sr-only"> {labels[code]}</span>

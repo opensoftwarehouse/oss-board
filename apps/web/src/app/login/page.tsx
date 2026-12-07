@@ -34,20 +34,20 @@ export default async function LoginPage() {
         </div>
       </header>
 
-      <div className="grid flex-1 grid-cols-1 gap-px bg-border lg:grid-cols-[1fr_28rem]">
-        <section className="flex min-h-[40vh] flex-col justify-between bg-background p-6 sm:p-10">
+      <div className="bg-border grid flex-1 grid-cols-1 gap-px lg:grid-cols-[1fr_28rem]">
+        <section className="bg-background flex min-h-[40vh] flex-col justify-between p-6 sm:p-10">
           <p className="label text-muted-foreground">{t.app.login.sample}</p>
           <div>
             <h1 className="display max-w-[14ch] text-5xl sm:text-7xl">
               {t.app.login.title}
             </h1>
-            <p className="mt-6 max-w-[46ch] text-muted-foreground">
+            <p className="text-muted-foreground mt-6 max-w-[46ch]">
               {t.app.login.lead}
             </p>
           </div>
         </section>
 
-        <section className="flex flex-col justify-end gap-4 bg-background p-6 sm:p-10">
+        <section className="bg-background flex flex-col justify-end gap-4 p-6 sm:p-10">
           <Link
             href="/oss-house/oss"
             className="btn btn-brand w-full"
@@ -56,7 +56,7 @@ export default async function LoginPage() {
             <GithubMark />
             {t.app.login.github}
           </Link>
-          <p className="text-[0.8125rem] text-muted-foreground">
+          <p className="text-muted-foreground text-[0.8125rem]">
             {t.app.login.demo}
           </p>
         </section>

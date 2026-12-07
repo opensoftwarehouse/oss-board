@@ -41,7 +41,7 @@ export function BoardColumn({
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-col rounded-lane bg-foreground/[0.03]"
+      className="rounded-lane bg-foreground/[0.03] flex min-h-0 min-w-0 flex-col"
       aria-label={name}
       data-column={status}
     >
@@ -49,7 +49,7 @@ export function BoardColumn({
         <StatusIcon status={status} />
         <h2 className="label flex-1 truncate text-[0.6875rem]">{name}</h2>
         <span
-          className="num text-[0.6875rem] text-muted-foreground"
+          className="num text-muted-foreground text-[0.6875rem]"
           role="img"
           aria-label={t.components.board.column.count({ count: String(count) })}
           data-testid={`count-${status}`}
@@ -65,7 +65,7 @@ export function BoardColumn({
               type="button"
               onClick={onCompose}
               aria-label={t.components.board.column.addIn({ status: name })}
-              className="-mr-1 grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-foreground/6 hover:text-foreground"
+              className="text-muted-foreground hover:bg-foreground/6 hover:text-foreground -mr-1 grid size-6 place-items-center rounded-full"
             >
               <Plus className="size-3.5" />
             </button>
@@ -79,7 +79,7 @@ export function BoardColumn({
           <Composer onCreate={onCreate} onClose={onCloseComposer} />
         )}
         {count === 0 && !composing && (
-          <p className="label px-1.5 py-4 text-[0.625rem] text-muted-foreground/70">
+          <p className="label text-muted-foreground/70 px-1.5 py-4 text-[0.625rem]">
             {t.components.board.column.empty}
           </p>
         )}
@@ -87,7 +87,7 @@ export function BoardColumn({
           <button
             type="button"
             onClick={onCompose}
-            className="label mt-1.5 flex h-9 w-full items-center gap-2 rounded-card px-3 text-[0.6875rem] text-muted-foreground hover:bg-foreground/4 hover:text-foreground"
+            className="label rounded-card text-muted-foreground hover:bg-foreground/4 hover:text-foreground mt-1.5 flex h-9 w-full items-center gap-2 px-3 text-[0.6875rem]"
           >
             <Plus className="size-3.5" />
             {t.components.board.column.add}
@@ -125,7 +125,7 @@ function Composer({
   };
 
   return (
-    <div className="mt-1.5 rounded-card border bg-background px-3 py-2.5">
+    <div className="rounded-card bg-background mt-1.5 border px-3 py-2.5">
       <input
         ref={ref}
         value={title}
@@ -133,7 +133,7 @@ function Composer({
         placeholder={t.components.board.composer.placeholder}
         aria-label={t.components.board.composer.placeholder}
         className={cn(
-          "w-full bg-transparent text-[0.8125rem] outline-none placeholder:text-muted-foreground",
+          "placeholder:text-muted-foreground w-full bg-transparent text-[0.8125rem] outline-none",
         )}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -152,7 +152,7 @@ function Composer({
           onClose();
         }}
       />
-      <p className="label mt-1.5 text-[0.625rem] text-muted-foreground/70">
+      <p className="label text-muted-foreground/70 mt-1.5 text-[0.625rem]">
         {t.components.board.composer.hint}
       </p>
     </div>
