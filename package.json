@@ -1,13 +1,26 @@
 {
   "name": "oss",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/*",
+    "crates/*"
+  ],
+  "devEngines": {
+    "packageManager": {
+      "name": "bun",
+      "version": "1.4.4"
+    }
+  },
   "scripts": {
-    "dev": "bun run --cwd apps/web dev",
-    "build": "bun run --cwd apps/web build",
-    "lint": "bun run --cwd apps/web lint",
-    "typecheck": "bun run --cwd apps/web typecheck",
-    "test": "bun run --cwd apps/web test",
-    "test:e2e": "bun run --cwd apps/web test:e2e"
+    "dev": "turbo run dev --filter=@oss/web",
+    "dev:all": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14"
   }
 }

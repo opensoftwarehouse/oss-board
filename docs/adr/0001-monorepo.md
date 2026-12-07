@@ -22,4 +22,4 @@ Frontend, API and the realtime contract change together. One PR can touch all th
 ## Alternatives
 
 - **Separate repos per app**: cross-cutting changes need synchronized PRs; contract drift. Rejected.
-- **Turborepo/Nx**: useful for caching at scale; overkill for two apps today. Revisit if CI gets slow.
+- **Turborepo/Nx**: useful for caching at scale; overkill for two apps today. Revisit if CI gets slow. *Revisited: Turborepo adopted in ADR 0020 once the API joined the repo.*

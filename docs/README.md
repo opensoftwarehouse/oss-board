@@ -36,5 +36,6 @@ Everything about how this project is built and why. Load only the file you need.
 | [0017](adr/0017-performance.md) | Dither scenes render in a Web Worker, panel/palette/agents load off the critical path, no-cache pages for bfcache | Accepted |
 | [0018](adr/0018-auth-better-auth.md) | Better Auth in the web app signs people in; the Rust API verifies its JWTs via JWKS | Accepted |
 | [0019](adr/0019-server-side-encryption.md) | Private fields encrypted per column on the server (AES-256-GCM), no E2EE, so agents keep working | Proposed |
+| [0020](adr/0020-turborepo.md) | Turborepo runs every task across the JS and Rust packages; the crate joins through a package.json that calls cargo | Accepted |
 
 New ADR: copy the shape of an existing one, take the next number, add it here.
