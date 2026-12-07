@@ -16,9 +16,10 @@ export default {
     pt: "Um quadro guiado pelo teclado para times pequenos. Cada mudança acontece no instante em que você a faz.",
   },
   github: { en: "Continue with GitHub", pt: "Continuar com GitHub" },
+  // the note under the CTA: a live dot, then what the demo is
   demo: {
-    en: "Demo: no account needed. Your data stays in this browser.",
-    pt: "Demo: não precisa de conta. Seus dados ficam neste navegador.",
+    en: "No account needed. Sample data, kept in this browser.",
+    pt: "Sem conta. Dados de exemplo, guardados neste navegador.",
   },
-  sample: { en: "Sample data", pt: "Dados de exemplo" },
+  sample: { en: "Live demo", pt: "Demo ao vivo" },
 };

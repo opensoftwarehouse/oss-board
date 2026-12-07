@@ -469,6 +469,8 @@
       font-size: 0.75rem;
     }
   }
+  /* the landing's status chip language: a live dot, a short name in ink,
+     the explanation muted after a hairline */
   .hero-note {
     display: flex;
     flex-wrap: wrap;
@@ -476,7 +478,45 @@
     gap: 4px 10px;
     margin-top: 16px;
     font-size: 0.8125rem;
+    line-height: 1.25rem;
     color: var(--muted-foreground);
+  }
+  .hero-note__live {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--foreground);
+    font-weight: 500;
+    & i {
+      position: relative;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--label-green);
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: var(--label-green);
+        opacity: 0;
+      }
+    }
+  }
+  /* on a phone the note wraps anyway: stack it, centred under the
+     full-width button, rather than start line two with a hairline */
+  .hero-note__text {
+    @media (min-width: 640px) {
+      padding-left: 10px;
+      box-shadow: inset 1px 0 0 var(--border);
+    }
+  }
+  @media (max-width: 639px) {
+    .hero-note {
+      flex-direction: column;
+      align-self: stretch;
+      text-align: center;
+    }
   }
   .hero-mark-slot {
     display: grid;
@@ -592,6 +632,10 @@
   .hero-note {
     animation-delay: 500ms;
   }
+  /* the live dot breathes: state, not decoration, and slow enough to ignore */
+  .hero-note__live i::after {
+    animation: live-ping 2.4s var(--ease-out) 1.2s infinite;
+  }
   .hero-mark-slot .hero-mark__field {
     animation: hero-fade 1.2s var(--ease-out) 150ms both;
   }
@@ -628,6 +672,17 @@
   from {
     opacity: 0;
     transform: translateY(14px);
+  }
+}
+@keyframes live-ping {
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
   }
 }
 @keyframes hero-fade {

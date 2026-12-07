@@ -62,10 +62,11 @@ export default async function LoginPage() {
             <kbd aria-hidden>↵</kbd>
           </Link>
           <p className="hero-note">
-            <span className="tag text-foreground rounded-full px-2 shadow-[inset_0_0_0_1px_var(--border)] dark:text-[var(--brand)]">
+            <span className="hero-note__live">
+              <i aria-hidden />
               {L.sample}
             </span>
-            {L.demo}
+            <span className="hero-note__text">{L.demo}</span>
           </p>
           <EnterToContinue href={DEMO} />
         </section>
