@@ -8,10 +8,11 @@ import {
 } from "@dnd-kit/dom";
 import { move as moveItems } from "@dnd-kit/helpers";
 import { DragDropProvider } from "@dnd-kit/react";
-import { Plus } from "lucide-react";
+import { Bot, Plus } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DitherScene } from "@/components/scene/dither-scene";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -39,7 +40,8 @@ import { can } from "@/lib/api/permissions";
 import { STATUSES, type Status, type Task } from "@/lib/api/types";
 import { resolveShortcut } from "@/lib/board/shortcuts";
 import { viaKeyboard } from "@/lib/input-modality";
-import { rankForMove } from "@/lib/rank";
+import { rankAtEnd, rankForMove } from "@/lib/rank";
+import { AgentLayer, useAgentsToggle } from "./agents";
 import { BoardColumn } from "./board-column";
 import { BoardSkeleton } from "./board-skeleton";
 import { TaskCard } from "./task-card";
@@ -184,6 +186,8 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const [layout, setLayout] = useState<Record<Status, string[]> | null>(null);
   const layoutRef = useRef<Record<Status, string[]> | null>(null);
   const lastDragEnd = useRef(0);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [agentsOn, toggleAgents] = useAgentsToggle();
   // A card dropped into Done by pointer pops its check once
   const [landedId, setLandedId] = useState<string | null>(null);
   useEffect(() => {
@@ -417,6 +421,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
 
   return (
     <div
+      ref={boardRef}
       className="relative flex min-h-0 flex-1 flex-col"
       data-testid="board"
       data-drag-input={dragInput ?? undefined}
@@ -436,17 +441,36 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           )}
         </div>
         {canEdit && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setComposer("backlog")}
-          >
-            <Plus />
-            <span className="text-[0.8125rem]">
-              {t.components.board.column.add}
-            </span>
-            <kbd className="num text-muted-foreground text-[0.6875rem]">C</kbd>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Tip label={t.components.board.agents.hint}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={agentsOn}
+                onClick={toggleAgents}
+                className="aria-pressed:bg-foreground/8"
+              >
+                <Bot />
+                <span className="text-[0.8125rem]">
+                  {t.components.board.agents.toggle}
+                </span>
+                {agentsOn && <span className="agents-live" aria-hidden />}
+              </Button>
+            </Tip>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setComposer("backlog")}
+            >
+              <Plus />
+              <span className="text-[0.8125rem]">
+                {t.components.board.column.add}
+              </span>
+              <kbd className="num text-muted-foreground text-[0.6875rem]">
+                C
+              </kbd>
+            </Button>
+          </div>
         )}
       </header>
 
@@ -581,6 +605,24 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             ))}
           </div>
         </DragDropProvider>
+      )}
+
+      {agentsOn && canEdit && !empty && (
+        <AgentLayer
+          root={boardRef}
+          tasks={tasks}
+          labels={labels}
+          busy={new Set(openLive ? [openLive.id] : [])}
+          paused={dragging}
+          onMove={(task, to) =>
+            move.mutate({
+              id: task.id,
+              status: to,
+              rank: rankAtEnd(columns[to]),
+            })
+          }
+          onUpdate={(task, patch) => update.mutate({ id: task.id, patch })}
+        />
       )}
 
       {shown && (

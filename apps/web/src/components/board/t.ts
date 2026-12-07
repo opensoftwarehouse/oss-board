@@ -22,6 +22,20 @@ export default {
   card: {
     open: { en: "Open {id}", pt: "Abrir {id}" },
   },
+  agents: {
+    toggle: { en: "Agents", pt: "Agentes" },
+    hint: {
+      en: "Simulated MCP agents working this board (sample)",
+      pt: "Agentes MCP simulados trabalhando neste quadro (exemplo)",
+    },
+    reading: { en: "reading {id}", pt: "lendo {id}" },
+    moving: { en: "moving {id}", pt: "movendo {id}" },
+    labelling: { en: "tagging {id} {label}", pt: "marcando {id} {label}" },
+    prioritising: {
+      en: "raising {id}'s priority",
+      pt: "subindo a prioridade de {id}",
+    },
+  },
   error: {
     title: {
       en: "Could not load the board",

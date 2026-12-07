@@ -1009,6 +1009,47 @@ html[data-reveal]::view-transition-new(root) {
     opacity: 0.4;
     mask-image: linear-gradient(to left, #000 30%, transparent);
   }
+  /* demo agents (agents.tsx): a cursor in the agent's hue with a name tag
+     that grows to say what it is doing. agents.tsx moves it via translate. */
+  .agent-cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    filter: drop-shadow(0 4px 10px oklch(0 0 0 / 0.35));
+  }
+  .agent-cursor__tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 12px;
+    max-width: 18rem;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    background: var(--c);
+    color: oklch(0.16 0.01 285);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+  .agent-cursor__says {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 4px;
+    border-left: 1px solid oklch(0.16 0.01 285 / 0.25);
+    animation: fade-in 150ms var(--ease-out);
+  }
+  /* a live dot on the Agents toggle while they run */
+  .agents-live {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--label-green);
+    box-shadow: 0 0 0 3px
+      color-mix(in oklab, var(--label-green) 25%, transparent);
+  }
   /* the hover dither (card-dither.tsx): ink dots, faint, fading in */
   .card-dither {
     position: absolute;
