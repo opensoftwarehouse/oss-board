@@ -55,6 +55,15 @@ const farm: Make = (s, A) => {
   const barnU = 0.12 + hash(s, 3) * 0.22;
   const millU = 0.46 + hash(s, 4) * 0.16;
   const barnW = 0.1;
+  // fixed for the scene: where the windmill and the barn stand
+  const millBase = far(millU);
+  const hubX = millU * A;
+  const hubV = millBase - 0.22;
+  const barnGround = far(barnU + barnW / 2) + 0.015;
+  const barnEaves = barnGround - 0.17;
+  // the blade tips move with t only
+  const blades = [0, 0, 0, 0, 0, 0, 0, 0];
+  let bladesAt = Number.NaN;
   return {
     b(u, v, t) {
       const X = u * A;
@@ -66,21 +75,25 @@ const farm: Make = (s, A) => {
         if (c > 0.6) out = Math.max(out, 0.3 + (c - 0.6) * 1.6);
       }
       // windmill on the far ridge
-      const millBase = far(millU);
-      const hubX = millU * A;
-      const hubV = millBase - 0.22;
       if (Math.abs(X - hubX) < 0.007 && v > hubV && v < millBase) return 0.75;
-      for (let k = 0; k < 4; k++) {
-        const a = t * 0.8 + (k * TAU) / 4;
-        const ex = hubX + Math.cos(a) * 0.11;
-        const ey = hubV + Math.sin(a) * 0.11;
-        if (seg(X, v, hubX, hubV, ex, ey) < 0.008) return 0.88;
+      if (t !== bladesAt) {
+        bladesAt = t;
+        for (let k = 0; k < 4; k++) {
+          const a = t * 0.8 + (k * TAU) / 4;
+          blades[k * 2] = hubX + Math.cos(a) * 0.11;
+          blades[k * 2 + 1] = hubV + Math.sin(a) * 0.11;
+        }
       }
+      // a blade is 0.11 long, so nothing past 0.12 of the hub can touch one
+      if (Math.abs(X - hubX) < 0.12 && Math.abs(v - hubV) < 0.12)
+        for (let k = 0; k < 4; k++)
+          if (seg(X, v, hubX, hubV, blades[k * 2], blades[k * 2 + 1]) < 0.008)
+            return 0.88;
       // the barn: walls, a pitched roof, a dark door
       const bx = (u - barnU) / barnW;
       if (bx >= 0 && bx <= 1) {
-        const ground = far(barnU + barnW / 2) + 0.015;
-        const eaves = ground - 0.17;
+        const ground = barnGround;
+        const eaves = barnEaves;
         const ridge = eaves - 0.09 * (1 - Math.abs(bx - 0.5) * 2);
         if (v > ridge && v < ground) {
           if (v > eaves + 0.06 && Math.abs(bx - 0.5) < 0.15) return 0;
@@ -358,13 +371,14 @@ const desert: Make = (s, A) => {
     0.02 * (noise(X * 3, i, s + i) - 0.5);
   const slope = (X: number, i: number) => dune(X + 0.01, i) - dune(X - 0.01, i);
   const cactusX = (0.15 + hash(s, 4) * 0.7) * A;
+  // the cactus stands still: its ground is fixed for the scene
+  const ct = dune(cactusX, 2);
   return {
     b(u, v, t) {
       let X = u * A;
       // heat shimmer just above the far dunes
       X += 0.004 * Math.sin(v * 70 + t * 3) * smooth((v - 0.45) / 0.15);
       // a saguaro in silhouette: trunk and two arms
-      const ct = dune(cactusX, 2);
       const cx = X - cactusX;
       if (
         (Math.abs(cx) < 0.013 && v > ct - 0.17 && v < ct + 0.01) ||
@@ -385,7 +399,6 @@ const desert: Make = (s, A) => {
       }
       const d = Math.hypot(X - sunX, v - sunV) / sr;
       if (d < 1) {
-        // the classic sunset cut: stripes thicken toward the horizon
         // the classic sunset cut: below the middle, gaps thicken downward
         const k = (v - sunV) / sr;
         if (k > 0 && fract(k * 6) < k * 0.6) return sky(v);
