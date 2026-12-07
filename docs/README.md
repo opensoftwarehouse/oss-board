@@ -29,5 +29,6 @@ Everything about how this project is built and why. Load only the file you need.
 | [0011](adr/0011-license-mit.md) | MIT license | Accepted |
 | [0012](adr/0012-frontend-first-demo.md) | Build the UI first as a backend-free demo | Accepted |
 | [0013](adr/0013-app-surface-shape.md) | The board is softer than the brand site: rounded lanes and cards, drag lift, juice | Accepted |
+| [0014](adr/0014-night-identity.md) | The app adopts the Night identity from oss-house /brand2: night seeds, 10px radius, sans labels, dark by default | Accepted |
 
 New ADR: copy the shape of an existing one, take the next number, add it here.
