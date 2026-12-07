@@ -40,4 +40,4 @@ crates/api ── sqlx ──► Postgres (Neon)
 
 ## Not decided yet
 
-Hosting, live cursors, encryption of private data, product name. See [open-questions.md](open-questions.md).
+Hosting, live cursors, product name. See [open-questions.md](open-questions.md).

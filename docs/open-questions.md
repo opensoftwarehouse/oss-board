@@ -26,28 +26,9 @@ Show other people's cursors and who is looking at which card, with a toggle to t
 Cost: extra WebSocket traffic (throttle cursor updates to ~20/s, never store them in the DB), one more topic type (`presence:<project>`). Fits ADR 0003 without changes.
 **Recommendation:** presence avatars ("Luan is viewing") in v0 of the backend, cursors behind the toggle right after.
 
-## 4. Encrypting private data (Diório + Luan)
+## 4. Encrypting private data
 
-Goal: data users consider private is unreadable even by us (whoever runs the server).
-
-What is already true with any option: TLS in transit; Neon encrypts disks at rest. That protects against stolen disks, **not** against the server operator.
-
-Real "not even us" means **end-to-end encryption (E2EE)**: the browser encrypts before sending, the server stores ciphertext only. Consequences we must accept:
-
-- The server cannot search, sort or filter encrypted fields.
-- MCP tools, bots and the Grok bot cannot read encrypted fields (they run server-side), unless the client decrypts.
-- Sharing inside a workspace needs key exchange: each member has a key pair; the workspace key is wrapped for each member; removing someone means rotating the key.
-- Lost key = lost data. Needs a recovery key the user stores.
-
-Options:
-
-| Option | Effort |
-| --- | --- |
-| **A. E2EE only for fields marked private** (e.g. a "private" description, private notes, attachments), rest plain + encrypted at rest | Medium. *Recommended.* Board, search, MCP keep working on everything else. |
-| **B. E2EE everything** | High. Realtime still works (events carry ciphertext), but search and MCP mostly die. |
-| **C. Server-side encryption with keys in a KMS** | Low. Protects against DB leaks, **not** against us. Does not meet the goal. |
-
-To decide: which exact fields are "private"? Then write ADR + pick a vetted library (WebCrypto / libsodium), never hand-rolled crypto.
+Proposed in [ADR 0019](adr/0019-server-side-encryption.md): server-side column encryption, no E2EE, so MCP agents keep working. The field list needs Luan's ok.
 
 ## 5. Deeper echo integration (Luan decides)
 
