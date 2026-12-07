@@ -16,6 +16,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/i18n/use-t";
 import {
+  isPending,
   useCreateLabel,
   useLabels,
   useMe,
@@ -165,7 +166,8 @@ export function LabelsPage({ workspaceSlug }: { workspaceSlug: string }) {
                 <ColourMenu
                   value={label.color}
                   label={L.colour({ name: label.name })}
-                  disabled={!canEdit}
+                  // a label still being created has no server id yet
+                  disabled={!canEdit || isPending(label)}
                   onChange={(color) =>
                     update.mutate({ id: label.id, patch: { color } })
                   }
@@ -174,7 +176,7 @@ export function LabelsPage({ workspaceSlug }: { workspaceSlug: string }) {
                   // keyed by name so a rename from another tab resets it
                   key={label.name}
                   defaultValue={label.name}
-                  disabled={!canEdit}
+                  disabled={!canEdit || isPending(label)}
                   aria-label={L.rename({ name: label.name })}
                   // reads as text until hovered or focused
                   className="hover:border-input has-focus-visible:border-ring max-w-xs border-transparent bg-transparent shadow-none has-disabled:opacity-100 dark:bg-transparent"
