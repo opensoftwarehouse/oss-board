@@ -1,8 +1,10 @@
+import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
-import { ParticleMark } from "@/components/particle-mark";
+import { HeroMark } from "@/components/scene/hero-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
 
@@ -19,49 +21,69 @@ function GithubMark() {
   );
 }
 
+/** A card shrunk to an inline chip, sized in em of the headline (the
+ *  landing's cal.com chip trick): the product, in the sentence. */
+function CardChip() {
+  return (
+    <span className="hero-chip" aria-hidden>
+      <span>
+        <span className="hero-chip__check">
+          <Check strokeWidth={3} />
+        </span>
+        <span className="num">OSS-12</span>
+      </span>
+    </span>
+  );
+}
+
 export default async function LoginPage() {
-  await setLocale();
+  const locale = await setLocale();
+  const L = t.app.login;
 
   return (
     <main className="flex min-h-full flex-1 flex-col overflow-x-clip">
-      <header className="mx-auto flex h-16 w-full max-w-[1240px] items-center justify-between px-5">
+      <header className="hero-gutter mx-auto flex h-16 w-full max-w-[calc(1240px+2*var(--hero-g))] items-center justify-between">
         <Logo animate={false} className="[--h:1.5rem]" />
         <div className="flex items-center gap-1">
-          <LocaleToggle
-            locale={await setLocale()}
-            labels={t.components.language}
-          />
+          <LocaleToggle locale={locale} labels={t.components.language} />
           <ThemeToggle labels={t.components.theme} />
         </div>
       </header>
 
-      {/* /brand2's first viewport: the claim left, the particle mark right */}
-      <div className="mx-auto grid w-full max-w-[1240px] flex-1 items-center gap-2 px-5 pt-10 pb-6 lg:min-h-[min(calc(100dvh-4rem),820px)] lg:grid-cols-2 lg:gap-8 lg:py-6">
-        <section className="grid justify-items-start gap-7">
-          <h1 className="display text-[clamp(3rem,7vw,5.75rem)]">
-            {t.app.login.title}
-            <br />
-            <span className="text-muted-foreground">
-              {t.app.login.titleRest}
+      {/* The landing's first viewport: the claim left, the snake over a
+          procedural dither field right */}
+      <div className="hero">
+        <section className="hero-copy">
+          <h1 className="display text-[clamp(2.75rem,5.6vw,4.75rem)]">
+            <span className="hero-line" style={{ "--i": 0 } as CSSProperties}>
+              <span>
+                {L.title} <CardChip />
+              </span>
+            </span>
+            <span
+              className="hero-line text-muted-foreground"
+              style={{ "--i": 1 } as CSSProperties}
+            >
+              <span>{L.titleRest}</span>
             </span>
           </h1>
           <Link href="/oss-house/oss" className="btn btn-primary">
             <GithubMark />
-            {t.app.login.github}
+            {L.github}
           </Link>
-          <p className="text-muted-foreground max-w-[46ch] text-[1.0625rem] leading-relaxed">
-            {t.app.login.lead}
+          <p className="text-muted-foreground max-w-[46ch] text-[1.0625rem] leading-relaxed text-pretty">
+            {L.lead}
           </p>
           <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
             <span className="tag text-foreground rounded-full px-2 shadow-[inset_0_0_0_1px_var(--border)] dark:text-[var(--brand)]">
-              {t.app.login.sample}
+              {L.sample}
             </span>
-            {t.app.login.demo}
+            {L.demo}
           </p>
         </section>
 
-        <div className="relative h-[clamp(260px,50vw,420px)] lg:h-[min(560px,70dvh)]">
-          <ParticleMark fill={0.6} />
+        <div className="hero-mark-slot">
+          <HeroMark className="w-full max-w-[640px]" />
         </div>
       </div>
     </main>
