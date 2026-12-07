@@ -351,7 +351,7 @@
       background-color 150ms ease,
       color 150ms ease,
       box-shadow 150ms ease,
-      scale 150ms cubic-bezier(0.23, 1, 0.32, 1);
+      scale 150ms var(--ease-out);
     &:active {
       scale: 0.97;
     }
@@ -359,7 +359,7 @@
   .btn-primary {
     background: var(--foreground);
     color: var(--background);
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       &:hover {
         background: color-mix(
           in oklab,
@@ -372,7 +372,7 @@
   .btn-line {
     background: var(--card);
     box-shadow: inset 0 0 0 1px var(--border);
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       &:hover {
         box-shadow: inset 0 0 0 1px
           color-mix(in oklab, var(--foreground) 28%, transparent);
@@ -681,7 +681,7 @@ html[data-reveal]::view-transition-new(root) {
 
 /* The coss primitives keep their radii (they scale from --radius) but drop
    their light-theme shadows, which read as grey smudges on the night ground.
-   What floats gets /brand2's window shadow instead: an edge and a soft drop.
+   What floats keeps the kit's 1px border and gets /brand2's soft drop.
    These are unlayered, so they win over the utilities in the copied
    components. */
 [data-slot="button"],
@@ -693,23 +693,13 @@ html[data-reveal]::view-transition-new(root) {
 [data-slot="select-trigger"],
 [data-slot="select-trigger"]::before,
 [data-slot$="popup"]::before,
-[data-slot="toast-root"]::before,
-[data-slot="command-dialog-popup"]::before,
 [data-slot="kbd"],
 [data-slot="badge"] {
   box-shadow: none;
 }
-[data-slot$="popup"],
-[data-slot="toast-root"],
-[data-slot="command-dialog-popup"] {
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 16px 40px -16px oklch(0 0 0 / 0.5);
-}
-[data-slot="avatar"] {
-  border-radius: 9999px;
-}
+/* toast-popup and command-dialog-popup match the suffix too */
 [data-slot$="popup"] {
+  box-shadow: 0 16px 40px -16px oklch(0 0 0 / 0.5);
   transition-duration: 140ms;
   transition-timing-function: var(--ease-out);
 }
@@ -792,6 +782,7 @@ html[data-reveal]::view-transition-new(root) {
   }
   button:not(:disabled):active,
   [data-press]:active,
+  .btn:active,
   .press:not(:disabled):active {
     scale: 1;
   }

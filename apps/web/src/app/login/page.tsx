@@ -45,7 +45,7 @@ export default async function LoginPage() {
               {t.app.login.titleRest}
             </span>
           </h1>
-          <Link href="/oss-house/oss" className="btn btn-primary" data-press>
+          <Link href="/oss-house/oss" className="btn btn-primary">
             <GithubMark />
             {t.app.login.github}
           </Link>

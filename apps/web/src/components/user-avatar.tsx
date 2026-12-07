@@ -9,7 +9,7 @@ export function initials(name: string): string {
   );
 }
 
-/** Square monogram; the system has no round avatars and no hue. */
+/** Round monogram with no hue, so people read as initials, not colours. */
 export function UserAvatar({
   user,
   className,
@@ -20,12 +20,12 @@ export function UserAvatar({
   return (
     <Avatar
       className={cn(
-        "bg-foreground/8 text-foreground size-5 rounded-none text-[0.625rem]",
+        "bg-foreground/8 text-foreground size-5 text-[0.625rem]",
         className,
       )}
       title={user.name}
     >
-      <AvatarFallback className="rounded-none bg-transparent font-mono tracking-wider uppercase">
+      <AvatarFallback className="bg-transparent font-mono tracking-wider uppercase">
         {initials(user.name)}
       </AvatarFallback>
     </Avatar>
