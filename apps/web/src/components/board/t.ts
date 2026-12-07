@@ -81,5 +81,15 @@ export default {
     noLabels: { en: "No labels", pt: "Sem etiquetas" },
     created: { en: "Created", pt: "Criada" },
     updated: { en: "Updated", pt: "Atualizada" },
+    properties: { en: "Properties", pt: "Propriedades" },
+    // the cover's caption names the generated scene
+    landscapes: {
+      farm: { en: "Farm", pt: "Fazenda" },
+      industry: { en: "Industry", pt: "Indústria" },
+      cosmos: { en: "Cosmos", pt: "Cosmos" },
+      mountains: { en: "Mountains", pt: "Montanhas" },
+      coast: { en: "Coast", pt: "Litoral" },
+      desert: { en: "Desert", pt: "Deserto" },
+    },
   },
 };
