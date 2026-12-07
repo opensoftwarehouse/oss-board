@@ -1,15 +1,12 @@
 "use client";
 
 import { ChevronsUpDown, LogOut, Search, Tags, Users } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
-import {
-  CommandPalette,
-  ShortcutsSheet,
-} from "@/components/palette/command-palette";
 import { ProjectGlyph } from "@/components/project-glyph";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -48,9 +45,25 @@ import type { Locale } from "@/i18n/generated";
 import { useT } from "@/i18n/use-t";
 import { useMe, useProjects, useWorkspaces } from "@/lib/api/hooks";
 import { resolveShortcut } from "@/lib/board/shortcuts";
+import { whenIdle } from "@/lib/idle";
 import { useRealtimeSync } from "@/lib/realtime/sync";
 import { topics } from "@/lib/realtime/types";
 import { cn } from "@/lib/utils";
+
+// The palette and the shortcut sheet open from the keyboard, where any wait
+// shows, so their code loads when the browser is idle after the first paint
+// rather than with it. ssr: false gives each its own Suspense boundary: they
+// are always mounted (closed), and without one the whole shell would wait
+// for their code.
+const loadPalette = () => import("@/components/palette/command-palette");
+const CommandPalette = dynamic(
+  () => loadPalette().then((m) => m.CommandPalette),
+  { ssr: false },
+);
+const ShortcutsSheet = dynamic(
+  () => loadPalette().then((m) => m.ShortcutsSheet),
+  { ssr: false },
+);
 
 const settingsLinks = [
   { slug: "members", icon: Users },
@@ -90,6 +103,14 @@ export function AppShell({
           ...(projects.data ?? []).map((p) => topics.project(p.id)),
         ]
       : [],
+  );
+
+  useEffect(
+    () =>
+      whenIdle(() => {
+        void loadPalette();
+      }),
+    [],
   );
 
   // Palette and shortcut sheet are global; the board handles its own keys.

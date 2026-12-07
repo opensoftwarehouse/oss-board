@@ -19,31 +19,6 @@ const AGENTS = [
 ] as const;
 type AgentId = (typeof AGENTS)[number]["id"];
 
-const STORAGE_KEY = "oss.demo.agents";
-
-/** Whether the demo agents run, saved per browser. Off on first paint (the
- *  server cannot know), then restored from storage. */
-export function useAgentsToggle() {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    try {
-      setOn(localStorage.getItem(STORAGE_KEY) === "on");
-    } catch {
-      // storage blocked: agents stay off
-    }
-  }, []);
-  const toggle = () =>
-    setOn((prev) => {
-      try {
-        localStorage.setItem(STORAGE_KEY, prev ? "off" : "on");
-      } catch {
-        // keep the in-memory choice
-      }
-      return !prev;
-    });
-  return [on, toggle] as const;
-}
-
 const GLIDE_MS = 900;
 // Rejects at once on an already-aborted signal: a glide that ended because
 // of the abort must not let the loop sleep on and mutate after unmount.
