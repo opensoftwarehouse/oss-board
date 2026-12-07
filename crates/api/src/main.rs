@@ -1,11 +1,23 @@
 use std::sync::Arc;
 
-use api::{AppState, config::Config, router};
-use sqlx::postgres::PgPoolOptions;
+use api::{AppState, config::Config, pool, router};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // local runs read crates/api/.env from any working directory; release
+    // builds (deploys) see only the real environment. Set variables win.
+    #[cfg(debug_assertions)]
+    match dotenvy::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/.env")) {
+        // a bad line stops the load midway: say so, instead of "X is not set" later.
+        // Never echo the line: it may be a pasted key
+        Err(dotenvy::Error::LineParse(_, at)) => {
+            eprintln!("api: crates/api/.env: a line is not NAME=value (stopped at character {at})")
+        }
+        Err(e) if !e.not_found() => eprintln!("api: crates/api/.env: {e}"),
+        _ => {}
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "api=info,tower_http=info".into()),
@@ -20,10 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
     };
-    // lazy: the server starts even while Postgres is still booting; /health tells the truth
-    let db = PgPoolOptions::new()
-        .max_connections(10)
-        .connect_lazy(&config.database_url)?;
+    let db = pool(&config.database_url)?;
     let state = AppState {
         db,
         keys: Arc::new(config.keys),

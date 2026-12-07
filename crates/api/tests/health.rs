@@ -1,6 +1,9 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use api::{AppState, crypto::Keyring, router};
+use api::{AppState, crypto::Keyring, pool, router};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -28,13 +31,19 @@ async fn health_is_ok_when_the_database_answers(db: PgPool) {
     assert_eq!(&body[..], br#"{"status":"ok"}"#);
 }
 
-#[sqlx::test]
-async fn health_reports_a_dead_database_without_leaking_details(db: PgPool) {
-    db.close().await;
-    let res = router(state(db))
+// Postgres that accepts the TCP connection and then never answers, like a
+// host that is up while the database is not: the case a pool wait hides.
+#[tokio::test]
+async fn health_fails_fast_when_the_database_hangs() {
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("postgres://oss:oss@{}/oss", silent.local_addr().unwrap());
+    let started = Instant::now();
+    let res = router(state(pool(&url).unwrap()))
         .oneshot(Request::get("/health").body(Body::empty()).unwrap())
         .await
         .unwrap();
+    // under the 10 s request timeout, so the answer is ours, not the timeout's
+    assert!(started.elapsed() < Duration::from_secs(9));
     assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
     let body: serde_json::Value =
         serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
