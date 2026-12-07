@@ -35,18 +35,20 @@ pub fn pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
-        // tower-http logs at DEBUG by default: one INFO line per request instead
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
-                .on_response(DefaultOnResponse::new().level(Level::INFO)),
-        )
         // a hung query must not hold a connection forever; WebSockets get their own route later.
         // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
             Duration::from_secs(10),
         ))
+        // outermost, so it also logs the 503 the timeout answers with; inside the
+        // timeout it was dropped mid-request and logged nothing. tower-http logs
+        // at DEBUG by default: one INFO line per request instead
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
         .with_state(state)
 }
 
