@@ -33,9 +33,11 @@ bun run dev
 
 Open <http://localhost:3000>. Open a second tab to watch realtime sync.
 
+The API (`crates/api`) is being built: see [docs/backend-plan.md](docs/backend-plan.md) and [crates/api/AGENTS.md](crates/api/AGENTS.md) to run it.
+
 ## Stack
 
-Next.js 16 · React 19 · Base UI + shadcn · Tailwind CSS 4 · TanStack Query · dnd-kit · better-intl (en, pt-BR) · Biome · Vitest · Playwright. Planned: Rust (Axum, sqlx) · Postgres (Neon) · Tauri.
+Next.js 16 · React 19 · Base UI + shadcn · Tailwind CSS 4 · TanStack Query · dnd-kit · better-intl (en, pt-BR) · Biome · Vitest · Playwright. Rust (Axum, sqlx) · Postgres · Turborepo. Planned: Better Auth · Tauri.
 
 ## Docs
 

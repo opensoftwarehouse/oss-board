@@ -28,3 +28,9 @@ target/
 
 # better-intl temp bundles left by the dev server
 *.bundled_*.mjs
+
+# env templates are committed, real env files are not
+!.env.example
+
+# turborepo cache
+.turbo/

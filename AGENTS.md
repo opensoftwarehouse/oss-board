@@ -8,17 +8,20 @@ Kanban task manager (Linear-like, realtime, keyboard-first) by OSS House. Read o
 | --- | --- | --- |
 | `apps/web` | Next.js 16 frontend, OSS House brand | `apps/web/AGENTS.md` |
 | `apps/desktop` | Tauri shell (planned) | — |
-| `crates/api` | Rust API: Axum + sqlx (planned) | — |
+| `crates/api` | Rust API: Axum + sqlx, phase 0 of `docs/backend-plan.md` | `crates/api/AGENTS.md` |
 | `docs/` | Architecture, ADRs, open questions | `docs/README.md` is the index |
 
-## Commands (repo root, bun)
+## Commands (repo root, bun + Turborepo)
+
+Every script runs through `turbo` across `apps/*` and `crates/*` (ADR 0020). Add `--filter=@oss/web` or `--filter=@oss/api` to run one package.
 
 ```
 bun install
-bun run dev          # web on :3000
-bun run lint         # biome
-bun run typecheck
-bun run test         # vitest
+bun run dev          # web demo on :3000, no backend needed
+bun run dev:all      # web + api (needs crates/api/.env and `docker compose up -d`)
+bun run lint         # biome, cargo fmt + clippy
+bun run typecheck    # tsc, cargo check
+bun run test         # vitest, cargo test (api tests need Postgres)
 bun run test:e2e     # playwright
 bun run build
 ```
@@ -30,7 +33,7 @@ bun run build
 - Realtime goes through the `Realtime` interface only and must pass its contract tests (`docs/adr/0003-realtime.md`).
 - UI data goes through `ApiClient` only; never fetch from components directly (`docs/adr/0005-frontend-data.md`).
 - A decision that changes architecture gets an ADR in `docs/adr/` and a row in `docs/README.md`.
-- Unsure about a library API (Next 16, dnd-kit, TanStack Query, better-intl, Axum, sqlx, rmcp)? Check installed docs or Context7, not memory.
+- Unsure about a library API (Next 16, dnd-kit, TanStack Query, better-intl, Better Auth, Axum, sqlx, rmcp)? Check installed docs or Context7, not memory.
 - Open decisions live in `docs/open-questions.md`. Do not decide them silently in code.
-- Language: code, comments, commits and docs in English. GitHub issues and PRs in Brazilian Portuguese (pt-BR).
+- Language: code, comments, commits, docs and PRs in English. GitHub issues in Brazilian Portuguese (pt-BR).
 - Commits: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`…), one logical change per commit, never one giant commit.

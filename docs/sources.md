@@ -9,6 +9,15 @@ External references behind the decisions, gathered 2026-10-18. Secondary sources
 - [Diesel's own comparison page](https://diesel.rs/compare_diesel/)
 - Axum docs: <https://docs.rs/axum> · sqlx docs: <https://docs.rs/sqlx>
 
+## Auth (ADR 0018)
+
+Gathered 2026-12-07. Docs exist for several 1.x versions and a 2.x line; read the one matching the installed package.
+
+- [Better Auth: JWT plugin](https://better-auth.com/docs/plugins/jwt)
+- [Better Auth: OAuth 2.1 Provider](https://better-auth.com/docs/plugins/oauth-provider)
+- [Better Auth: MCP plugin](https://better-auth.com/docs/plugins/mcp)
+- [Better Auth with a non-Node backend (DEV)](https://dev.to/rogasper/bridging-the-gap-implementing-better-auth-with-non-node-backends-5dh4)
+
 ## MCP and connecting clients (ADR 0007)
 
 - [MCP spec 2026-07-28 — client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration.md)
