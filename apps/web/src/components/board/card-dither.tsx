@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { BAYER4, noise, pack } from "@/components/scene/engine";
+import { BAYER4, noise } from "@/components/scene/engine";
+import { cssColour } from "@/components/scene/host";
 
 const CELL = 3; // css px per dot
 const REACH = 110; // px of glow around the pointer
@@ -31,12 +32,7 @@ export function CardDither({ x, y }: { x: number; y: number }) {
     canvas.height = rows;
     const image = ctx.createImageData(cols, rows);
     const buf = new Uint32Array(image.data.buffer);
-    const rgb = getComputedStyle(canvas)
-      .getPropertyValue("--card-dither")
-      .trim()
-      .split(/\s+/)
-      .map(Number);
-    const ink = pack(rgb[0] ?? 255, rgb[1] ?? 255, rgb[2] ?? 255);
+    const ink = cssColour(canvas, "--card-dither", 0xffffffff);
     const reach = REACH / CELL;
 
     let px = x / CELL;

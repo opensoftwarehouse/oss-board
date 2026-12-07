@@ -59,6 +59,7 @@ export function useWorkerScene(
     run();
 
     const move = (e: PointerEvent) => {
+      if (!onscreen || document.hidden) return;
       const r = canvas.getBoundingClientRect();
       scene.pointer(e.clientX - r.left, e.clientY - r.top);
     };

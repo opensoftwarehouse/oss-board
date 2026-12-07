@@ -19,16 +19,16 @@ function send(message: ToWorker, transfer?: Transferable[]) {
   worker?.postMessage(message, transfer ?? []);
 }
 
-/** Dot colours from CSS (`--dither-ink`, `--dither-accent` as "r g b"),
- *  packed little-endian RGBA as ImageData expects. */
-function colour(el: Element, name: string, fallback: number) {
+/** A dot colour from a CSS variable written as "r g b", packed
+ *  little-endian RGBA as ImageData expects. */
+export function cssColour(el: Element, name: string, fallback: number) {
   const v = getComputedStyle(el).getPropertyValue(name).trim().split(/\s+/);
   if (v.length !== 3) return fallback;
   return ((255 << 24) | (+v[2] << 16) | (+v[1] << 8) | +v[0]) >>> 0;
 }
 const colours = (el: Element) => ({
-  ink: colour(el, "--dither-ink", 0xffa39c9a),
-  accent: colour(el, "--dither-accent", 0xff04d4ff),
+  ink: cssColour(el, "--dither-ink", 0xffa39c9a),
+  accent: cssColour(el, "--dither-accent", 0xff04d4ff),
 });
 
 // The theme is a class on <html> (next-themes). One observer re-reads the
