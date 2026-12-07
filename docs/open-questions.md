@@ -16,16 +16,9 @@ The frontend is easy; the API is not, because it holds WebSocket connections ope
 The domain points at whichever host wins. Postgres stays on Neon (free) in every option.
 **Recommendation:** A with Oracle Always Free, or A with Hetzner if €4/month is fine.
 
-## 2. Auth library (Diório + Luan)
+## 2. Auth library
 
-ADR 0004 fixes *who* owns auth (the Rust API) and the provider (GitHub). Open: *how* it is implemented.
-
-| Option | Why not (yet) |
-| --- | --- |
-| **Hand-rolled in Rust** with the `oauth2` crate + a `sessions` table via sqlx + opaque cookie | *Recommended.* ~200 lines, no extra service, one source of truth for users, sessions and PATs. |
-| **Better Auth** | Excellent, but TypeScript-only. It would need its own Node/Bun service next to the Rust API, so two backends share one users table. Its MCP/OAuth-provider plugin is attractive for v1 (see ADR 0007), so revisit then. |
-| **Hosted (Clerk, WorkOS, Auth0)** | Vendor lock-in, cost per user, user data lives with a third party. Bad fit for a self-hostable open-source app. |
-| **Self-hosted IdP (Zitadel, Keycloak, Ory)** | Another heavy service to run. Worth it only once we need SSO/SAML or a full OAuth 2.1 authorization server. |
+Settled by [ADR 0018](adr/0018-auth-better-auth.md): Better Auth in the web app, the Rust API verifies its JWTs. Numbers below are kept so existing links still work.
 
 ## 3. Live cursors / presence (Luan decides)
 

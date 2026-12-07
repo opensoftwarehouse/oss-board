@@ -15,9 +15,10 @@ Postgres       Neon                                          ── planned
 
 ```
 browser / Tauri
-  │  HTTPS  /api/*   (REST, JSON)        ┐
-  │  WSS    /api/ws  (realtime events)   ├─ same origin, proxied to crates/api (ADR 0004)
-  │                                      ┘
+  │  HTTPS  /api/auth/*  (sign-in, Better Auth in apps/web)   (ADR 0018)
+  │  HTTPS  /api/*       (REST, JSON)        ┐
+  │  WSS    /api/ws      (realtime events)   ├─ same origin, proxied to crates/api
+  │                                          ┘  which verifies the JWT (ADR 0018)
 assistants / bots (Claude Code, Cursor, Grok bot)
   │  HTTPS  /mcp     (MCP Streamable HTTP, Bearer PAT)   (ADR 0007)
   ▼
@@ -29,7 +30,7 @@ crates/api ── sqlx ──► Postgres (Neon)
 
 1. User drops a card. The UI moves it at once (optimistic) and computes a new `rank` between its neighbours (ADR 0006).
 2. Frontend sends `PATCH /api/tasks/:id { status, rank }`.
-3. API checks the session and the caller's role (ADR 0008), writes one row, and publishes `task.moved` on the project topic.
+3. API verifies the JWT and the caller's role (ADR 0008), writes one row, and publishes `task.moved` on the project topic.
 4. Every other client subscribed to that project gets the event over WebSocket and patches its local cache (ADR 0005). No refetch.
 5. If step 3 fails, the first client rolls back and shows a toast.
 
@@ -39,4 +40,4 @@ crates/api ── sqlx ──► Postgres (Neon)
 
 ## Not decided yet
 
-Hosting, the auth library, live cursors, encryption of private data, product name. See [open-questions.md](open-questions.md).
+Hosting, live cursors, encryption of private data, product name. See [open-questions.md](open-questions.md).
