@@ -74,7 +74,7 @@ export function TaskCard({
         setHover({ x: e.clientX - r.left, y: e.clientY - r.top });
       }}
       onPointerLeave={() => setHover(null)}
-      className="group/card relative cursor-default text-left outline-none select-none focus-visible:outline-none"
+      className="group/card relative cursor-pointer text-left outline-none select-none focus-visible:outline-none"
     >
       <div className="card-surface rounded-card group-hover/card:border-foreground/25 group-focus-visible/card:border-foreground/50 group-data-selected/card:border-foreground/30 relative flex flex-col gap-1.5 border px-3 py-2.5">
         <div

@@ -33,7 +33,13 @@ export function LocaleToggle({
   };
 
   return (
-    <fieldset className={cn("inline-flex h-9 items-center p-0.5", className)}>
+    // a segmented control, the same shape as Write / Preview in the panel
+    <fieldset
+      className={cn(
+        "bg-foreground/5 inline-flex h-8 items-center gap-0.5 rounded-lg p-0.5",
+        className,
+      )}
+    >
       <legend className="sr-only">{labels.label}</legend>
       {locales.map((code) => (
         <button
@@ -42,7 +48,7 @@ export function LocaleToggle({
           lang={code}
           aria-pressed={shown === code}
           onClick={() => speak(code)}
-          className="tag text-muted-foreground hover:text-foreground aria-pressed:bg-foreground/8 aria-pressed:text-foreground h-8 rounded-md px-2 text-[0.6875rem] transition-[color,background-color] duration-150"
+          className="tag text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground h-7 min-w-8 rounded-md px-2 text-[0.6875rem] transition-[color,background-color] duration-150 aria-pressed:shadow-[0_1px_2px_oklch(0_0_0/0.2)]"
         >
           {code}
           <span className="sr-only"> {labels[code]}</span>

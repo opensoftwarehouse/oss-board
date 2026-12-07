@@ -426,7 +426,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
       data-testid="board"
       data-drag-input={dragInput ?? undefined}
     >
-      <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-4">
+      <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-5">
         <div className="flex items-baseline gap-3">
           <h1 className="text-[0.9375rem] font-medium tracking-tight">
             {project.name}
@@ -562,7 +562,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             setLayout(null);
           }}
         >
-          <div className="relative grid min-h-0 flex-1 auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
+          <div className="relative grid min-h-0 flex-1 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
             {STATUSES.map((status) => (
               <BoardColumn
                 key={status}
