@@ -125,6 +125,9 @@ export type UpdateTaskInput = Partial<
   >
 >;
 
+export type CreateLabelInput = Pick<Label, "name" | "color">;
+export type UpdateLabelInput = Partial<CreateLabelInput>;
+
 export type CreateInviteInput = {
   kind: Invite["kind"];
   role: Invite["role"];

@@ -1000,6 +1000,15 @@ html[data-reveal]::view-transition-new(root) {
     background: color-mix(in oklab, var(--c) 16%, transparent);
     color: color-mix(in oklab, var(--c) 72%, var(--foreground));
   }
+  /* settings-header.tsx: the field on the right half, fading toward the title */
+  .settings-head__field {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 60%;
+    height: 100%;
+    opacity: 0.4;
+    mask-image: linear-gradient(to left, #000 30%, transparent);
+  }
   /* the hover dither (card-dither.tsx): ink dots, faint, fading in */
   .card-dither {
     position: absolute;

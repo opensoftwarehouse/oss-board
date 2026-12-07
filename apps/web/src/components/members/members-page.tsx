@@ -2,6 +2,7 @@
 
 import { Copy, Link2, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { SettingsHeader } from "@/components/settings/settings-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -56,12 +57,10 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-4xl">
-        <header className="border-b px-4 py-8 sm:px-8">
-          <h1 className="display text-3xl">{t.components.members.title}</h1>
-          <p className="text-muted-foreground mt-2">
-            {t.components.members.lead}
-          </p>
-        </header>
+        <SettingsHeader
+          title={t.components.members.title}
+          lead={t.components.members.lead}
+        />
 
         {members.isError ? (
           <div className="flex items-center gap-4 border-b px-4 py-6 sm:px-8">
