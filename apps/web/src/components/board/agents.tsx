@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useT } from "@/i18n/use-t";
 import { type AgentAction, planAction } from "@/lib/agents/plan";
+import { isPending } from "@/lib/api/hooks";
 import type { Label, Task, UpdateTaskInput } from "@/lib/api/types";
 
 // Sample identities. The real ones arrive with the MCP server (ADR 0007).
@@ -44,13 +45,20 @@ export function useAgentsToggle() {
 }
 
 const GLIDE_MS = 900;
-const sleep = (ms: number, signal: AbortSignal) =>
+// Rejects at once on an already-aborted signal: a glide that ended because
+// of the abort must not let the loop sleep on and mutate after unmount.
+export const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const id = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
+    if (signal.aborted) return reject(signal.reason);
+    const stop = () => {
       clearTimeout(id);
       reject(signal.reason);
-    });
+    };
+    const id = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
   });
 const ease = (k: number) => 1 - (1 - k) ** 3;
 
@@ -137,8 +145,21 @@ export function AgentLayer({
           };
           requestAnimationFrame(step);
         });
+        if (signal.aborted) throw signal.reason;
       };
       const say = (text?: string) => setSays((s) => ({ ...s, [id]: text }));
+      // The plan is seconds old by the time the cursor arrives: act on the
+      // task as it is now, and drop the plan if a person took it, it moved,
+      // or it is gone.
+      const current = (task: Task) => {
+        const now = live.current.tasks.find((x) => x.id === task.id);
+        return now &&
+          !isPending(now) &&
+          !live.current.busy.has(now.id) &&
+          now.status === task.status
+          ? now
+          : null;
+      };
 
       await sleep(600 + index * 1400, signal);
       for (;;) {
@@ -162,27 +183,40 @@ export function AgentLayer({
           say(live.current.A.reading({ id: task.identifier }));
           await glide(() => spot(card(task.id), fx, fy));
           await sleep(700, signal);
-          if (live.current.paused) continue;
+          if (live.current.paused) {
+            say();
+            continue;
+          }
 
           const L = live.current.A;
           if (action.kind === "move") {
             say(L.moving({ id: task.identifier }));
             // carry it to the bottom of the next column, then drop
             await glide(() => spot(column(action.to), 0.5, 0.25));
-            if (live.current.paused) continue;
-            live.current.onMove(task, action.to);
+            const now = current(task);
+            if (live.current.paused || !now) {
+              say();
+              continue;
+            }
+            live.current.onMove(now, action.to);
             await sleep(120, signal);
             await glide(() => spot(card(task.id), fx, fy));
           } else if (action.kind === "label") {
             say(L.labelling({ id: task.identifier, label: action.label.name }));
             await sleep(500, signal);
-            live.current.onUpdate(task, {
-              labelIds: [...task.labelIds, action.label.id],
-            });
+            const now = current(task);
+            if (now && !now.labelIds.includes(action.label.id)) {
+              live.current.onUpdate(now, {
+                labelIds: [...now.labelIds, action.label.id],
+              });
+            }
           } else {
             say(L.prioritising({ id: task.identifier }));
             await sleep(500, signal);
-            live.current.onUpdate(task, { priority: action.to });
+            const now = current(task);
+            if (now?.priority === task.priority) {
+              live.current.onUpdate(now, { priority: action.to });
+            }
           }
           await sleep(900, signal);
           say();

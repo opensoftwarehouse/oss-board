@@ -316,12 +316,11 @@ export function useCreateLabel(workspaceId: string) {
       api.createLabel(workspaceId, input),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
-      const previous = qc.getQueryData<Label[]>(keys.labels(workspaceId));
       const temp: Label = { id: `tmp_${++tempCounter}`, workspaceId, ...input };
       qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
         upsertLabel(list, temp),
       );
-      return { previous, tempId: temp.id };
+      return { tempId: temp.id };
     },
     onSuccess: (label, _vars, ctx) => {
       qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
@@ -331,8 +330,12 @@ export function useCreateLabel(workspaceId: string) {
         ),
       );
     },
+    // drop only the temporary label, so realtime labels that arrived
+    // meanwhile survive the rollback
     onError: (_error, _vars, ctx) => {
-      qc.setQueryData(keys.labels(workspaceId), ctx?.previous);
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.filter((l) => l.id !== ctx?.tempId),
+      );
       fail(t.lib.toast.labelFailed);
     },
   });
