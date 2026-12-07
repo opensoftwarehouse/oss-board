@@ -35,5 +35,5 @@ bun run build
 - A decision that changes architecture gets an ADR in `docs/adr/` and a row in `docs/README.md`.
 - Unsure about a library API (Next 16, dnd-kit, TanStack Query, better-intl, Better Auth, Axum, sqlx, rmcp)? Check installed docs or Context7, not memory.
 - Open decisions live in `docs/open-questions.md`. Do not decide them silently in code.
-- Language: code, comments, commits and docs in English. GitHub issues and PRs in Brazilian Portuguese (pt-BR).
+- Language: code, comments, commits, docs and PRs in English. GitHub issues in Brazilian Portuguese (pt-BR).
 - Commits: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`…), one logical change per commit, never one giant commit.
