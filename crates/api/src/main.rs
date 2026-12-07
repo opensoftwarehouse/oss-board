@@ -6,6 +6,11 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // local runs read crates/api/.env from any working directory; release
+    // builds (deploys) see only the real environment. Set variables win.
+    #[cfg(debug_assertions)]
+    let _ = dotenvy::from_path(concat!(env!("CARGO_MANIFEST_DIR"), "/.env"));
+
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "api=info,tower_http=info".into()),

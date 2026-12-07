@@ -11,14 +11,14 @@ cp crates/api/.env.example crates/api/.env
 bun run dev:all                           # web :3000 + api :3001
 ```
 
-bun loads `crates/api/.env` when turbo runs a script here. Running `cargo` by hand, export the variables yourself.
+Debug builds read `crates/api/.env` themselves (dotenvy), from any working directory; variables already set win. Release builds ignore the file.
 
 ## Where things live
 
 | Path | What |
 | --- | --- |
 | `src/lib.rs` | `AppState` and `router()`; tests build the router from here |
-| `src/main.rs` | env, tracing, pool, serve, graceful shutdown |
+| `src/main.rs` | `.env` in debug, tracing, config, serve, graceful shutdown |
 | `src/config.rs` | every env var, read once at startup |
 | `src/error.rs` | `ApiError` → `{ status, code, message }` |
 | `src/crypto.rs` | AES-256-GCM column encryption with key rotation (ADR 0019) |
