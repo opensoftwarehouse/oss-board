@@ -18,12 +18,12 @@ type Nav = Navigator & { connection?: { saveData?: boolean } };
 // Dot colours come from CSS (`--dither-ink`, `--dither-accent` as "r g b"), so
 // the theme can flip them. Read per frame: a computed-style read on a clean
 // element is cheap at 15fps and catches a theme switch without an observer.
-function colour(el: Element, name: string, fallback: number) {
+export function colour(el: Element, name: string, fallback: number) {
   const v = getComputedStyle(el).getPropertyValue(name).trim().split(/\s+/);
   return v.length === 3 ? pack(+v[0], +v[1], +v[2]) : fallback;
 }
-const INK = pack(154, 156, 163);
-const SIGNAL = pack(255, 212, 4);
+export const INK = pack(154, 156, 163);
+export const SIGNAL = pack(255, 212, 4);
 
 /** One low-res canvas of procedural dither, scaled up crisp.
  *  Copied from oss-house `src/app/brand2/scene`; the only change is the CSS
