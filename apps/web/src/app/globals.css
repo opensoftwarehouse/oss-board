@@ -413,9 +413,10 @@
   }
 }
 
-/* Sign-in hero (login/page.tsx): the landing's first viewport. The headline
-   lines rise out of masks, the rest follows; a page seen once per session,
-   so it may take longer than the 300ms UI budget (ADR 0014). */
+/* Sign-in hero (login/page.tsx): the landing's first viewport. A page seen
+   about once per session, so it may take more than the 300ms UI budget and
+   carry some delight (ADR 0015). Rhythm, by proximity: headline, 20 to the
+   lead it explains, 32 to the action, 16 to the fine print under it. */
 :root {
   --hero-g: clamp(20px, 4vw, 64px);
 }
@@ -427,27 +428,61 @@
     display: grid;
     flex: 1;
     align-items: center;
-    gap: 16px;
+    gap: 40px;
     width: 100%;
     max-width: calc(1240px + 2 * var(--hero-g));
     margin-inline: auto;
-    padding: clamp(32px, 6vw, 56px) var(--hero-g) 24px;
+    padding: clamp(28px, 6vw, 56px) var(--hero-g) 32px;
     @media (min-width: 1024px) {
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
       gap: 32px;
-      padding-block: 24px;
+      padding-block: 24px 56px;
     }
   }
   .hero-copy {
-    display: grid;
-    gap: 24px;
-    justify-items: start;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .hero-lead {
+    max-width: 44ch;
+    margin-top: 20px;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .hero-cta {
+    margin-top: 32px;
+    width: 100%;
+    @media (min-width: 640px) {
+      width: auto;
+    }
+    & kbd {
+      display: grid;
+      place-items: center;
+      min-width: 1.5rem;
+      height: 1.5rem;
+      margin-right: -0.375rem;
+      border-radius: 6px;
+      background: color-mix(in oklab, var(--background) 10%, transparent);
+      font-size: 0.75rem;
+    }
+  }
+  .hero-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 16px;
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
   }
   .hero-mark-slot {
     display: grid;
     justify-items: center;
     width: 100%;
-    max-width: 460px;
+    max-width: 420px;
     margin-inline: auto;
     @media (min-width: 1024px) {
       justify-items: end;
@@ -459,57 +494,129 @@
   .hero-line {
     display: block;
     overflow: hidden;
+    /* room for descenders and for the chip's tapping cursor */
     padding-bottom: 0.16em;
     margin-bottom: -0.16em;
     & > span {
       display: block;
       text-wrap: balance;
     }
+    /* line 2's rise leaves a transform, so a stacking context: lift line 1
+       over it or the cursor's tag slides under "without the wait" */
+    &[data-open] {
+      position: relative;
+      z-index: 1;
+      overflow: visible;
+    }
   }
-  /* a task card shrunk into the sentence, sized in em of the h1 */
-  /* inline-block so vertical-align measures from the box, not the text */
+  /* The chip sits from cap height to baseline, sized in em of the h1.
+     vertical-align: top + margin measures from the line box, not from the
+     chip's own text baseline, which would hang it below the line. */
   .hero-chip {
-    display: inline-block;
-    height: 0.86em;
-    margin-inline: 0.04em;
-    vertical-align: -0.12em;
-    border-radius: 0.2em;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.12em;
+    height: 0.72em;
+    margin: 0.2em 0 0 0.06em;
+    padding-inline: 0.18em 0.22em;
+    vertical-align: top;
+    border-radius: 0.18em;
     background: var(--card);
     box-shadow: inset 0 0 0 1px var(--border);
     letter-spacing: 0;
-    & > span {
-      display: flex;
-      align-items: center;
-      gap: 0.14em;
-      height: 100%;
-      padding-inline: 0.2em 0.24em;
-    }
-    & .num {
-      font-size: 0.3em;
-      color: var(--muted-foreground);
-    }
   }
   .hero-chip__check {
+    position: relative;
     display: grid;
     place-items: center;
-    width: 0.32em;
-    height: 0.32em;
+    width: 0.3em;
+    height: 0.3em;
     border-radius: 9999px;
-    background: var(--brand);
-    color: var(--brand-foreground);
+    background: var(--status-done);
+    color: var(--background);
     & svg {
       width: 70%;
       height: 70%;
     }
   }
+  .hero-chip__id {
+    font-size: 0.28em;
+    color: var(--foreground);
+  }
+  /* the agent's cursor: its tip on the chip, its tag trailing */
+  .hero-chip__agent {
+    position: absolute;
+    top: 62%;
+    left: 74%;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1rem;
+    pointer-events: none;
+    filter: drop-shadow(0 4px 10px oklch(0 0 0 / 0.35));
+    & svg {
+      width: 16px;
+      height: 16px;
+    }
+    & > span {
+      margin-top: 12px;
+      padding: 1px 7px;
+      border-radius: 9999px;
+      background: var(--label-orange);
+      color: oklch(0.16 0.01 285);
+      white-space: nowrap;
+    }
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* entrance: the lines rise out of their masks, then the rest follows in a
+     short stagger; the mark resolves out of a blur */
   .hero-line > span {
     animation: hero-line 0.95s var(--ease-expo) calc(60ms + var(--i) * 80ms)
       both;
   }
-  .hero-copy > :not(h1) {
-    animation: hero-rise 0.8s var(--ease-out) 400ms both;
+  .hero-lead,
+  .hero-cta,
+  .hero-note {
+    animation: hero-rise 0.7s var(--ease-out) both;
+  }
+  .hero-lead {
+    animation-delay: 380ms;
+  }
+  .hero-cta {
+    animation-delay: 440ms;
+  }
+  .hero-note {
+    animation-delay: 500ms;
+  }
+  .hero-mark-slot .hero-mark__field {
+    animation: hero-fade 1.2s var(--ease-out) 150ms both;
+  }
+  .hero-mark-slot .hero-mark__snake {
+    animation: hero-resolve 0.9s var(--ease-expo) 300ms both;
+  }
+  /* each completion: the id blurs over and the check pops (.check-pop) */
+  .hero-chip__id[data-swap] {
+    animation: chip-id 260ms var(--ease-out);
+  }
+  .hero-chip__agent {
+    animation: agent-loop 2.8s var(--ease-in-out) both;
+  }
+  /* the first visit flies in from off the chip instead of starting on it */
+  .hero-chip__agent[data-first] {
+    animation-name: agent-arrive;
+  }
+  /* the CTA's key cap answers the cursor */
+  @media (hover: hover) and (pointer: fine) {
+    .hero-cta kbd {
+      transition: translate 150ms var(--ease-out);
+    }
+    .hero-cta:hover kbd {
+      translate: 0 -1px;
+    }
   }
 }
 @keyframes hero-line {
@@ -521,6 +628,62 @@
   from {
     opacity: 0;
     transform: translateY(14px);
+  }
+}
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hero-resolve {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    filter: blur(8px);
+  }
+}
+@keyframes chip-id {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(35%);
+  }
+}
+/* 0%: just tapped. Drift off, come back, press at the end: the next
+   completion remounts it at 0%, so the loop is seamless. */
+@keyframes agent-loop {
+  0% {
+    transform: translate(0, 0) scale(0.86);
+    opacity: 1;
+  }
+  8% {
+    transform: translate(2px, 1px) scale(1);
+  }
+  42% {
+    transform: translate(52px, -10px) scale(1);
+  }
+  82% {
+    transform: translate(0, 0) scale(1);
+  }
+  92%,
+  100% {
+    transform: translate(0, 0) scale(0.86);
+  }
+}
+@keyframes agent-arrive {
+  0% {
+    transform: translate(96px, -28px) scale(1);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  82% {
+    transform: translate(0, 0) scale(1);
+  }
+  92%,
+  100% {
+    transform: translate(0, 0) scale(0.86);
   }
 }
 

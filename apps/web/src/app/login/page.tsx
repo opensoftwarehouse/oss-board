@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -7,6 +6,10 @@ import { Logo } from "@/components/logo";
 import { HeroMark } from "@/components/scene/hero-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
+import { EnterToContinue } from "./enter-to-continue";
+import { TaskChip } from "./task-chip";
+
+const DEMO = "/oss-house/oss";
 
 export async function generateMetadata(): Promise<Metadata> {
   await setLocale();
@@ -18,21 +21,6 @@ function GithubMark() {
     <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden>
       <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8" />
     </svg>
-  );
-}
-
-/** A card shrunk to an inline chip, sized in em of the headline (the
- *  landing's cal.com chip trick): the product, in the sentence. */
-function CardChip() {
-  return (
-    <span className="hero-chip" aria-hidden>
-      <span>
-        <span className="hero-chip__check">
-          <Check strokeWidth={3} />
-        </span>
-        <span className="num">OSS-12</span>
-      </span>
-    </span>
   );
 }
 
@@ -57,7 +45,7 @@ export default async function LoginPage() {
           <h1 className="display text-[clamp(2.75rem,5.6vw,4.75rem)]">
             <span className="hero-line" style={{ "--i": 0 } as CSSProperties}>
               <span>
-                {L.title} <CardChip />
+                {L.title} <TaskChip />
               </span>
             </span>
             <span
@@ -67,19 +55,19 @@ export default async function LoginPage() {
               <span>{L.titleRest}</span>
             </span>
           </h1>
-          <Link href="/oss-house/oss" className="btn btn-primary">
+          <p className="hero-lead">{L.lead}</p>
+          <Link href={DEMO} className="btn btn-primary hero-cta">
             <GithubMark />
             {L.github}
+            <kbd aria-hidden>↵</kbd>
           </Link>
-          <p className="text-muted-foreground max-w-[46ch] text-[1.0625rem] leading-relaxed text-pretty">
-            {L.lead}
-          </p>
-          <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+          <p className="hero-note">
             <span className="tag text-foreground rounded-full px-2 shadow-[inset_0_0_0_1px_var(--border)] dark:text-[var(--brand)]">
               {L.sample}
             </span>
             {L.demo}
           </p>
+          <EnterToContinue href={DEMO} />
         </section>
 
         <div className="hero-mark-slot">

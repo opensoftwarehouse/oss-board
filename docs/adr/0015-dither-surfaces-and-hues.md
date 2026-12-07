@@ -11,7 +11,7 @@ ADR 0014 copied the particle mark from oss-house's `brand2` branch. oss-house `m
 
 1. **The dither engine is the app's imagery.** `src/components/scene/` copies oss-house's `src/app/brand2/scene` (engine, `DitherScene`, `HeroMark`, `Snake`). The one change is the dot colour: it comes from CSS (`--dither-ink`, `--dither-accent` as `r g b`), so the light theme can flip it. Changes to the engine land in oss-house first.
 2. **Where it shows.**
-   - Login is the landing's hero: a masked line reveal, a task-card chip inline in the headline, and `HeroMark` on the right.
+   - Login is the landing's hero: a masked line reveal, then the lead, CTA and fine print in a short stagger; `HeroMark` on the right resolves out of a blur. A task-card chip sits inline in the headline, and every 2.8s the demo agent's cursor taps it and the next task completes (the id blurs over and the check pops). Enter anywhere on the page continues, since the product is keyboard-first.
    - A faint field (16% opacity, 10fps, topo, mesh and signal) runs behind the board lanes.
    - Settings pages carry a strip of the field in their title band.
    - Hovering a card mounts one small canvas with an ink dither glow under the pointer. It replaces ADR 0013's yellow spotlight, and only the hovered card has one.
