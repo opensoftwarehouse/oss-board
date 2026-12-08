@@ -478,8 +478,13 @@ export class MockApi implements ApiClient, DemoControls {
 
   deleteTask(taskId: string) {
     return this.write("deleteTask", (db) => {
-      const task = this.taskOrThrow(db, taskId);
+      const task = db.tasks.find((t) => t.id === taskId);
+      if (!task) {
+        throw new ApiError(404, "not_found", `Task ${taskId} not found`);
+      }
       this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      // Two tabs deleting the same task both succeed; the second changes nothing
+      if (task.deletedAt) return { value: undefined, events: [] };
       const stamp = this.now().toISOString();
       Object.assign(task, {
         deletedAt: stamp,
