@@ -24,6 +24,16 @@ export const keys = {
 };
 
 /** Insert or replace by id, keeping the list in rank order. */
+/**
+ * Like `upsertTask`, but keeps a cached copy at least as new as `task`. For
+ * server responses, which can land after an event that carried a later write.
+ */
+export function upsertFresh(list: Task[] | undefined, task: Task): Task[] {
+  const cached = list?.find((t) => t.id === task.id);
+  if (list && cached && task.version <= cached.version) return list;
+  return upsertTask(list, task);
+}
+
 export function upsertTask(list: Task[] | undefined, task: Task): Task[] {
   if (!list) return [task];
   const next = list.some((t) => t.id === task.id)
@@ -75,11 +85,11 @@ export function patchTask(
   qc: QueryClient,
   projectId: string,
   taskId: string,
-  changes: TaskChanges,
+  changes: TaskChanges & { description?: string },
   version?: number,
 ) {
   const fresh = (copy: Task) => version === undefined || version > copy.version;
-  const next = <T extends Task>(copy: T, fields: TaskChanges): T => ({
+  const next = <T extends Task>(copy: T, fields: Partial<TaskDetail>): T => ({
     ...copy,
     ...fields,
     version: version ?? copy.version,
@@ -124,6 +134,14 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
         event.changes,
         event.version,
       );
+      if (event.descriptionChanged) {
+        // The one task event that fetches: the text is not in the event.
+        // Only an open panel refetches; a closed one is just marked stale.
+        void qc.invalidateQueries({
+          queryKey: keys.task(event.taskId),
+          exact: true,
+        });
+      }
       return;
     }
     case "task.deleted": {

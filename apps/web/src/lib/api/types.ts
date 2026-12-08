@@ -109,12 +109,15 @@ export type TaskDetail = Task & {
   description: string;
 };
 
-/** The fields a write can change, as task.updated events carry them. */
+/**
+ * The card fields a write can change, as task.updated events carry them. The
+ * description is never sent: it can be large, and an event must fit Postgres
+ * NOTIFY's 8000 bytes (ADR 0003). The event flags it instead.
+ */
 export type TaskChanges = Partial<
   Pick<
-    TaskDetail,
+    Task,
     | "title"
-    | "description"
     | "status"
     | "priority"
     | "labelIds"

@@ -10,8 +10,8 @@ import type {
 /** What happened, without the fields every event carries. */
 export type RealtimeEventBody =
   // `version` is the task's version after the write. An update carries only
-  // the fields it changed, which keeps events small enough for Postgres
-  // NOTIFY's 8000-byte payload later (ADR 0003).
+  // the card fields it changed and flags a new description, which keeps
+  // events small enough for Postgres NOTIFY's 8000-byte payload (ADR 0003).
   | { type: "task.created"; version: number; task: Task }
   | {
       type: "task.updated";
@@ -19,6 +19,8 @@ export type RealtimeEventBody =
       taskId: string;
       projectId: string;
       changes: TaskChanges;
+      /** The description changed; whoever shows it fetches it again */
+      descriptionChanged?: true;
     }
   | { type: "task.deleted"; version: number; taskId: string; projectId: string }
   | { type: "label.created"; label: Label }

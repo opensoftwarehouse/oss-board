@@ -140,6 +140,14 @@ describe("MockApi task mutations", () => {
     expect((await api.getTask("t_oss_2")).number).toBe(2);
   });
 
+  it("flags a changed description instead of sending its text", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    await api.updateTask("t_oss_2", { description: "x".repeat(10_000) });
+    expect(events[0]).toMatchObject({ descriptionChanged: true });
+    expect(JSON.stringify(events[0]).length).toBeLessThan(1000);
+  });
+
   it("updates fields and bumps updatedAt", async () => {
     let now = new Date("2026-11-01T00:00:00Z");
     const { api } = make({ now: () => now });

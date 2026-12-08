@@ -36,7 +36,6 @@ import {
 /** Fields PATCH /tasks/:id accepts; anything else in the body is ignored. */
 const EDITABLE = [
   "title",
-  "description",
   "status",
   "priority",
   "labelIds",
@@ -436,7 +435,10 @@ export class MockApi implements ApiClient, DemoControls {
           Object.assign(changes, { [field]: patch[field] });
       }
       if (changes.title !== undefined) changes.title = changes.title.trim();
-      return this.changed(task, changes);
+      // The description goes to storage only; the event just flags it
+      const descriptionChanged = patch.description !== undefined;
+      if (descriptionChanged) task.description = patch.description as string;
+      return this.changed(task, changes, descriptionChanged);
     });
   }
 
@@ -456,7 +458,11 @@ export class MockApi implements ApiClient, DemoControls {
   }
 
   /** Applies a write to a task and announces only the fields it changed. */
-  private changed(task: StoredTask, changes: TaskChanges): Result<Task> {
+  private changed(
+    task: StoredTask,
+    changes: TaskChanges,
+    descriptionChanged = false,
+  ): Result<Task> {
     Object.assign(task, changes);
     task.version += 1;
     return {
@@ -470,6 +476,7 @@ export class MockApi implements ApiClient, DemoControls {
             taskId: task.id,
             projectId: task.projectId,
             changes,
+            ...(descriptionChanged && { descriptionChanged: true as const }),
           },
         ],
       ],
