@@ -35,7 +35,13 @@ import {
   useWorkspaces,
 } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
-import { type Invite, ROLES, type Role } from "@/lib/api/types";
+import {
+  INVITE_DEFAULTS,
+  INVITE_LIMITS,
+  type Invite,
+  ROLES,
+  type Role,
+} from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 const INVITE_ROLES = ["admin", "member", "viewer"] as const;
@@ -212,6 +218,51 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
   );
 }
 
+type Hours = (typeof INVITE_LIMITS.expiresInHours)[number];
+type MaxUses = (typeof INVITE_LIMITS.maxUses)[number];
+
+/** A menu of fixed options, styled like the role menu next to it. */
+function LimitMenu<T extends number | null>({
+  label,
+  value,
+  options,
+  optionLabel,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  optionLabel: (option: T) => string;
+  onChange: (next: T) => void;
+}) {
+  // Radio values are strings; null travels as "none"
+  const key = (option: T) => String(option ?? "none");
+  return (
+    <Menu>
+      <MenuTrigger
+        className="hover:bg-foreground/5 flex h-9 items-center rounded-lg px-3 text-[0.8125rem] font-medium shadow-[inset_0_0_0_1px_var(--border)]"
+        aria-label={`${label}: ${optionLabel(value)}`}
+      >
+        {optionLabel(value)}
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuRadioGroup
+          value={key(value)}
+          onValueChange={(next) =>
+            onChange(options.find((o) => key(o) === next) as T)
+          }
+        >
+          {options.map((option) => (
+            <MenuRadioItem key={key(option)} value={key(option)}>
+              {optionLabel(option)}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 function InviteSection({
   workspaceId,
   canInvite,
@@ -227,6 +278,36 @@ function InviteSection({
   const [kind, setKind] = useState<Invite["kind"]>("link");
   const [role, setRole] = useState<Invite["role"]>("member");
   const [handle, setHandle] = useState("");
+  const [hours, setHours] = useState<Hours>(INVITE_DEFAULTS.expiresInHours);
+  const [maxUses, setMaxUses] = useState<MaxUses>(INVITE_DEFAULTS.maxUses);
+  const locale = useLocale();
+  const hoursLabel = (h: Hours) =>
+    h === null
+      ? t.components.members.invite.expiresIn.never
+      : t.components.members.invite.expiresIn[`h${h}`];
+  const usesLabel = (n: MaxUses) =>
+    n === null
+      ? t.components.members.invite.maxUses.none
+      : t.components.members.invite.maxUses[`n${n}`];
+  const limits = (invite: Invite) => {
+    const uses = String(invite.uses);
+    const parts = [
+      invite.maxUses === null
+        ? t.components.members.invite.used({ uses })
+        : t.components.members.invite.usedOf({
+            uses,
+            max: String(invite.maxUses),
+          }),
+    ];
+    if (invite.expiresAt) {
+      const date = new Date(invite.expiresAt).toLocaleDateString(locale, {
+        day: "numeric",
+        month: "short",
+      });
+      parts.push(t.components.members.invite.until({ date }));
+    }
+    return parts.join(" · ");
+  };
 
   const copy = async (invite: Invite) => {
     const url = `${window.location.origin}/invite/${invite.token}`;
@@ -272,6 +353,7 @@ function InviteSection({
                   kind,
                   role,
                   githubHandle: kind === "github" ? handle : undefined,
+                  ...(kind === "link" && { expiresInHours: hours, maxUses }),
                 },
                 { onSuccess: () => setHandle("") },
               );
@@ -307,6 +389,24 @@ function InviteSection({
                 </MenuRadioGroup>
               </MenuPopup>
             </Menu>
+            {kind === "link" && (
+              <>
+                <LimitMenu
+                  label={t.components.members.invite.expiry}
+                  value={hours}
+                  options={INVITE_LIMITS.expiresInHours}
+                  optionLabel={hoursLabel}
+                  onChange={setHours}
+                />
+                <LimitMenu
+                  label={t.components.members.invite.limit}
+                  value={maxUses}
+                  options={INVITE_LIMITS.maxUses}
+                  optionLabel={usesLabel}
+                  onChange={setMaxUses}
+                />
+              </>
+            )}
             <button
               type="submit"
               className="btn btn-primary h-9 px-4 text-[0.8125rem]"
@@ -340,6 +440,11 @@ function InviteSection({
                   ? `@${invite.githubHandle}`
                   : t.components.members.invite.anyone}
               </span>
+              {invite.kind === "link" && (
+                <span className="text-muted-foreground text-[0.75rem] tabular-nums">
+                  {limits(invite)}
+                </span>
+              )}
               <span className="label text-muted-foreground">
                 {t.components.role[invite.role]}
               </span>
