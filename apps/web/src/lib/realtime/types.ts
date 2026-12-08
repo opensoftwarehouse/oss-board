@@ -1,11 +1,25 @@
-import type { Invite, Label, Member, Project, Task } from "@/lib/api/types";
+import type {
+  Invite,
+  Label,
+  Member,
+  Project,
+  Task,
+  TaskChanges,
+} from "@/lib/api/types";
 
 /** What happened, without the fields every event carries. */
 export type RealtimeEventBody =
-  // `version` is the task's version after the write; the task payload will
-  // shrink to the changed fields, so the version cannot live only inside it.
+  // `version` is the task's version after the write. An update carries only
+  // the fields it changed, which keeps events small enough for Postgres
+  // NOTIFY's 8000-byte payload later (ADR 0003).
   | { type: "task.created"; version: number; task: Task }
-  | { type: "task.updated"; version: number; task: Task }
+  | {
+      type: "task.updated";
+      version: number;
+      taskId: string;
+      projectId: string;
+      changes: TaskChanges;
+    }
   | { type: "task.deleted"; version: number; taskId: string; projectId: string }
   | { type: "label.created"; label: Label }
   | { type: "label.updated"; label: Label }

@@ -126,7 +126,9 @@ describe("optimistic mutations", () => {
       actorId: "u_luan",
       type: "task.updated",
       version: theirs.version,
-      task: theirs,
+      taskId: "t_oss_2",
+      projectId: "p_oss",
+      changes: { title: "Theirs" },
     });
     expect(find(qc, "t_oss_2")).toMatchObject({ title: "Mine", version: 3 });
     expect(before.version).toBe(1);

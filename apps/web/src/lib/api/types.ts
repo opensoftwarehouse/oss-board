@@ -76,6 +76,10 @@ export type Label = {
   color: LabelColor;
 };
 
+/**
+ * A task as lists show it: every field a card, the board or the palette needs.
+ * The description is left out so a board loads fast; see `TaskDetail`.
+ */
 export type Task = {
   id: string;
   projectId: string;
@@ -84,8 +88,6 @@ export type Task = {
   /** Display id: project key + number, e.g. "OSS-12" */
   identifier: string;
   title: string;
-  /** Markdown */
-  description: string;
   status: Status;
   priority: Priority;
   labelIds: string[];
@@ -100,6 +102,27 @@ export type Task = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** A task with its description, as GET /tasks/:id returns it. */
+export type TaskDetail = Task & {
+  /** Markdown */
+  description: string;
+};
+
+/** The fields a write can change, as task.updated events carry them. */
+export type TaskChanges = Partial<
+  Pick<
+    TaskDetail,
+    | "title"
+    | "description"
+    | "status"
+    | "priority"
+    | "labelIds"
+    | "assigneeId"
+    | "rank"
+    | "updatedAt"
+  >
+>;
 
 export type Invite = {
   id: string;
@@ -149,7 +172,7 @@ export type CreateTaskInput = {
 
 export type UpdateTaskInput = Partial<
   Pick<
-    Task,
+    TaskDetail,
     "title" | "description" | "priority" | "labelIds" | "assigneeId" | "status"
   >
 >;

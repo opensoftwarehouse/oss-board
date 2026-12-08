@@ -25,11 +25,23 @@ import {
   STATUSES,
   type Status,
   type Task,
+  type TaskChanges,
+  type TaskDetail,
   TOKEN_SCOPES,
   type UpdateLabelInput,
   type UpdateTaskInput,
   type Workspace,
 } from "./types";
+
+/** Fields PATCH /tasks/:id accepts; anything else in the body is ignored. */
+const EDITABLE = [
+  "title",
+  "description",
+  "status",
+  "priority",
+  "labelIds",
+  "assigneeId",
+] as const satisfies (keyof UpdateTaskInput)[];
 
 /** Where the mock keeps its database between calls. */
 export interface Persistence {
@@ -209,8 +221,13 @@ export class MockApi implements ApiClient, DemoControls {
     return task;
   }
 
-  /** The task as the API returns it, without storage-only fields. */
-  private view({ deletedAt: _, ...task }: StoredTask): Task {
+  /** The task as GET /tasks/:id returns it, without storage-only fields. */
+  private detail({ deletedAt: _, ...task }: StoredTask): TaskDetail {
+    return task;
+  }
+
+  /** The task as lists and write responses return it: no description. */
+  private card({ deletedAt: _, description: __, ...task }: StoredTask): Task {
     return task;
   }
 
@@ -263,14 +280,14 @@ export class MockApi implements ApiClient, DemoControls {
   listTasks(projectId: string) {
     return this.read("listTasks", (db) =>
       this.liveTasks(db, projectId)
-        .map((t) => this.view(t))
+        .map((t) => this.card(t))
         .sort(byRank),
     );
   }
 
   getTask(taskId: string) {
     return this.read("getTask", (db) =>
-      this.view(this.taskOrThrow(db, taskId)),
+      this.detail(this.taskOrThrow(db, taskId)),
     );
   }
 
@@ -369,7 +386,7 @@ export class MockApi implements ApiClient, DemoControls {
       const number = (db.counters[projectId] ?? 0) + 1;
       db.counters[projectId] = number;
       const stamp = this.now().toISOString();
-      const task: Task = {
+      const task: StoredTask = {
         id: `t_${this.newId()}`,
         projectId,
         number,
@@ -386,12 +403,13 @@ export class MockApi implements ApiClient, DemoControls {
         updatedAt: stamp,
       };
       db.tasks.push(task);
+      const card = this.card(task);
       return {
-        value: task,
+        value: card,
         events: [
           [
             topics.project(projectId),
-            { type: "task.created", version: task.version, task },
+            { type: "task.created", version: task.version, task: card },
           ],
         ],
       };
@@ -411,20 +429,14 @@ export class MockApi implements ApiClient, DemoControls {
       if (patch.priority && !PRIORITIES.includes(patch.priority)) {
         throw new ApiError(422, "invalid", "Unknown priority");
       }
-      Object.assign(task, patch, {
-        version: task.version + 1,
-        updatedAt: this.now().toISOString(),
-      });
-      if (patch.title !== undefined) task.title = patch.title.trim();
-      return {
-        value: task,
-        events: [
-          [
-            topics.project(task.projectId),
-            { type: "task.updated", version: task.version, task },
-          ],
-        ],
-      };
+      // Only known fields, so the event lists exactly what changed
+      const changes: TaskChanges = { updatedAt: this.now().toISOString() };
+      for (const field of EDITABLE) {
+        if (patch[field] !== undefined)
+          Object.assign(changes, { [field]: patch[field] });
+      }
+      if (changes.title !== undefined) changes.title = changes.title.trim();
+      return this.changed(task, changes);
     });
   }
 
@@ -435,20 +447,33 @@ export class MockApi implements ApiClient, DemoControls {
       if (!STATUSES.includes(status)) {
         throw new ApiError(422, "invalid", "Unknown status");
       }
-      task.status = status;
-      task.rank = rank;
-      task.version += 1;
-      task.updatedAt = this.now().toISOString();
-      return {
-        value: task,
-        events: [
-          [
-            topics.project(task.projectId),
-            { type: "task.updated", version: task.version, task },
-          ],
-        ],
-      };
+      return this.changed(task, {
+        status,
+        rank,
+        updatedAt: this.now().toISOString(),
+      });
     });
+  }
+
+  /** Applies a write to a task and announces only the fields it changed. */
+  private changed(task: StoredTask, changes: TaskChanges): Result<Task> {
+    Object.assign(task, changes);
+    task.version += 1;
+    return {
+      value: this.card(task),
+      events: [
+        [
+          topics.project(task.projectId),
+          {
+            type: "task.updated",
+            version: task.version,
+            taskId: task.id,
+            projectId: task.projectId,
+            changes,
+          },
+        ],
+      ],
+    };
   }
 
   deleteTask(taskId: string) {
@@ -485,16 +510,17 @@ export class MockApi implements ApiClient, DemoControls {
         throw new ApiError(404, "not_found", `Task ${taskId} not found`);
       this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
       // Restoring twice (two tabs pressing Undo) is not an error
-      if (!task.deletedAt) return { value: task, events: [] };
+      if (!task.deletedAt) return { value: this.card(task), events: [] };
       delete task.deletedAt;
       task.version += 1;
       task.updatedAt = this.now().toISOString();
+      const card = this.card(task);
       return {
-        value: task,
+        value: card,
         events: [
           [
             topics.project(task.projectId),
-            { type: "task.created", version: task.version, task },
+            { type: "task.created", version: task.version, task: card },
           ],
         ],
       };

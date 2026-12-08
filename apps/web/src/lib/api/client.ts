@@ -14,6 +14,7 @@ import type {
   Role,
   Status,
   Task,
+  TaskDetail,
   UpdateLabelInput,
   UpdateTaskInput,
   User,
@@ -49,10 +50,10 @@ export interface ApiClient {
   /** PATCH /labels/:id */
   updateLabel(labelId: string, patch: UpdateLabelInput): Promise<Label>;
 
-  /** GET /projects/:id/tasks, ordered by rank within each status */
+  /** GET /projects/:id/tasks, ordered by rank within each status, without descriptions */
   listTasks(projectId: string): Promise<Task[]>;
-  /** GET /tasks/:id */
-  getTask(taskId: string): Promise<Task>;
+  /** GET /tasks/:id, with the description */
+  getTask(taskId: string): Promise<TaskDetail>;
   /** POST /projects/:id/tasks */
   createTask(projectId: string, input: CreateTaskInput): Promise<Task>;
   /** PATCH /tasks/:id */

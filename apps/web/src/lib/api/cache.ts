@@ -1,7 +1,15 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { byRank } from "@/lib/rank";
 import type { RealtimeEvent } from "@/lib/realtime/types";
-import type { Invite, Label, Member, Project, Task } from "./types";
+import type {
+  Invite,
+  Label,
+  Member,
+  Project,
+  Task,
+  TaskChanges,
+  TaskDetail,
+} from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -9,6 +17,8 @@ export const keys = {
   projects: (workspaceId: string) => ["projects", workspaceId] as const,
   labels: (workspaceId: string) => ["labels", workspaceId] as const,
   tasks: (projectId: string) => ["tasks", projectId] as const,
+  /** One task with its description; not under "tasks", which holds lists */
+  task: (taskId: string) => ["task", taskId] as const,
   members: (workspaceId: string) => ["members", workspaceId] as const,
   invites: (workspaceId: string) => ["invites", workspaceId] as const,
 };
@@ -56,18 +66,64 @@ function isStale(list: Task[] | undefined, taskId: string, version: number) {
 }
 
 /**
+ * Applies changes to one task in both places it may be cached: the project's
+ * list (cards, so the description is dropped) and the task's own detail. A
+ * copy at or past `version` is left alone; pass no version for an optimistic
+ * edit, which keeps the copy's version until the server answers.
+ */
+export function patchTask(
+  qc: QueryClient,
+  projectId: string,
+  taskId: string,
+  changes: TaskChanges,
+  version?: number,
+) {
+  const fresh = (copy: Task) => version === undefined || version > copy.version;
+  const next = <T extends Task>(copy: T, fields: TaskChanges): T => ({
+    ...copy,
+    ...fields,
+    version: version ?? copy.version,
+  });
+
+  const { description: _, ...cardChanges } = changes;
+  const list = qc.getQueryData<Task[]>(keys.tasks(projectId));
+  const card = list?.find((t) => t.id === taskId);
+  if (list && card && fresh(card)) {
+    qc.setQueryData<Task[]>(
+      keys.tasks(projectId),
+      upsertTask(list, next(card, cardChanges)),
+    );
+  }
+  const detail = qc.getQueryData<TaskDetail>(keys.task(taskId));
+  if (detail && fresh(detail)) {
+    qc.setQueryData<TaskDetail>(keys.task(taskId), next(detail, changes));
+  }
+}
+
+/**
  * Applies a realtime event to the cache in place. Lists that were never
  * loaded are left alone (there is nothing to patch and no reason to fetch).
  */
 export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
   switch (event.type) {
-    case "task.created":
-    case "task.updated": {
+    case "task.created": {
       const key = keys.tasks(event.task.projectId);
       const list = qc.getQueryData<Task[]>(key);
       if (list && !isStale(list, event.task.id, event.version)) {
         qc.setQueryData<Task[]>(key, upsertTask(list, event.task));
       }
+      return;
+    }
+    case "task.updated": {
+      // An update to a task this client never had is dropped: it carries only
+      // some fields. A reconnect refetches, which heals any such gap.
+      patchTask(
+        qc,
+        event.projectId,
+        event.taskId,
+        event.changes,
+        event.version,
+      );
       return;
     }
     case "task.deleted": {

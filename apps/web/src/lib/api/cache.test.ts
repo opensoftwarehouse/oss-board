@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RealtimeEvent, RealtimeEventBody } from "@/lib/realtime/types";
 import { applyRealtimeEvent, keys } from "./cache";
 import { createSeed } from "./seed";
-import type { Task } from "./types";
+import type { Task, TaskDetail } from "./types";
 
 const seed = createSeed();
 const tasksOf = (projectId: string) =>
@@ -46,12 +46,9 @@ describe("applyRealtimeEvent", () => {
       ev({
         type: "task.updated",
         version: target.version + 1,
-        task: {
-          ...target,
-          status: "done",
-          rank: "a9",
-          version: target.version + 1,
-        },
+        taskId: "t_oss_9",
+        projectId: "p_oss",
+        changes: { status: "done", rank: "a9" },
       }),
     );
     const list = qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? [];
@@ -88,12 +85,56 @@ describe("applyRealtimeEvent", () => {
       ev({
         type: "task.updated",
         version: 2,
-        task: { ...target, title: "late", version: 2 },
+        taskId: "t_oss_9",
+        projectId: "p_oss",
+        changes: { title: "late" },
       }),
     );
     expect(qc.getQueryData<Task[]>(keys.tasks("p_oss"))?.[0].title).toBe(
       "newer",
     );
+  });
+
+  it("keeps a changed description out of the list and puts it in the detail", () => {
+    const target = tasksOf("p_oss").find((t) => t.id === "t_oss_9") as Task;
+    const { description: _, ...card } = seed.tasks.find(
+      (t) => t.id === "t_oss_9",
+    ) as TaskDetail;
+    const qc = clientWith([card]);
+    qc.setQueryData(keys.task("t_oss_9"), { ...card, description: "old" });
+    applyRealtimeEvent(
+      qc,
+      ev({
+        type: "task.updated",
+        version: target.version + 1,
+        taskId: "t_oss_9",
+        projectId: "p_oss",
+        changes: { description: "new", title: "renamed" },
+      }),
+    );
+    const listed = qc.getQueryData<Task[]>(keys.tasks("p_oss"))?.[0];
+    expect(listed).toMatchObject({ title: "renamed", version: 2 });
+    expect(listed).not.toHaveProperty("description");
+    expect(qc.getQueryData(keys.task("t_oss_9"))).toMatchObject({
+      title: "renamed",
+      description: "new",
+      version: 2,
+    });
+  });
+
+  it("drops an update to a task the list does not have", () => {
+    const qc = clientWith([]);
+    applyRealtimeEvent(
+      qc,
+      ev({
+        type: "task.updated",
+        version: 5,
+        taskId: "t_unknown",
+        projectId: "p_oss",
+        changes: { title: "x" },
+      }),
+    );
+    expect(qc.getQueryData(keys.tasks("p_oss"))).toEqual([]);
   });
 
   it("ignores a delete older than the cached task", () => {

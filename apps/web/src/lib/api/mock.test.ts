@@ -55,6 +55,15 @@ describe("MockApi seed", () => {
     expect(members.find((m) => m.user.name === "Luan")?.role).toBe("admin");
   });
 
+  it("lists tasks without descriptions and serves one with it", async () => {
+    const { api } = make();
+    const [card] = await api.listTasks("p_oss");
+    expect(card).not.toHaveProperty("description");
+    expect(card).not.toHaveProperty("deletedAt");
+    const detail = await api.getTask(card.id);
+    expect(detail).toEqual({ ...card, description: expect.any(String) });
+  });
+
   it("returns tasks in rank order with display ids", async () => {
     const { api } = make();
     const tasks = await api.listTasks("p_oss");
@@ -104,11 +113,31 @@ describe("MockApi task mutations", () => {
       expect(task).toEqual(before.find((t) => t.id === task.id));
     }
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
+    expect(events[0]).toEqual({
+      ...meta,
       type: "task.updated",
       version: 2,
-      task: { id: "t_oss_9" },
+      taskId: "t_oss_9",
+      projectId: "p_oss",
+      changes: { status: "done", rank: "a5", updatedAt: expect.any(String) },
     });
+  });
+
+  it("announces only the fields an update changed, and ignores unknown ones", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    await api.updateTask("t_oss_2", {
+      title: " Short ",
+      number: 99,
+    } as Parameters<MockApi["updateTask"]>[1]);
+    expect(events[0]).toMatchObject({
+      changes: { title: "Short", updatedAt: expect.any(String) },
+    });
+    expect(Object.keys((events[0] as { changes: object }).changes)).toEqual([
+      "updatedAt",
+      "title",
+    ]);
+    expect((await api.getTask("t_oss_2")).number).toBe(2);
   });
 
   it("updates fields and bumps updatedAt", async () => {
@@ -137,11 +166,11 @@ describe("MockApi task mutations", () => {
     );
 
     const restored = await api.restoreTask("t_oss_3");
-    const { version, updatedAt, ...kept } = original;
+    const { version, updatedAt, description, ...kept } = original;
     expect(restored).toMatchObject(kept);
     // delete and restore are both writes, so a late delete event is stale
     expect(restored.version).toBe(version + 2);
-    expect(await api.getTask("t_oss_3")).toEqual(restored);
+    expect(await api.getTask("t_oss_3")).toEqual({ ...restored, description });
     expect(events).toMatchObject([
       { type: "task.deleted", version: version + 1 },
       { type: "task.created", version: version + 2 },
@@ -153,7 +182,7 @@ describe("MockApi task mutations", () => {
     await expect(api.restoreTask("t_nope")).rejects.toMatchObject({
       status: 404,
     });
-    const live = await api.getTask("t_oss_3");
+    const { description: _, ...live } = await api.getTask("t_oss_3");
     expect(await api.restoreTask("t_oss_3")).toEqual(live);
   });
 

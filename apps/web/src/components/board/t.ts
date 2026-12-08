@@ -70,6 +70,7 @@ export default {
     },
     write: { en: "Write", pt: "Escrever" },
     preview: { en: "Preview", pt: "Prévia" },
+    loadingDescription: { en: "Loading…", pt: "Carregando…" },
     nothingToPreview: {
       en: "Nothing to preview",
       pt: "Nada para pré-visualizar",

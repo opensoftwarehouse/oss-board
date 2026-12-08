@@ -9,7 +9,6 @@ const task = (id: string, status: Task["status"], extra: Partial<Task> = {}) =>
     number: 1,
     identifier: id,
     title: id,
-    description: "",
     status,
     priority: "none",
     labelIds: [],

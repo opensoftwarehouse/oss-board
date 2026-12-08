@@ -10,7 +10,7 @@ import { useCallback } from "react";
 import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
 import { byRank, rankAtEnd } from "@/lib/rank";
-import { keys, removeTask, upsertLabel, upsertTask } from "./cache";
+import { keys, patchTask, removeTask, upsertLabel, upsertTask } from "./cache";
 import { useServices } from "./context";
 import type {
   CreateInviteInput,
@@ -21,6 +21,7 @@ import type {
   Role,
   Status,
   Task,
+  TaskDetail,
   UpdateLabelInput,
   UpdateTaskInput,
 } from "./types";
@@ -67,6 +68,16 @@ export function useTasks(projectId: string | undefined) {
   });
 }
 
+/** One task with its description, for the panel; lists leave it out. */
+export function useTask(taskId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.task(taskId ?? ""),
+    queryFn: () => api.getTask(taskId as string),
+    enabled: !!taskId,
+  });
+}
+
 export function useMembers(workspaceId: string | undefined) {
   const { api } = useServices();
   return useQuery({
@@ -99,26 +110,6 @@ function fail(message: string) {
   toastManager.add({ type: "error", title: message });
 }
 
-/**
- * Applies `apply` to the cached task right away and returns the context
- * needed to undo only that task if the server rejects the change.
- */
-async function optimistic(
-  qc: QueryClient,
-  projectId: string,
-  taskId: string,
-  apply: (task: Task) => Task,
-) {
-  await qc.cancelQueries({ queryKey: keys.tasks(projectId) });
-  const previous = findTask(qc, projectId, taskId);
-  if (previous) {
-    qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-      upsertTask(list, apply(previous)),
-    );
-  }
-  return { previous };
-}
-
 function rollback(qc: QueryClient, projectId: string, previous?: Task) {
   if (previous) {
     qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
@@ -134,12 +125,7 @@ function rollback(qc: QueryClient, projectId: string, previous?: Task) {
  * older than this write, would pass as fresh and overwrite it.
  */
 function acknowledge(qc: QueryClient, projectId: string, saved: Task) {
-  const current = findTask(qc, projectId, saved.id);
-  if (current && current.version < saved.version) {
-    qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-      upsertTask(list, { ...current, version: saved.version }),
-    );
-  }
+  patchTask(qc, projectId, saved.id, {}, saved.version);
 }
 
 let tempCounter = 0;
@@ -164,7 +150,6 @@ export function useCreateTask(project: Project | undefined) {
         number,
         identifier: `${project?.key ?? ""}-${number}`,
         title: input.title.trim(),
-        description: input.description ?? "",
         status,
         priority: input.priority ?? "none",
         labelIds: input.labelIds ?? [],
@@ -209,15 +194,25 @@ export function useUpdateTask(projectId: string) {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: UpdateTaskInput }) =>
       api.updateTask(id, patch),
-    onMutate: ({ id, patch }) =>
-      optimistic(qc, projectId, id, (task) => ({
-        ...task,
+    onMutate: async ({ id, patch }) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: keys.tasks(projectId) }),
+        qc.cancelQueries({ queryKey: keys.task(id) }),
+      ]);
+      const previous = findTask(qc, projectId, id);
+      const previousDetail = qc.getQueryData<TaskDetail>(keys.task(id));
+      patchTask(qc, projectId, id, {
         ...patch,
         updatedAt: new Date().toISOString(),
-      })),
+      });
+      return { previous, previousDetail };
+    },
     onSuccess: (saved) => acknowledge(qc, projectId, saved),
-    onError: (_error, _vars, ctx) => {
+    onError: (_error, { id }, ctx) => {
       rollback(qc, projectId, ctx?.previous);
+      if (ctx?.previousDetail) {
+        qc.setQueryData(keys.task(id), ctx.previousDetail);
+      }
       fail(t.lib.toast.updateFailed);
     },
   });
