@@ -127,6 +127,21 @@ function rollback(qc: QueryClient, projectId: string, previous?: Task) {
   }
 }
 
+/**
+ * Takes only the server's version of a task this client just wrote. The
+ * fields stay as the optimistic update left them (a newer local edit may be in
+ * flight), but the version must advance, or a late event from another client,
+ * older than this write, would pass as fresh and overwrite it.
+ */
+function acknowledge(qc: QueryClient, projectId: string, saved: Task) {
+  const current = findTask(qc, projectId, saved.id);
+  if (current && current.version < saved.version) {
+    qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
+      upsertTask(list, { ...current, version: saved.version }),
+    );
+  }
+}
+
 let tempCounter = 0;
 
 export function useCreateTask(project: Project | undefined) {
@@ -157,6 +172,8 @@ export function useCreateTask(project: Project | undefined) {
         rank:
           input.rank ??
           rankAtEnd(list.filter((task) => task.status === status)),
+        // Below any server version, so the real task always replaces it
+        version: 0,
         createdAt: stamp,
         updatedAt: stamp,
       };
@@ -181,8 +198,9 @@ export function useCreateTask(project: Project | undefined) {
   });
 }
 
-// No onSuccess for update/move: the optimistic value already is the new state,
-// and applying a slower response could undo a newer edit made in the meantime.
+// Update and move keep the optimistic fields on success: applying a slower
+// response could undo a newer edit made in the meantime. Only the version is
+// taken from the server (see `acknowledge`).
 export function useUpdateTask(projectId: string) {
   const qc = useQueryClient();
   const { api } = useServices();
@@ -197,6 +215,7 @@ export function useUpdateTask(projectId: string) {
         ...patch,
         updatedAt: new Date().toISOString(),
       })),
+    onSuccess: (saved) => acknowledge(qc, projectId, saved),
     onError: (_error, _vars, ctx) => {
       rollback(qc, projectId, ctx?.previous);
       fail(t.lib.toast.updateFailed);
@@ -219,6 +238,7 @@ export function useMoveTask(projectId: string) {
   const mutation = useMutation({
     mutationFn: ({ id, status, rank }: MoveVars & { previous?: Task }) =>
       api.moveTask(id, status, rank),
+    onSuccess: (saved) => acknowledge(qc, projectId, saved),
     onError: (_error, vars) => {
       rollback(qc, projectId, vars.previous);
       fail(t.lib.toast.moveFailed);

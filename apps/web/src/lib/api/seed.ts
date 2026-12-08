@@ -14,7 +14,7 @@ import type {
 /** Everything the mock API stores. The Rust API keeps the same shapes in Postgres. */
 export type DbState = {
   /** bumped when the shape changes; an older saved demo is reseeded */
-  version: 2;
+  version: 3;
   meId: string;
   users: User[];
   workspaces: Workspace[];
@@ -281,6 +281,7 @@ export function createSeed(): DbState {
           labelIds: labelNames.map((n) => `l_${n.toLowerCase()}`),
           assigneeId: assignee ? `u_${assignee}` : null,
           rank: (ranks.get(status) as string[]).shift() as string,
+          version: 1,
           createdAt: created,
           updatedAt: created,
         });
@@ -290,7 +291,7 @@ export function createSeed(): DbState {
   }
 
   return {
-    version: 2,
+    version: 3,
     meId: "u_diorio",
     users,
     workspaces,

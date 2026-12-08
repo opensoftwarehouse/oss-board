@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
+import type { RealtimeEvent, RealtimeEventBody } from "@/lib/realtime/types";
 import { applyRealtimeEvent, keys } from "./cache";
 import { createSeed } from "./seed";
 import type { Task } from "./types";
@@ -7,6 +8,10 @@ import type { Task } from "./types";
 const seed = createSeed();
 const tasksOf = (projectId: string) =>
   seed.tasks.filter((t) => t.projectId === projectId);
+
+let n = 0;
+const ev = (body: RealtimeEventBody) =>
+  ({ id: `e_${++n}`, actorId: "u_luan", ...body }) as RealtimeEvent;
 
 const clientWith = (tasks: Task[]) => {
   const qc = new QueryClient();
@@ -26,7 +31,7 @@ describe("applyRealtimeEvent", () => {
       identifier: "OSS-99",
       rank: "A",
     };
-    applyRealtimeEvent(qc, { type: "task.created", task });
+    applyRealtimeEvent(qc, ev({ type: "task.created", version: 1, task }));
     const list = qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? [];
     expect(list[0].id).toBe("t_new");
     expect(list).toHaveLength(13);
@@ -36,10 +41,19 @@ describe("applyRealtimeEvent", () => {
   it("replaces an updated task by id and re-sorts a moved one", () => {
     const qc = clientWith(tasksOf("p_oss"));
     const target = tasksOf("p_oss").find((t) => t.id === "t_oss_9") as Task;
-    applyRealtimeEvent(qc, {
-      type: "task.updated",
-      task: { ...target, status: "done", rank: "a9" },
-    });
+    applyRealtimeEvent(
+      qc,
+      ev({
+        type: "task.updated",
+        version: target.version + 1,
+        task: {
+          ...target,
+          status: "done",
+          rank: "a9",
+          version: target.version + 1,
+        },
+      }),
+    );
     const list = qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? [];
     expect(list).toHaveLength(12);
     expect(list.find((t) => t.id === "t_oss_9")).toMatchObject({
@@ -52,21 +66,58 @@ describe("applyRealtimeEvent", () => {
 
   it("removes a deleted task", () => {
     const qc = clientWith(tasksOf("p_oss"));
-    applyRealtimeEvent(qc, {
-      type: "task.deleted",
-      taskId: "t_oss_9",
-      projectId: "p_oss",
-    });
+    applyRealtimeEvent(
+      qc,
+      ev({
+        type: "task.deleted",
+        version: 2,
+        taskId: "t_oss_9",
+        projectId: "p_oss",
+      }),
+    );
     const list = qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? [];
     expect(list.some((t) => t.id === "t_oss_9")).toBe(false);
   });
 
+  it("ignores an update older than the cached task", () => {
+    const target = tasksOf("p_oss").find((t) => t.id === "t_oss_9") as Task;
+    const newer = { ...target, title: "newer", version: 3 };
+    const qc = clientWith([newer]);
+    applyRealtimeEvent(
+      qc,
+      ev({
+        type: "task.updated",
+        version: 2,
+        task: { ...target, title: "late", version: 2 },
+      }),
+    );
+    expect(qc.getQueryData<Task[]>(keys.tasks("p_oss"))?.[0].title).toBe(
+      "newer",
+    );
+  });
+
+  it("ignores a delete older than the cached task", () => {
+    const target = tasksOf("p_oss").find((t) => t.id === "t_oss_9") as Task;
+    // restored after the delete, so the late delete must not remove it
+    const qc = clientWith([{ ...target, version: 3 }]);
+    applyRealtimeEvent(
+      qc,
+      ev({
+        type: "task.deleted",
+        version: 2,
+        taskId: "t_oss_9",
+        projectId: "p_oss",
+      }),
+    );
+    expect(qc.getQueryData<Task[]>(keys.tasks("p_oss"))).toHaveLength(1);
+  });
+
   it("ignores lists that were never loaded", () => {
     const qc = new QueryClient();
-    applyRealtimeEvent(qc, {
-      type: "task.created",
-      task: tasksOf("p_oss")[0],
-    });
+    applyRealtimeEvent(
+      qc,
+      ev({ type: "task.created", version: 1, task: tasksOf("p_oss")[0] }),
+    );
     expect(qc.getQueryData(keys.tasks("p_oss"))).toBeUndefined();
   });
 
@@ -83,24 +134,23 @@ describe("applyRealtimeEvent", () => {
       },
     ];
     qc.setQueryData(keys.members("w_oss"), members);
-    applyRealtimeEvent(qc, {
-      type: "member.updated",
-      member: { ...members[0], role: "admin" },
-    });
+    applyRealtimeEvent(
+      qc,
+      ev({ type: "member.updated", member: { ...members[0], role: "admin" } }),
+    );
     expect(
       qc.getQueryData<typeof members>(keys.members("w_oss"))?.[0].role,
     ).toBe("admin");
-    applyRealtimeEvent(qc, {
-      type: "member.removed",
-      membershipId: "m_4",
-      workspaceId: "w_oss",
-    });
+    applyRealtimeEvent(
+      qc,
+      ev({ type: "member.removed", membershipId: "m_4", workspaceId: "w_oss" }),
+    );
     expect(qc.getQueryData<typeof members>(keys.members("w_oss"))).toEqual([]);
   });
 
   it("demo.reset invalidates everything", () => {
     const qc = clientWith(tasksOf("p_oss"));
-    applyRealtimeEvent(qc, { type: "demo.reset" });
+    applyRealtimeEvent(qc, ev({ type: "demo.reset" }));
     expect(qc.getQueryState(keys.tasks("p_oss"))?.isInvalidated).toBe(true);
   });
 });

@@ -26,7 +26,10 @@ export function realtimeContract(
     });
 
     const event = (id: string): RealtimeEvent => ({
+      id: `e_${id}`,
+      actorId: "u1",
       type: "task.deleted",
+      version: 1,
       taskId: id,
       projectId: "p1",
     });

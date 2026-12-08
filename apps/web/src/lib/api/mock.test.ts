@@ -5,6 +5,9 @@ import { ApiError } from "./client";
 import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
 import { createSeed } from "./seed";
 
+/** Fields the mock adds to every event it publishes. */
+const meta = { id: expect.any(String), actorId: "u_diorio" };
+
 const make = (options: ConstructorParameters<typeof MockApi>[0] = {}) => {
   const persistence = options.persistence ?? new MemoryPersistence();
   const bus = new MemoryBus();
@@ -66,7 +69,9 @@ describe("MockApi task mutations", () => {
     expect(task.identifier).toBe("OSS-13");
     expect(task.number).toBe(13);
     expect(task.rank > (column.at(-1)?.rank ?? "")).toBe(true);
-    expect(events).toEqual([{ type: "task.created", task }]);
+    expect(events).toEqual([
+      { ...meta, type: "task.created", version: 1, task },
+    ]);
   });
 
   it("rejects an empty title", async () => {
@@ -83,13 +88,14 @@ describe("MockApi task mutations", () => {
     const moved = await api.moveTask("t_oss_9", "done", "a5");
     const after = await api.listTasks("p_oss");
 
-    expect(moved).toMatchObject({ status: "done", rank: "a5" });
+    expect(moved).toMatchObject({ status: "done", rank: "a5", version: 2 });
     for (const task of after.filter((t) => t.id !== "t_oss_9")) {
       expect(task).toEqual(before.find((t) => t.id === task.id));
     }
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       type: "task.updated",
+      version: 2,
       task: { id: "t_oss_9" },
     });
   });
@@ -172,7 +178,7 @@ describe("MockApi persistence and failures", () => {
     expect((await api.listTasks("p_oss")).some((t) => t.title === "temp")).toBe(
       false,
     );
-    expect(events).toEqual([{ type: "demo.reset" }]);
+    expect(events).toEqual([{ ...meta, type: "demo.reset" }]);
   });
 
   it("failNext rejects once, then recovers", async () => {
@@ -217,8 +223,8 @@ describe("MockApi labels", () => {
     expect(recoloured.color).toBe("pink");
     expect((await api.listLabels("w_oss")).at(-1)).toEqual(recoloured);
     expect(events).toEqual([
-      { type: "label.created", label },
-      { type: "label.updated", label: recoloured },
+      { ...meta, type: "label.created", label },
+      { ...meta, type: "label.updated", label: recoloured },
     ]);
   });
 
@@ -258,7 +264,7 @@ describe("MockApi roles", () => {
     listen(topics.workspace("w_oss"));
     const member = await api.updateMemberRole("m_4", "member");
     expect(member.role).toBe("member");
-    expect(events).toEqual([{ type: "member.updated", member }]);
+    expect(events).toEqual([{ ...meta, type: "member.updated", member }]);
   });
 
   it("keeps the last owner in place", async () => {

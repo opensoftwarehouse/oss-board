@@ -4,7 +4,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { applyRealtimeEvent } from "@/lib/api/cache";
 import { useServices } from "@/lib/api/context";
-import { topics } from "./types";
+import { type RealtimeHandler, topics } from "./types";
+
+/**
+ * Wraps a handler so an event id it has already seen is dropped. A WebSocket
+ * that reconnects may replay events; applying one twice is harmless for an
+ * upsert but not for every future event, so dedupe at the edge (ADR 0003).
+ * Only the last `limit` ids are kept, enough to cover a replay window.
+ */
+export function dropRepeats(
+  handler: RealtimeHandler,
+  limit = 500,
+): RealtimeHandler {
+  const seen = new Set<string>();
+  return (event) => {
+    if (seen.has(event.id)) return;
+    seen.add(event.id);
+    // Sets iterate in insertion order, so the first id is the oldest
+    if (seen.size > limit) seen.delete(seen.values().next().value as string);
+    handler(event);
+  };
+}
 
 /**
  * Patches the query cache from realtime events on the given topics. Events
@@ -18,11 +38,10 @@ export function useRealtimeSync(topicList: readonly string[]) {
   const joined = [topics.demo, ...topicList].join("|");
 
   useEffect(() => {
+    const apply = dropRepeats((event) => applyRealtimeEvent(qc, event));
     const offs = joined
       .split("|")
-      .map((topic) =>
-        realtime.subscribe(topic, (event) => applyRealtimeEvent(qc, event)),
-      );
+      .map((topic) => realtime.subscribe(topic, apply));
     return () => {
       for (const off of offs) off();
     };

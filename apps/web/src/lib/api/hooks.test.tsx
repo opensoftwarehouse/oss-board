@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
-import { keys } from "./cache";
+import { applyRealtimeEvent, keys } from "./cache";
 import { ApiProviders, type Services } from "./context";
 import {
   useCreateTask,
@@ -105,6 +105,31 @@ describe("optimistic mutations", () => {
     );
     await waitFor(() => expect(find(qc, "t_oss_2")?.title).toBe("Renamed"));
     await waitFor(() => expect(find(qc, "t_oss_2")).toEqual(original));
+  });
+
+  it("records the server version of its own write, so a late older event is ignored", async () => {
+    const { qc, wrapper, api } = setup(0);
+    await loaded(wrapper);
+    const { result } = renderHook(() => useUpdateTask("p_oss"), { wrapper });
+    const before = find(qc, "t_oss_2") as Task;
+
+    // Another client wrote version 2; our write becomes version 3.
+    const theirs = await api.updateTask("t_oss_2", { title: "Theirs" });
+    act(() =>
+      result.current.mutate({ id: "t_oss_2", patch: { title: "Mine" } }),
+    );
+    await waitFor(() => expect(find(qc, "t_oss_2")?.version).toBe(3));
+
+    // Their event arrives only now, after ours was saved.
+    applyRealtimeEvent(qc, {
+      id: "e_late",
+      actorId: "u_luan",
+      type: "task.updated",
+      version: theirs.version,
+      task: theirs,
+    });
+    expect(find(qc, "t_oss_2")).toMatchObject({ title: "Mine", version: 3 });
+    expect(before.version).toBe(1);
   });
 
   it("create shows a temporary card, then swaps it for the real task", async () => {

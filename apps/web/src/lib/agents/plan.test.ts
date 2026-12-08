@@ -15,6 +15,7 @@ const task = (id: string, status: Task["status"], extra: Partial<Task> = {}) =>
     labelIds: [],
     assigneeId: null,
     rank: "a0",
+    version: 1,
     createdAt: "",
     updatedAt: "",
     ...extra,

@@ -1,7 +1,7 @@
 import { byRank, rankAtEnd } from "@/lib/rank";
 import {
   type Realtime,
-  type RealtimeEvent,
+  type RealtimeEventBody,
   topics,
 } from "@/lib/realtime/types";
 import { type ApiClient, ApiError, type DemoControls } from "./client";
@@ -56,7 +56,7 @@ export class LocalStoragePersistence implements Persistence {
       const raw = window.localStorage.getItem(this.key);
       if (raw) {
         const parsed = JSON.parse(raw) as DbState;
-        if (parsed?.version === 2) return parsed;
+        if (parsed?.version === 3) return parsed;
       }
     } catch {
       // unavailable or corrupt: use the in-memory copy
@@ -92,7 +92,10 @@ export type MockApiOptions = {
   newId?: () => string;
 };
 
-type Result<T> = { value: T; events: [topic: string, event: RealtimeEvent][] };
+type Result<T> = {
+  value: T;
+  events: [topic: string, event: RealtimeEventBody][];
+};
 
 /**
  * In-memory implementation of the API, seeded with demo data. The database is
@@ -158,8 +161,16 @@ export class MockApi implements ApiClient, DemoControls {
     const db = this.load();
     const { value, events } = fn(db);
     this.persistence.write(db);
-    for (const [topic, event] of events) this.realtime?.publish(topic, event);
+    for (const [topic, body] of events) this.publish(db, topic, body);
     return structuredClone(value);
+  }
+
+  private publish(db: DbState, topic: string, body: RealtimeEventBody) {
+    this.realtime?.publish(topic, {
+      ...body,
+      id: `e_${this.newId()}`,
+      actorId: db.meId,
+    });
   }
 
   private roleIn(db: DbState, workspaceId: string): Role | null {
@@ -284,13 +295,19 @@ export class MockApi implements ApiClient, DemoControls {
         labelIds: input.labelIds ?? [],
         assigneeId: input.assigneeId ?? null,
         rank: input.rank ?? rankAtEnd(column),
+        version: 1,
         createdAt: stamp,
         updatedAt: stamp,
       };
       db.tasks.push(task);
       return {
         value: task,
-        events: [[topics.project(projectId), { type: "task.created", task }]],
+        events: [
+          [
+            topics.project(projectId),
+            { type: "task.created", version: task.version, task },
+          ],
+        ],
       };
     });
   }
@@ -308,12 +325,18 @@ export class MockApi implements ApiClient, DemoControls {
       if (patch.priority && !PRIORITIES.includes(patch.priority)) {
         throw new ApiError(422, "invalid", "Unknown priority");
       }
-      Object.assign(task, patch, { updatedAt: this.now().toISOString() });
+      Object.assign(task, patch, {
+        version: task.version + 1,
+        updatedAt: this.now().toISOString(),
+      });
       if (patch.title !== undefined) task.title = patch.title.trim();
       return {
         value: task,
         events: [
-          [topics.project(task.projectId), { type: "task.updated", task }],
+          [
+            topics.project(task.projectId),
+            { type: "task.updated", version: task.version, task },
+          ],
         ],
       };
     });
@@ -328,11 +351,15 @@ export class MockApi implements ApiClient, DemoControls {
       }
       task.status = status;
       task.rank = rank;
+      task.version += 1;
       task.updatedAt = this.now().toISOString();
       return {
         value: task,
         events: [
-          [topics.project(task.projectId), { type: "task.updated", task }],
+          [
+            topics.project(task.projectId),
+            { type: "task.updated", version: task.version, task },
+          ],
         ],
       };
     });
@@ -348,7 +375,12 @@ export class MockApi implements ApiClient, DemoControls {
         events: [
           [
             topics.project(task.projectId),
-            { type: "task.deleted", taskId, projectId: task.projectId },
+            {
+              type: "task.deleted",
+              version: task.version + 1,
+              taskId,
+              projectId: task.projectId,
+            },
           ],
         ],
       };
@@ -364,7 +396,10 @@ export class MockApi implements ApiClient, DemoControls {
       return {
         value: task,
         events: [
-          [topics.project(task.projectId), { type: "task.created", task }],
+          [
+            topics.project(task.projectId),
+            { type: "task.created", version: task.version, task },
+          ],
         ],
       };
     });
@@ -547,7 +582,8 @@ export class MockApi implements ApiClient, DemoControls {
 
   async resetDemo() {
     this.persistence.clear();
-    this.persistence.write(createSeed());
-    this.realtime?.publish(topics.demo, { type: "demo.reset" });
+    const seed = createSeed();
+    this.persistence.write(seed);
+    this.publish(seed, topics.demo, { type: "demo.reset" });
   }
 }

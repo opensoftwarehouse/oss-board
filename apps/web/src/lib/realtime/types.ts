@@ -1,10 +1,12 @@
 import type { Invite, Label, Member, Task } from "@/lib/api/types";
 
-/** Events the API publishes after every mutation. */
-export type RealtimeEvent =
-  | { type: "task.created"; task: Task }
-  | { type: "task.updated"; task: Task }
-  | { type: "task.deleted"; taskId: string; projectId: string }
+/** What happened, without the fields every event carries. */
+export type RealtimeEventBody =
+  // `version` is the task's version after the write; the task payload will
+  // shrink to the changed fields, so the version cannot live only inside it.
+  | { type: "task.created"; version: number; task: Task }
+  | { type: "task.updated"; version: number; task: Task }
+  | { type: "task.deleted"; version: number; taskId: string; projectId: string }
   | { type: "label.created"; label: Label }
   | { type: "label.updated"; label: Label }
   | { type: "member.updated"; member: Member }
@@ -12,6 +14,14 @@ export type RealtimeEvent =
   | { type: "invite.created"; invite: Invite }
   | { type: "invite.revoked"; inviteId: string; workspaceId: string }
   | { type: "demo.reset" };
+
+/** Events the API publishes after every mutation (ADR 0003). */
+export type RealtimeEvent = RealtimeEventBody & {
+  /** Unique per event, so a client can drop one it has already applied. */
+  id: string;
+  /** The user who caused it. */
+  actorId: string;
+};
 
 export type RealtimeHandler = (event: RealtimeEvent) => void;
 

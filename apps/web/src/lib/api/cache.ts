@@ -46,6 +46,16 @@ export function upsertInvite(list: Invite[] | undefined, invite: Invite) {
 }
 
 /**
+ * True when the cached copy of the task is at least as new as the event.
+ * Transports may deliver late or out of order; applying such an event would
+ * roll the board back to an older state (ADR 0003).
+ */
+function isStale(list: Task[] | undefined, taskId: string, version: number) {
+  const cached = list?.find((t) => t.id === taskId);
+  return cached !== undefined && version <= cached.version;
+}
+
+/**
  * Applies a realtime event to the cache in place. Lists that were never
  * loaded are left alone (there is nothing to patch and no reason to fetch).
  */
@@ -54,15 +64,17 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
     case "task.created":
     case "task.updated": {
       const key = keys.tasks(event.task.projectId);
-      if (qc.getQueryData(key)) {
-        qc.setQueryData<Task[]>(key, (list) => upsertTask(list, event.task));
+      const list = qc.getQueryData<Task[]>(key);
+      if (list && !isStale(list, event.task.id, event.version)) {
+        qc.setQueryData<Task[]>(key, upsertTask(list, event.task));
       }
       return;
     }
     case "task.deleted": {
       const key = keys.tasks(event.projectId);
-      if (qc.getQueryData(key)) {
-        qc.setQueryData<Task[]>(key, (list) => removeTask(list, event.taskId));
+      const list = qc.getQueryData<Task[]>(key);
+      if (list && !isStale(list, event.taskId, event.version)) {
+        qc.setQueryData<Task[]>(key, removeTask(list, event.taskId));
       }
       return;
     }

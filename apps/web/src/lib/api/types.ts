@@ -92,6 +92,11 @@ export type Task = {
   assigneeId: string | null;
   /** Fractional-index string; orders tasks inside a status column */
   rank: string;
+  /**
+   * Bumped by the server on every write. A realtime event at or below the
+   * version a client holds is stale and ignored (ADR 0003).
+   */
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
