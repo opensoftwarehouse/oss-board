@@ -490,6 +490,101 @@ describe("MockApi accepting invites", () => {
   });
 });
 
+describe("MockApi invite links with limits", () => {
+  it("sets the expiry on the server from the hours asked for", async () => {
+    const now = new Date("2026-12-01T12:00:00Z");
+    const { api } = make({ now: () => now });
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "member",
+      expiresInHours: 24,
+      maxUses: 30,
+    });
+    expect(invite).toMatchObject({
+      expiresAt: "2026-12-02T12:00:00.000Z",
+      maxUses: 30,
+      uses: 0,
+    });
+  });
+
+  it("defaults a link to 7 days and no use limit, and a GitHub invite to one use", async () => {
+    const now = new Date("2026-12-01T12:00:00Z");
+    const { api } = make({ now: () => now });
+    const link = await api.createInvite("w_me", {
+      kind: "link",
+      role: "member",
+    });
+    expect(link).toMatchObject({
+      expiresAt: "2026-12-08T12:00:00.000Z",
+      maxUses: null,
+    });
+    const gh = await api.createInvite("w_me", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+      expiresInHours: null,
+      maxUses: 30,
+    });
+    expect(gh).toMatchObject({ expiresAt: null, maxUses: 1 });
+  });
+
+  it("counts uses, announces them, and is used up at its limit", async () => {
+    const { api, persistence, events, listen } = make();
+    listen(topics.workspace("w_me"));
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "viewer",
+      maxUses: 2,
+    });
+    actAs(persistence, "u_luan");
+    await api.acceptInvite(invite.token);
+    actAs(persistence, "u_marina");
+    await api.acceptInvite(invite.token);
+    actAs(persistence, "u_caio");
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "member.added",
+      "invite.updated",
+      "member.added",
+      "invite.revoked",
+    ]);
+  });
+
+  it("refuses an expired link and hides it from the pending list", async () => {
+    let now = new Date("2026-12-01T12:00:00Z");
+    const { api, persistence } = make({ now: () => now });
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "member",
+      expiresInHours: 1,
+    });
+    now = new Date("2026-12-01T13:00:00Z");
+    expect(await api.listInvites("w_me")).toEqual([]);
+    actAs(persistence, "u_luan");
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 410,
+      code: "expired",
+    });
+  });
+
+  it("rejects limits outside the offered range", async () => {
+    const { api } = make();
+    for (const limits of [
+      { maxUses: 0 },
+      { maxUses: 1.5 },
+      { expiresInHours: 0 },
+      { expiresInHours: 24 * 366 },
+    ]) {
+      await expect(
+        api.createInvite("w_me", { kind: "link", role: "member", ...limits }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+  });
+});
+
 describe("MockApi accepting an invite as a member", () => {
   it("uses up a GitHub invite sent to someone already in the workspace", async () => {
     const { api, persistence, events, listen } = make();

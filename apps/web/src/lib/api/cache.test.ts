@@ -188,6 +188,30 @@ describe("applyRealtimeEvent", () => {
     expect(qc.getQueryData<typeof members>(keys.members("w_oss"))).toEqual([]);
   });
 
+  it("replaces an updated invite, so its use count shows", () => {
+    const qc = new QueryClient();
+    const invite = {
+      id: "i_1",
+      workspaceId: "w_oss",
+      kind: "link" as const,
+      githubHandle: null,
+      role: "member" as const,
+      token: "x",
+      createdAt: "x",
+      expiresAt: null,
+      maxUses: 30,
+      uses: 0,
+    };
+    qc.setQueryData(keys.invites("w_oss"), [invite]);
+    applyRealtimeEvent(
+      qc,
+      ev({ type: "invite.updated", invite: { ...invite, uses: 1 } }),
+    );
+    expect(qc.getQueryData(keys.invites("w_oss"))).toEqual([
+      { ...invite, uses: 1 },
+    ]);
+  });
+
   it("demo.reset invalidates everything", () => {
     const qc = clientWith(tasksOf("p_oss"));
     applyRealtimeEvent(qc, ev({ type: "demo.reset" }));

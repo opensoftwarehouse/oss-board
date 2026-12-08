@@ -62,7 +62,9 @@ export function upsertLabel(list: Label[] | undefined, label: Label) {
 
 export function upsertInvite(list: Invite[] | undefined, invite: Invite) {
   if (!list) return [invite];
-  return list.some((i) => i.id === invite.id) ? list : [...list, invite];
+  return list.some((i) => i.id === invite.id)
+    ? list.map((i) => (i.id === invite.id ? invite : i))
+    : [...list, invite];
 }
 
 /**
@@ -176,7 +178,8 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       );
       return;
     }
-    case "invite.created": {
+    case "invite.created":
+    case "invite.updated": {
       const key = keys.invites(event.invite.workspaceId);
       if (qc.getQueryData(key)) {
         qc.setQueryData<Invite[]>(key, (list) =>

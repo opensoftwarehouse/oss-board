@@ -30,6 +30,7 @@ export type RealtimeEventBody =
   | { type: "member.updated"; member: Member }
   | { type: "member.removed"; membershipId: string; workspaceId: string }
   | { type: "invite.created"; invite: Invite }
+  | { type: "invite.updated"; invite: Invite }
   | { type: "invite.revoked"; inviteId: string; workspaceId: string }
   | { type: "demo.reset" };
 

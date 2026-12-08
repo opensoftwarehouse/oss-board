@@ -16,6 +16,7 @@ import {
   type CreateProjectInput,
   type CreateTaskInput,
   type CreateWorkspaceInput,
+  INVITE_DEFAULTS,
   type Invite,
   type Label,
   type Member,
@@ -41,6 +42,9 @@ const EDITABLE = [
   "labelIds",
   "assigneeId",
 ] as const satisfies (keyof UpdateTaskInput)[];
+
+const isWhole = (n: number, min: number, max: number) =>
+  Number.isInteger(n) && n >= min && n <= max;
 
 /** Where the mock keeps its database between calls. */
 export interface Persistence {
@@ -300,7 +304,15 @@ export class MockApi implements ApiClient, DemoControls {
 
   listInvites(workspaceId: string) {
     return this.read("listInvites", (db) =>
-      db.invites.filter((i) => i.workspaceId === workspaceId),
+      db.invites.filter(
+        (i) => i.workspaceId === workspaceId && !this.expired(i),
+      ),
+    );
+  }
+
+  private expired(invite: Invite) {
+    return (
+      invite.expiresAt !== null && invite.expiresAt <= this.now().toISOString()
     );
   }
 
@@ -671,14 +683,35 @@ export class MockApi implements ApiClient, DemoControls {
       if (input.kind === "github" && !/^[A-Za-z0-9-]{1,39}$/.test(handle)) {
         throw new ApiError(422, "invalid", "Enter a valid GitHub username");
       }
+      const link = input.kind === "link";
+      // undefined takes the default; null is an explicit "never" / "no limit"
+      const hours = link
+        ? input.expiresInHours === undefined
+          ? INVITE_DEFAULTS.expiresInHours
+          : input.expiresInHours
+        : null;
+      const maxUses = link ? (input.maxUses ?? INVITE_DEFAULTS.maxUses) : 1;
+      if (hours !== null && !isWhole(hours, 1, 24 * 365)) {
+        throw new ApiError(422, "invalid", "Expiry must be 1 hour to 1 year");
+      }
+      if (maxUses !== null && !isWhole(maxUses, 1, 1000)) {
+        throw new ApiError(422, "invalid", "Uses must be 1 to 1000");
+      }
+      const now = this.now();
       const invite: Invite = {
         id: `i_${this.newId()}`,
         workspaceId,
         kind: input.kind,
-        githubHandle: input.kind === "github" ? handle : null,
+        githubHandle: link ? null : handle,
         role: input.role,
         token: `${this.newId()}${this.newId()}`,
-        createdAt: this.now().toISOString(),
+        createdAt: now.toISOString(),
+        expiresAt:
+          hours === null
+            ? null
+            : new Date(now.getTime() + hours * 3_600_000).toISOString(),
+        maxUses,
+        uses: 0,
       };
       db.invites.push(invite);
       return {
@@ -716,6 +749,9 @@ export class MockApi implements ApiClient, DemoControls {
     return this.write("acceptInvite", (db) => {
       const invite = db.invites.find((i) => i.token === token);
       if (!invite) throw new ApiError(404, "not_found", "Invite not found");
+      if (this.expired(invite)) {
+        throw new ApiError(410, "expired", "This invite has expired");
+      }
       const workspace = db.workspaces.find((w) => w.id === invite.workspaceId);
       const me = db.users.find((u) => u.id === db.meId);
       if (!workspace || !me) {
@@ -729,8 +765,9 @@ export class MockApi implements ApiClient, DemoControls {
       }
       const topic = topics.workspace(workspace.id);
       const events: Result<Workspace>["events"] = [];
-      // Opening the link again must not add a second membership
-      if (!this.roleIn(db, workspace.id)) {
+      // Opening the link again must not add a second membership or a use
+      const joins = !this.roleIn(db, workspace.id);
+      if (joins) {
         const membership = {
           id: `m_${this.newId()}`,
           workspaceId: workspace.id,
@@ -739,6 +776,7 @@ export class MockApi implements ApiClient, DemoControls {
           joinedAt: this.now().toISOString(),
         };
         db.memberships.push(membership);
+        invite.uses += 1;
         events.push([
           topic,
           { type: "member.added", member: { ...membership, user: me } },
@@ -746,7 +784,13 @@ export class MockApi implements ApiClient, DemoControls {
       }
       // A GitHub invite is for one person: used up once they open it, even
       // when they were already in, so it does not wait in the list forever
-      if (invite.kind === "github") {
+      const usedUp =
+        invite.kind === "github" ||
+        (invite.maxUses !== null && invite.uses >= invite.maxUses);
+      if (joins && !usedUp) {
+        events.push([topic, { type: "invite.updated", invite: { ...invite } }]);
+      }
+      if (usedUp) {
         db.invites = db.invites.filter((i) => i.id !== invite.id);
         events.push([
           topic,

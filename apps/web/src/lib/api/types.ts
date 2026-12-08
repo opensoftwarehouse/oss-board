@@ -136,6 +136,12 @@ export type Invite = {
   role: Exclude<Role, "owner">;
   token: string;
   createdAt: string;
+  /** null: never expires. A GitHub invite never expires */
+  expiresAt: string | null;
+  /** null: no limit. A GitHub invite has 1 */
+  maxUses: number | null;
+  /** People who joined through it */
+  uses: number;
 };
 
 export const TOKEN_SCOPES = ["read", "write"] as const;
@@ -183,8 +189,26 @@ export type UpdateTaskInput = Partial<
 export type CreateLabelInput = Pick<Label, "name" | "color">;
 export type UpdateLabelInput = Partial<CreateLabelInput>;
 
+/** The limits the invite form offers for a link. */
+export const INVITE_LIMITS = {
+  /** Hours until it expires; null never expires */
+  expiresInHours: [24, 168, 720, null],
+  /** null: no limit */
+  maxUses: [1, 10, 30, null],
+} as const;
+
+/** What the server picks when a link invite names no limit. */
+export const INVITE_DEFAULTS = { expiresInHours: 168, maxUses: null } as const;
+
 export type CreateInviteInput = {
   kind: Invite["kind"];
   role: Invite["role"];
   githubHandle?: string;
+  /**
+   * Link invites only. Hours, not a date, so the server's clock decides when
+   * it ends. Omitted: 7 days. null: never.
+   */
+  expiresInHours?: number | null;
+  /** Link invites only. Omitted or null: no limit */
+  maxUses?: number | null;
 };
