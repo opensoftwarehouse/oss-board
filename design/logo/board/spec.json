@@ -1,0 +1,29 @@
+{
+  "brand": "OSS",
+  "tagline": "Tasks, without the wait.",
+  "brief": "The mark of the OSS House kanban board: realtime, keyboard-first, for small teams and their agents. It should feel like the app already does: a dark night ground, dithered pixel imagery, one yellow accent.",
+  "adjectives": ["quiet", "live", "precise", "crafted"],
+  "criteria": "Success: made of the app's own dither, pixel-exact at 16 px, works in one colour, no snake, no kanban cliché.",
+  "industry": "software",
+  "nav": ["Board", "Docs", "GitHub"],
+  "brand_color": "#FFD404",
+  "tile_color": "#0A0A0B",
+  "greyscale": false,
+  "designer": "OSS House",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Planet",
+      "symbol": "../svg/mark-black.svg",
+      "symbol_on_tile": "../svg/mark-night.svg",
+      "idea": "A sphere shaded only by the app's Bayer dither, with a yellow moon: the board's background turned into a body.",
+      "rationale": [
+        "Built from the same Bayer 4x4 threshold as the board field and the task covers",
+        "A 24x24 master and a 16x16 small cut that lands one cell per pixel in the favicon",
+        "One accent, the moon, in the signal yellow the app reserves for work in flight"
+      ]
+    }
+  ],
+  "recommendation": "Planet, on Night by default. The name is still open, so the mark ships alone; a wordmark joins it once the product has a name.",
+  "next_steps": ["Pick the product name", "Wordmark and lockups", "Swap the app's favicon and login mark"]
+}
