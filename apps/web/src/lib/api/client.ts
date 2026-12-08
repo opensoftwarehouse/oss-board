@@ -1,7 +1,12 @@
 import type {
+  AccessToken,
+  CreateAccessTokenInput,
+  CreatedAccessToken,
   CreateInviteInput,
   CreateLabelInput,
+  CreateProjectInput,
   CreateTaskInput,
+  CreateWorkspaceInput,
   Invite,
   Label,
   Member,
@@ -9,6 +14,7 @@ import type {
   Role,
   Status,
   Task,
+  TaskDetail,
   UpdateLabelInput,
   UpdateTaskInput,
   User,
@@ -25,8 +31,18 @@ export interface ApiClient {
 
   /** GET /workspaces */
   listWorkspaces(): Promise<Workspace[]>;
+  /**
+   * POST /workspaces; the caller becomes its owner. The server also checks
+   * SIGNUP_ALLOWLIST (ADR 0008).
+   */
+  createWorkspace(input: CreateWorkspaceInput): Promise<Workspace>;
   /** GET /workspaces/:id/projects */
   listProjects(workspaceId: string): Promise<Project[]>;
+  /** POST /workspaces/:id/projects; admins and owners */
+  createProject(
+    workspaceId: string,
+    input: CreateProjectInput,
+  ): Promise<Project>;
   /** GET /workspaces/:id/labels */
   listLabels(workspaceId: string): Promise<Label[]>;
   /** POST /workspaces/:id/labels */
@@ -34,10 +50,10 @@ export interface ApiClient {
   /** PATCH /labels/:id */
   updateLabel(labelId: string, patch: UpdateLabelInput): Promise<Label>;
 
-  /** GET /projects/:id/tasks, ordered by rank within each status */
+  /** GET /projects/:id/tasks, ordered by rank within each status, without descriptions */
   listTasks(projectId: string): Promise<Task[]>;
-  /** GET /tasks/:id */
-  getTask(taskId: string): Promise<Task>;
+  /** GET /tasks/:id, with the description */
+  getTask(taskId: string): Promise<TaskDetail>;
   /** POST /projects/:id/tasks */
   createTask(projectId: string, input: CreateTaskInput): Promise<Task>;
   /** PATCH /tasks/:id */
@@ -46,8 +62,11 @@ export interface ApiClient {
   moveTask(taskId: string, status: Status, rank: string): Promise<Task>;
   /** DELETE /tasks/:id */
   deleteTask(taskId: string): Promise<void>;
-  /** POST /tasks/restore; undo for deleteTask, keeps id, number and rank */
-  restoreTask(task: Task): Promise<Task>;
+  /**
+   * POST /tasks/:id/restore, no body; undo for deleteTask. The server keeps
+   * the deleted row, so id, number and rank come back as they were.
+   */
+  restoreTask(taskId: string): Promise<Task>;
 
   /** GET /workspaces/:id/members */
   listMembers(workspaceId: string): Promise<Member[]>;
@@ -62,6 +81,19 @@ export interface ApiClient {
   createInvite(workspaceId: string, input: CreateInviteInput): Promise<Invite>;
   /** DELETE /invites/:id */
   revokeInvite(inviteId: string): Promise<void>;
+  /**
+   * POST /invites/:token/accept; joins the caller to the invite's workspace
+   * with its role. A GitHub invite works only for that handle and is used up;
+   * a link invite stays valid until revoked.
+   */
+  acceptInvite(token: string): Promise<Workspace>;
+
+  /** GET /me/tokens */
+  listAccessTokens(): Promise<AccessToken[]>;
+  /** POST /me/tokens; the response is the only time the secret is shown */
+  createAccessToken(input: CreateAccessTokenInput): Promise<CreatedAccessToken>;
+  /** DELETE /me/tokens/:id */
+  revokeAccessToken(tokenId: string): Promise<void>;
 }
 
 export class ApiError extends Error {

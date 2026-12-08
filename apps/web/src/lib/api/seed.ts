@@ -1,28 +1,37 @@
 import { seedRanks } from "@/lib/rank";
 import type {
+  AccessToken,
   Invite,
   Label,
   Membership,
   Priority,
   Project,
   Status,
-  Task,
+  TaskDetail,
   User,
   Workspace,
 } from "./types";
 
+/**
+ * A task row. Deleting sets `deletedAt` instead of removing it, so undo can
+ * restore it by id without trusting anything the client sends back.
+ */
+export type StoredTask = TaskDetail & { deletedAt?: string };
+
 /** Everything the mock API stores. The Rust API keeps the same shapes in Postgres. */
 export type DbState = {
   /** bumped when the shape changes; an older saved demo is reseeded */
-  version: 2;
+  version: 3;
   meId: string;
   users: User[];
   workspaces: Workspace[];
   memberships: Membership[];
   projects: Project[];
   labels: Label[];
-  tasks: Task[];
+  tasks: StoredTask[];
   invites: Invite[];
+  /** Tokens with their owner; the mock keeps no secret, the API keeps a hash */
+  accessTokens: (AccessToken & { userId: string })[];
   /** Last issued task number per project id */
   counters: Record<string, number>;
 };
@@ -250,7 +259,7 @@ const rows: Record<string, Row[]> = {
 };
 
 export function createSeed(): DbState {
-  const tasks: Task[] = [];
+  const tasks: StoredTask[] = [];
   const counters: Record<string, number> = {};
   let minute = 30;
 
@@ -281,6 +290,7 @@ export function createSeed(): DbState {
           labelIds: labelNames.map((n) => `l_${n.toLowerCase()}`),
           assigneeId: assignee ? `u_${assignee}` : null,
           rank: (ranks.get(status) as string[]).shift() as string,
+          version: 1,
           createdAt: created,
           updatedAt: created,
         });
@@ -290,7 +300,7 @@ export function createSeed(): DbState {
   }
 
   return {
-    version: 2,
+    version: 3,
     meId: "u_diorio",
     users,
     workspaces,
@@ -299,6 +309,7 @@ export function createSeed(): DbState {
     labels,
     tasks,
     invites: [],
+    accessTokens: [],
     counters,
   };
 }

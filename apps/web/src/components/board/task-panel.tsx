@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/menu";
 import { UserAvatar } from "@/components/user-avatar";
 import { useLocale, useT } from "@/i18n/use-t";
+import { isPending, useTask } from "@/lib/api/hooks";
 import {
   type Label,
   type Member,
@@ -149,8 +150,14 @@ export function TaskPanel({
   const t = useT();
   const root = useRef<HTMLElement>(null);
   const title = useDraft(task.title);
-  const description = useDraft(task.description);
-  const [preview, setPreview] = useState(task.description.length > 0);
+  // Lists carry no description; the panel loads it. A card still being
+  // created has none yet and nothing on the server to load.
+  const pending = isPending(task);
+  const detail = useTask(pending ? undefined : task.id);
+  const text = pending ? "" : detail.data?.description;
+  const loaded = text !== undefined;
+  const description = useDraft(text ?? "");
+  const [preview, setPreview] = useState(!!text);
 
   // A keyboard open lands focus in the panel so Esc and Tab work from there
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on open
@@ -158,11 +165,12 @@ export function TaskPanel({
     if (instant) root.current?.focus({ preventScroll: true });
   }, [task.id]);
 
-  // Switching tasks keeps the panel mounted; start each one in its natural mode
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the task changes
+  // Switching tasks keeps the panel mounted; start each one in its natural
+  // mode, decided once its description has loaded
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the task or its load state changes
   useEffect(() => {
-    setPreview(task.description.length > 0);
-  }, [task.id]);
+    if (loaded) setPreview(text.length > 0);
+  }, [task.id, loaded]);
 
   const cover = pickLandscape(task.id);
   const locale = useLocale();
@@ -389,9 +397,27 @@ export function TaskPanel({
               </div>
             )}
           </div>
-          {preview || !canEdit ? (
-            task.description.trim() ? (
-              <Markdown source={task.description} />
+          {!loaded && detail.isError ? (
+            <div className="flex items-center gap-3 text-[0.8125rem]">
+              <p className="text-muted-foreground">
+                {t.components.board.panel.descriptionFailed}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => detail.refetch()}
+              >
+                {t.components.board.error.retry}
+              </Button>
+            </div>
+          ) : !loaded ? (
+            // Editing before the text arrives would save over it with a blank
+            <p aria-busy className="text-muted-foreground text-[0.8125rem]">
+              {t.components.board.panel.loadingDescription}
+            </p>
+          ) : preview || !canEdit ? (
+            text.trim() ? (
+              <Markdown source={text} />
             ) : (
               <p className="text-muted-foreground text-[0.8125rem]">
                 {t.components.board.panel.nothingToPreview}
@@ -399,6 +425,9 @@ export function TaskPanel({
             )
           ) : (
             <textarea
+              // A refetch brings a newer text; typing over the old one meanwhile
+              // would save it back over the newer one on blur
+              readOnly={detail.isFetching}
               value={description.draft}
               rows={6}
               aria-label={t.components.board.panel.description}
@@ -407,7 +436,7 @@ export function TaskPanel({
               onChange={(e) => description.setDraft(e.target.value)}
               onBlur={() => {
                 description.end();
-                if (description.draft !== task.description) {
+                if (description.draft !== text) {
                   onUpdate({ description: description.draft });
                 }
               }}

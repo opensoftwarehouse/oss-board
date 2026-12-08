@@ -2,8 +2,22 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
 import { type RealtimeEvent, topics } from "@/lib/realtime/types";
 import { ApiError } from "./client";
-import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
+import {
+  LocalStoragePersistence,
+  MemoryPersistence,
+  MockApi,
+  type Persistence,
+} from "./mock";
 import { createSeed } from "./seed";
+
+/** Fields the mock adds to every event it publishes. */
+const meta = { id: expect.any(String), actorId: "u_diorio" };
+
+/** Switches the signed-in user of the stored demo database. */
+const actAs = (persistence: Persistence, userId: string) => {
+  const db = persistence.read() ?? createSeed();
+  persistence.write({ ...db, meId: userId });
+};
 
 const make = (options: ConstructorParameters<typeof MockApi>[0] = {}) => {
   const persistence = options.persistence ?? new MemoryPersistence();
@@ -41,6 +55,15 @@ describe("MockApi seed", () => {
     expect(members.find((m) => m.user.name === "Luan")?.role).toBe("admin");
   });
 
+  it("lists tasks without descriptions and serves one with it", async () => {
+    const { api } = make();
+    const [card] = await api.listTasks("p_oss");
+    expect(card).not.toHaveProperty("description");
+    expect(card).not.toHaveProperty("deletedAt");
+    const detail = await api.getTask(card.id);
+    expect(detail).toEqual({ ...card, description: expect.any(String) });
+  });
+
   it("returns tasks in rank order with display ids", async () => {
     const { api } = make();
     const tasks = await api.listTasks("p_oss");
@@ -66,7 +89,9 @@ describe("MockApi task mutations", () => {
     expect(task.identifier).toBe("OSS-13");
     expect(task.number).toBe(13);
     expect(task.rank > (column.at(-1)?.rank ?? "")).toBe(true);
-    expect(events).toEqual([{ type: "task.created", task }]);
+    expect(events).toEqual([
+      { ...meta, type: "task.created", version: 1, task },
+    ]);
   });
 
   it("rejects an empty title", async () => {
@@ -83,15 +108,44 @@ describe("MockApi task mutations", () => {
     const moved = await api.moveTask("t_oss_9", "done", "a5");
     const after = await api.listTasks("p_oss");
 
-    expect(moved).toMatchObject({ status: "done", rank: "a5" });
+    expect(moved).toMatchObject({ status: "done", rank: "a5", version: 2 });
     for (const task of after.filter((t) => t.id !== "t_oss_9")) {
       expect(task).toEqual(before.find((t) => t.id === task.id));
     }
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
+    expect(events[0]).toEqual({
+      ...meta,
       type: "task.updated",
-      task: { id: "t_oss_9" },
+      version: 2,
+      taskId: "t_oss_9",
+      projectId: "p_oss",
+      changes: { status: "done", rank: "a5", updatedAt: expect.any(String) },
     });
+  });
+
+  it("announces only the fields an update changed, and ignores unknown ones", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    await api.updateTask("t_oss_2", {
+      title: " Short ",
+      number: 99,
+    } as Parameters<MockApi["updateTask"]>[1]);
+    expect(events[0]).toMatchObject({
+      changes: { title: "Short", updatedAt: expect.any(String) },
+    });
+    expect(Object.keys((events[0] as { changes: object }).changes)).toEqual([
+      "updatedAt",
+      "title",
+    ]);
+    expect((await api.getTask("t_oss_2")).number).toBe(2);
+  });
+
+  it("flags a changed description instead of sending its text", async () => {
+    const { api, events, listen } = make();
+    listen(topics.project("p_oss"));
+    await api.updateTask("t_oss_2", { description: "x".repeat(10_000) });
+    expect(events[0]).toMatchObject({ descriptionChanged: true });
+    expect(JSON.stringify(events[0]).length).toBeLessThan(1000);
   });
 
   it("updates fields and bumps updatedAt", async () => {
@@ -109,15 +163,35 @@ describe("MockApi task mutations", () => {
     expect(after.createdAt).toBe(before.createdAt);
   });
 
-  it("deletes and restores a task with its id, number and rank", async () => {
+  it("deletes and restores a task by id, keeping its id, number and rank", async () => {
     const { api, events, listen } = make();
     listen(topics.project("p_oss"));
     const original = await api.getTask("t_oss_3");
     await api.deleteTask("t_oss_3");
     await expect(api.getTask("t_oss_3")).rejects.toMatchObject({ status: 404 });
-    await api.restoreTask(original);
-    expect(await api.getTask("t_oss_3")).toEqual(original);
-    expect(events.map((e) => e.type)).toEqual(["task.deleted", "task.created"]);
+    expect((await api.listTasks("p_oss")).some((t) => t.id === "t_oss_3")).toBe(
+      false,
+    );
+
+    const restored = await api.restoreTask("t_oss_3");
+    const { version, updatedAt, description, ...kept } = original;
+    expect(restored).toMatchObject(kept);
+    // delete and restore are both writes, so a late delete event is stale
+    expect(restored.version).toBe(version + 2);
+    expect(await api.getTask("t_oss_3")).toEqual({ ...restored, description });
+    expect(events).toMatchObject([
+      { type: "task.deleted", version: version + 1 },
+      { type: "task.created", version: version + 2 },
+    ]);
+  });
+
+  it("404s an unknown id and leaves a live task as it is", async () => {
+    const { api } = make();
+    await expect(api.restoreTask("t_nope")).rejects.toMatchObject({
+      status: 404,
+    });
+    const { description: _, ...live } = await api.getTask("t_oss_3");
+    expect(await api.restoreTask("t_oss_3")).toEqual(live);
   });
 
   it("never reuses a task number after a delete", async () => {
@@ -172,7 +246,7 @@ describe("MockApi persistence and failures", () => {
     expect((await api.listTasks("p_oss")).some((t) => t.title === "temp")).toBe(
       false,
     );
-    expect(events).toEqual([{ type: "demo.reset" }]);
+    expect(events).toEqual([{ ...meta, type: "demo.reset" }]);
   });
 
   it("failNext rejects once, then recovers", async () => {
@@ -217,8 +291,8 @@ describe("MockApi labels", () => {
     expect(recoloured.color).toBe("pink");
     expect((await api.listLabels("w_oss")).at(-1)).toEqual(recoloured);
     expect(events).toEqual([
-      { type: "label.created", label },
-      { type: "label.updated", label: recoloured },
+      { ...meta, type: "label.created", label },
+      { ...meta, type: "label.updated", label: recoloured },
     ]);
   });
 
@@ -258,7 +332,7 @@ describe("MockApi roles", () => {
     listen(topics.workspace("w_oss"));
     const member = await api.updateMemberRole("m_4", "member");
     expect(member.role).toBe("member");
-    expect(events).toEqual([{ type: "member.updated", member }]);
+    expect(events).toEqual([{ ...meta, type: "member.updated", member }]);
   });
 
   it("keeps the last owner in place", async () => {
@@ -313,6 +387,259 @@ describe("MockApi roles", () => {
         role: "member",
         githubHandle: "not valid!",
       }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe("MockApi workspaces and projects", () => {
+  it("creates a workspace with the caller as owner", async () => {
+    const { api } = make();
+    const ws = await api.createWorkspace({ name: " Side ", slug: "side" });
+    expect(ws).toMatchObject({ name: "Side", slug: "side" });
+    expect((await api.listWorkspaces()).map((w) => w.id)).toContain(ws.id);
+    const members = await api.listMembers(ws.id);
+    expect(members).toMatchObject([{ userId: "u_diorio", role: "owner" }]);
+  });
+
+  it("rejects a taken or malformed workspace slug", async () => {
+    const { api } = make();
+    await expect(
+      api.createWorkspace({ name: "x", slug: "oss-house" }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      api.createWorkspace({ name: "x", slug: "Not A Slug" }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("creates a project numbered from 1 and publishes project.created", async () => {
+    const { api, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const project = await api.createProject("w_oss", {
+      name: "Docs",
+      key: "doc",
+    });
+    expect(project).toMatchObject({ key: "DOC", slug: "doc", name: "Docs" });
+    expect(events).toEqual([{ ...meta, type: "project.created", project }]);
+    const task = await api.createTask(project.id, { title: "first" });
+    expect(task.identifier).toBe("DOC-1");
+  });
+
+  it("rejects a taken project key and a member creating projects", async () => {
+    const { api, persistence } = make();
+    await expect(
+      api.createProject("w_oss", { name: "x", key: "OSS" }),
+    ).rejects.toMatchObject({ status: 409 });
+    actAs(persistence, "u_marina");
+    await expect(
+      api.createProject("w_oss", { name: "x", key: "NEW" }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("MockApi accepting invites", () => {
+  it("joins with a GitHub invite for that handle and uses it up", async () => {
+    const { api, persistence, events, listen } = make();
+    listen(topics.workspace("w_me"));
+    const invite = await api.createInvite("w_me", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+    });
+    actAs(persistence, "u_luan");
+    const ws = await api.acceptInvite(invite.token);
+    expect(ws.id).toBe("w_me");
+    expect((await api.listWorkspaces()).map((w) => w.id)).toContain("w_me");
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "member.added",
+      "invite.revoked",
+    ]);
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("refuses a GitHub invite meant for someone else", async () => {
+    const { api, persistence } = make();
+    const invite = await api.createInvite("w_me", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+    });
+    actAs(persistence, "u_caio");
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("keeps a link invite for the next person, and is a no-op for a member", async () => {
+    const { api, persistence } = make();
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "viewer",
+    });
+    actAs(persistence, "u_luan");
+    await api.acceptInvite(invite.token);
+    actAs(persistence, "u_caio");
+    await api.acceptInvite(invite.token);
+    await api.acceptInvite(invite.token);
+    const members = await api.listMembers("w_me");
+    expect(members.filter((m) => m.userId === "u_caio")).toMatchObject([
+      { role: "viewer" },
+    ]);
+  });
+});
+
+describe("MockApi invite links with limits", () => {
+  it("sets the expiry on the server from the hours asked for", async () => {
+    const now = new Date("2026-12-01T12:00:00Z");
+    const { api } = make({ now: () => now });
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "member",
+      expiresInHours: 24,
+      maxUses: 30,
+    });
+    expect(invite).toMatchObject({
+      expiresAt: "2026-12-02T12:00:00.000Z",
+      maxUses: 30,
+      uses: 0,
+    });
+  });
+
+  it("defaults a link to 7 days and no use limit, and a GitHub invite to one use", async () => {
+    const now = new Date("2026-12-01T12:00:00Z");
+    const { api } = make({ now: () => now });
+    const link = await api.createInvite("w_me", {
+      kind: "link",
+      role: "member",
+    });
+    expect(link).toMatchObject({
+      expiresAt: "2026-12-08T12:00:00.000Z",
+      maxUses: null,
+    });
+    const gh = await api.createInvite("w_me", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+      expiresInHours: null,
+      maxUses: 30,
+    });
+    expect(gh).toMatchObject({ expiresAt: null, maxUses: 1 });
+  });
+
+  it("counts uses, announces them, and is used up at its limit", async () => {
+    const { api, persistence, events, listen } = make();
+    listen(topics.workspace("w_me"));
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "viewer",
+      maxUses: 2,
+    });
+    actAs(persistence, "u_luan");
+    await api.acceptInvite(invite.token);
+    actAs(persistence, "u_marina");
+    await api.acceptInvite(invite.token);
+    actAs(persistence, "u_caio");
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "member.added",
+      "invite.updated",
+      "member.added",
+      "invite.revoked",
+    ]);
+  });
+
+  it("refuses an expired link and hides it from the pending list", async () => {
+    let now = new Date("2026-12-01T12:00:00Z");
+    const { api, persistence } = make({ now: () => now });
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "member",
+      expiresInHours: 1,
+    });
+    now = new Date("2026-12-01T13:00:00Z");
+    expect(await api.listInvites("w_me")).toEqual([]);
+    actAs(persistence, "u_luan");
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 410,
+      code: "expired",
+    });
+  });
+
+  it("rejects limits outside the offered range", async () => {
+    const { api } = make();
+    for (const limits of [
+      { maxUses: 0 },
+      { maxUses: 1.5 },
+      { expiresInHours: 0 },
+      { expiresInHours: 24 * 366 },
+    ]) {
+      await expect(
+        api.createInvite("w_me", { kind: "link", role: "member", ...limits }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+  });
+});
+
+describe("MockApi accepting an invite as a member", () => {
+  it("uses up a GitHub invite sent to someone already in the workspace", async () => {
+    const { api, persistence, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const invite = await api.createInvite("w_oss", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+    });
+    actAs(persistence, "u_luan");
+    expect((await api.acceptInvite(invite.token)).id).toBe("w_oss");
+    actAs(persistence, "u_diorio");
+    expect(await api.listInvites("w_oss")).toEqual([]);
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "invite.revoked",
+    ]);
+  });
+});
+
+describe("MockApi access tokens", () => {
+  it("shows the secret once and lists the token without it", async () => {
+    const { api } = make();
+    const { token, secret } = await api.createAccessToken({
+      name: "claude code",
+      scope: "write",
+      expiresAt: null,
+    });
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    const list = await api.listAccessTokens();
+    expect(list).toEqual([token]);
+    expect(JSON.stringify(list)).not.toContain(secret);
+  });
+
+  it("lists only the caller's tokens and revokes only their own", async () => {
+    const { api, persistence } = make();
+    const { token } = await api.createAccessToken({
+      name: "bot",
+      scope: "read",
+      expiresAt: null,
+    });
+    actAs(persistence, "u_luan");
+    expect(await api.listAccessTokens()).toEqual([]);
+    await expect(api.revokeAccessToken(token.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    actAs(persistence, "u_diorio");
+    await api.revokeAccessToken(token.id);
+    expect(await api.listAccessTokens()).toEqual([]);
+  });
+
+  it("requires a name", async () => {
+    const { api } = make();
+    await expect(
+      api.createAccessToken({ name: " ", scope: "read", expiresAt: null }),
     ).rejects.toMatchObject({ status: 422 });
   });
 });

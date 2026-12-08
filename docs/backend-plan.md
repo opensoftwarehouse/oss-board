@@ -6,6 +6,8 @@ How we go from the backend-free demo (ADR 0012) to the real thing. Each phase en
 
 The mock defines what the API serves (`apps/web/src/lib/api/client.ts`), so mistakes there become mistakes in Rust.
 
+Status: done. The four points below are what changed, kept as the reason for the shapes Rust must serve.
+
 1. **Realtime events match ADR 0003.** Today `RealtimeEvent` has no `id`, `version` or `actorId`. Without `version` a late event overwrites newer data; without `id` there is no dedupe. Add them to the envelope and make the cache patches ignore stale versions.
 2. **Restore by id.** `restoreTask(task)` sends the whole task back and the mock stores it as is. A real server cannot trust a client-sent id, number, rank and dates. Use a soft delete (`deleted_at`) and `POST /tasks/:id/restore` with no body.
 3. **Missing routes** in `ApiClient`: create workspace, create project, accept invite, list/create/revoke PATs.
@@ -50,6 +52,8 @@ Status: done except migrations, which start with the schema in phase 1.
 - In-memory `tokio::sync::broadcast` behind the `Realtime` trait.
 - The Rust contract suite mirrors `realtime.contract.ts`; CI runs it.
 - In web: `WebSocketRealtime`, refetch the project on reconnect.
+- Fan-out skips the connection that made the write. The web client applies its own writes optimistically and keeps only the server's version (`acknowledge` in `hooks.ts`), so an echo of an older write of its own would overwrite a newer local edit. The HTTP write carries the tab's connection id so the server knows which socket to skip. `actorId` cannot do this: two tabs of one user share it.
+- Known gap, healed by the reconnect refetch: a `task.created` delivered after a later `task.deleted` for the same task brings a deleted card back, because a client keeps no record of deleted ids.
 
 ## Phase 5 — PATs and MCP (ADR 0007)
 

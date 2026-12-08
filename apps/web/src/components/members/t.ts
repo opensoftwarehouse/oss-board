@@ -44,6 +44,23 @@ export default {
     copy: { en: "Copy link", pt: "Copiar link" },
     revoke: { en: "Revoke", pt: "Revogar" },
     anyone: { en: "Anyone with the link", pt: "Qualquer pessoa com o link" },
+    expiry: { en: "Expires", pt: "Validade" },
+    expiresIn: {
+      h24: { en: "1 day", pt: "1 dia" },
+      h168: { en: "7 days", pt: "7 dias" },
+      h720: { en: "30 days", pt: "30 dias" },
+      never: { en: "Never expires", pt: "Sem validade" },
+    },
+    limit: { en: "Uses", pt: "Usos" },
+    maxUses: {
+      n1: { en: "1 use", pt: "1 uso" },
+      n10: { en: "10 uses", pt: "10 usos" },
+      n30: { en: "30 uses", pt: "30 usos" },
+      none: { en: "No use limit", pt: "Usos ilimitados" },
+    },
+    usedOf: { en: "{uses}/{max} used", pt: "{uses}/{max} usados" },
+    used: { en: "{uses} used", pt: "{uses} usados" },
+    until: { en: "until {date}", pt: "até {date}" },
     onlyAdmins: {
       en: "Only admins and owners can invite people.",
       pt: "Só admins e donos podem convidar pessoas.",

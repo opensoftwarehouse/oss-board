@@ -13,6 +13,7 @@ export const atLeast = (role: Role, min: Role) => order[role] >= order[min];
 export const can = {
   editTasks: (role: Role) => atLeast(role, "member"),
   manageMembers: (role: Role) => atLeast(role, "admin"),
+  manageProjects: (role: Role) => atLeast(role, "admin"),
   /** Admins can assign anything below their own level; owners can assign owner. */
   assignableRoles: (role: Role): Role[] =>
     role === "owner"

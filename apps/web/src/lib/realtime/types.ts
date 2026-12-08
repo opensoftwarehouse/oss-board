@@ -1,17 +1,46 @@
-import type { Invite, Label, Member, Task } from "@/lib/api/types";
+import type {
+  Invite,
+  Label,
+  Member,
+  Project,
+  Task,
+  TaskChanges,
+} from "@/lib/api/types";
 
-/** Events the API publishes after every mutation. */
-export type RealtimeEvent =
-  | { type: "task.created"; task: Task }
-  | { type: "task.updated"; task: Task }
-  | { type: "task.deleted"; taskId: string; projectId: string }
+/** What happened, without the fields every event carries. */
+export type RealtimeEventBody =
+  // `version` is the task's version after the write. An update carries only
+  // the card fields it changed and flags a new description, which keeps
+  // events small enough for Postgres NOTIFY's 8000-byte payload (ADR 0003).
+  | { type: "task.created"; version: number; task: Task }
+  | {
+      type: "task.updated";
+      version: number;
+      taskId: string;
+      projectId: string;
+      changes: TaskChanges;
+      /** The description changed; whoever shows it fetches it again */
+      descriptionChanged?: true;
+    }
+  | { type: "task.deleted"; version: number; taskId: string; projectId: string }
   | { type: "label.created"; label: Label }
   | { type: "label.updated"; label: Label }
+  | { type: "project.created"; project: Project }
+  | { type: "member.added"; member: Member }
   | { type: "member.updated"; member: Member }
   | { type: "member.removed"; membershipId: string; workspaceId: string }
   | { type: "invite.created"; invite: Invite }
+  | { type: "invite.updated"; invite: Invite }
   | { type: "invite.revoked"; inviteId: string; workspaceId: string }
   | { type: "demo.reset" };
+
+/** Events the API publishes after every mutation (ADR 0003). */
+export type RealtimeEvent = RealtimeEventBody & {
+  /** Unique per event, so a client can drop one it has already applied. */
+  id: string;
+  /** The user who caused it. */
+  actorId: string;
+};
 
 export type RealtimeHandler = (event: RealtimeEvent) => void;
 

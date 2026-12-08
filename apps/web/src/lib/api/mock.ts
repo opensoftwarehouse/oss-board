@@ -1,27 +1,50 @@
 import { byRank, rankAtEnd } from "@/lib/rank";
 import {
   type Realtime,
-  type RealtimeEvent,
+  type RealtimeEventBody,
   topics,
 } from "@/lib/realtime/types";
 import { type ApiClient, ApiError, type DemoControls } from "./client";
 import { can } from "./permissions";
-import { createSeed, type DbState } from "./seed";
+import { createSeed, type DbState, type StoredTask } from "./seed";
 import {
+  type AccessToken,
+  type CreateAccessTokenInput,
+  type CreatedAccessToken,
   type CreateInviteInput,
   type CreateLabelInput,
+  type CreateProjectInput,
   type CreateTaskInput,
+  type CreateWorkspaceInput,
+  INVITE_DEFAULTS,
   type Invite,
   type Label,
   type Member,
   PRIORITIES,
+  type Project,
   type Role,
   STATUSES,
   type Status,
   type Task,
+  type TaskChanges,
+  type TaskDetail,
+  TOKEN_SCOPES,
   type UpdateLabelInput,
   type UpdateTaskInput,
+  type Workspace,
 } from "./types";
+
+/** Fields PATCH /tasks/:id accepts; anything else in the body is ignored. */
+const EDITABLE = [
+  "title",
+  "status",
+  "priority",
+  "labelIds",
+  "assigneeId",
+] as const satisfies (keyof UpdateTaskInput)[];
+
+const isWhole = (n: number, min: number, max: number) =>
+  Number.isInteger(n) && n >= min && n <= max;
 
 /** Where the mock keeps its database between calls. */
 export interface Persistence {
@@ -56,7 +79,7 @@ export class LocalStoragePersistence implements Persistence {
       const raw = window.localStorage.getItem(this.key);
       if (raw) {
         const parsed = JSON.parse(raw) as DbState;
-        if (parsed?.version === 2) return parsed;
+        if (parsed?.version === 3) return parsed;
       }
     } catch {
       // unavailable or corrupt: use the in-memory copy
@@ -92,7 +115,10 @@ export type MockApiOptions = {
   newId?: () => string;
 };
 
-type Result<T> = { value: T; events: [topic: string, event: RealtimeEvent][] };
+type Result<T> = {
+  value: T;
+  events: [topic: string, event: RealtimeEventBody][];
+};
 
 /**
  * In-memory implementation of the API, seeded with demo data. The database is
@@ -158,8 +184,16 @@ export class MockApi implements ApiClient, DemoControls {
     const db = this.load();
     const { value, events } = fn(db);
     this.persistence.write(db);
-    for (const [topic, event] of events) this.realtime?.publish(topic, event);
+    for (const [topic, body] of events) this.publish(db, topic, body);
     return structuredClone(value);
+  }
+
+  private publish(db: DbState, topic: string, body: RealtimeEventBody) {
+    this.realtime?.publish(topic, {
+      ...body,
+      id: `e_${this.newId()}`,
+      actorId: db.meId,
+    });
   }
 
   private roleIn(db: DbState, workspaceId: string): Role | null {
@@ -183,10 +217,25 @@ export class MockApi implements ApiClient, DemoControls {
     return role;
   }
 
-  private taskOrThrow(db: DbState, id: string): Task {
-    const task = db.tasks.find((t) => t.id === id);
+  /** A task that is not deleted; deleted ones 404 like the real API. */
+  private taskOrThrow(db: DbState, id: string): StoredTask {
+    const task = db.tasks.find((t) => t.id === id && !t.deletedAt);
     if (!task) throw new ApiError(404, "not_found", `Task ${id} not found`);
     return task;
+  }
+
+  /** The task as GET /tasks/:id returns it, without storage-only fields. */
+  private detail({ deletedAt: _, ...task }: StoredTask): TaskDetail {
+    return task;
+  }
+
+  /** The task as lists and write responses return it: no description. */
+  private card({ deletedAt: _, description: __, ...task }: StoredTask): Task {
+    return task;
+  }
+
+  private liveTasks(db: DbState, projectId: string): StoredTask[] {
+    return db.tasks.filter((t) => t.projectId === projectId && !t.deletedAt);
   }
 
   private workspaceOfTask(db: DbState, task: Task): string {
@@ -233,12 +282,16 @@ export class MockApi implements ApiClient, DemoControls {
 
   listTasks(projectId: string) {
     return this.read("listTasks", (db) =>
-      db.tasks.filter((t) => t.projectId === projectId).sort(byRank),
+      this.liveTasks(db, projectId)
+        .map((t) => this.card(t))
+        .sort(byRank),
     );
   }
 
   getTask(taskId: string) {
-    return this.read("getTask", (db) => this.taskOrThrow(db, taskId));
+    return this.read("getTask", (db) =>
+      this.detail(this.taskOrThrow(db, taskId)),
+    );
   }
 
   listMembers(workspaceId: string) {
@@ -251,8 +304,80 @@ export class MockApi implements ApiClient, DemoControls {
 
   listInvites(workspaceId: string) {
     return this.read("listInvites", (db) =>
-      db.invites.filter((i) => i.workspaceId === workspaceId),
+      db.invites.filter(
+        (i) => i.workspaceId === workspaceId && !this.expired(i),
+      ),
     );
+  }
+
+  private expired(invite: Invite) {
+    return (
+      invite.expiresAt !== null && invite.expiresAt <= this.now().toISOString()
+    );
+  }
+
+  // ---- workspaces and projects -----------------------------------------
+
+  createWorkspace(input: CreateWorkspaceInput) {
+    return this.write("createWorkspace", (db) => {
+      const name = input.name.trim();
+      if (!name) throw new ApiError(422, "invalid", "A workspace needs a name");
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.slug)) {
+        throw new ApiError(422, "invalid", "Use lowercase letters, digits, -");
+      }
+      if (db.workspaces.some((w) => w.slug === input.slug)) {
+        throw new ApiError(409, "taken", "That URL is taken");
+      }
+      const stamp = this.now().toISOString();
+      const workspace: Workspace = {
+        id: `w_${this.newId()}`,
+        slug: input.slug,
+        name,
+        createdAt: stamp,
+      };
+      db.workspaces.push(workspace);
+      db.memberships.push({
+        id: `m_${this.newId()}`,
+        workspaceId: workspace.id,
+        userId: db.meId,
+        role: "owner",
+        joinedAt: stamp,
+      });
+      // Nobody else can be subscribed to a workspace that did not exist
+      return { value: workspace, events: [] };
+    });
+  }
+
+  createProject(workspaceId: string, input: CreateProjectInput) {
+    return this.write("createProject", (db) => {
+      this.requireRole(db, workspaceId, can.manageProjects);
+      const name = input.name.trim();
+      const key = input.key.trim().toUpperCase();
+      if (!name) throw new ApiError(422, "invalid", "A project needs a name");
+      if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) {
+        throw new ApiError(422, "invalid", "Use 2 to 10 letters or digits");
+      }
+      if (
+        db.projects.some((p) => p.workspaceId === workspaceId && p.key === key)
+      ) {
+        throw new ApiError(409, "taken", `Key ${key} is taken`);
+      }
+      const project: Project = {
+        id: `p_${this.newId()}`,
+        workspaceId,
+        key,
+        slug: key.toLowerCase(),
+        name,
+      };
+      db.projects.push(project);
+      db.counters[project.id] = 0;
+      return {
+        value: project,
+        events: [
+          [topics.workspace(workspaceId), { type: "project.created", project }],
+        ],
+      };
+    });
   }
 
   // ---- tasks ------------------------------------------------------------
@@ -266,13 +391,13 @@ export class MockApi implements ApiClient, DemoControls {
       if (!title) throw new ApiError(422, "invalid", "Title is required");
 
       const status = input.status ?? "backlog";
-      const column = db.tasks.filter(
-        (t) => t.projectId === projectId && t.status === status,
+      const column = this.liveTasks(db, projectId).filter(
+        (t) => t.status === status,
       );
       const number = (db.counters[projectId] ?? 0) + 1;
       db.counters[projectId] = number;
       const stamp = this.now().toISOString();
-      const task: Task = {
+      const task: StoredTask = {
         id: `t_${this.newId()}`,
         projectId,
         number,
@@ -284,13 +409,20 @@ export class MockApi implements ApiClient, DemoControls {
         labelIds: input.labelIds ?? [],
         assigneeId: input.assigneeId ?? null,
         rank: input.rank ?? rankAtEnd(column),
+        version: 1,
         createdAt: stamp,
         updatedAt: stamp,
       };
       db.tasks.push(task);
+      const card = this.card(task);
       return {
-        value: task,
-        events: [[topics.project(projectId), { type: "task.created", task }]],
+        value: card,
+        events: [
+          [
+            topics.project(projectId),
+            { type: "task.created", version: task.version, task: card },
+          ],
+        ],
       };
     });
   }
@@ -308,14 +440,17 @@ export class MockApi implements ApiClient, DemoControls {
       if (patch.priority && !PRIORITIES.includes(patch.priority)) {
         throw new ApiError(422, "invalid", "Unknown priority");
       }
-      Object.assign(task, patch, { updatedAt: this.now().toISOString() });
-      if (patch.title !== undefined) task.title = patch.title.trim();
-      return {
-        value: task,
-        events: [
-          [topics.project(task.projectId), { type: "task.updated", task }],
-        ],
-      };
+      // Only known fields, so the event lists exactly what changed
+      const changes: TaskChanges = { updatedAt: this.now().toISOString() };
+      for (const field of EDITABLE) {
+        if (patch[field] !== undefined)
+          Object.assign(changes, { [field]: patch[field] });
+      }
+      if (changes.title !== undefined) changes.title = changes.title.trim();
+      // The description goes to storage only; the event just flags it
+      const descriptionChanged = patch.description !== undefined;
+      if (descriptionChanged) task.description = patch.description as string;
+      return this.changed(task, changes, descriptionChanged);
     });
   }
 
@@ -326,45 +461,91 @@ export class MockApi implements ApiClient, DemoControls {
       if (!STATUSES.includes(status)) {
         throw new ApiError(422, "invalid", "Unknown status");
       }
-      task.status = status;
-      task.rank = rank;
-      task.updatedAt = this.now().toISOString();
-      return {
-        value: task,
-        events: [
-          [topics.project(task.projectId), { type: "task.updated", task }],
-        ],
-      };
+      return this.changed(task, {
+        status,
+        rank,
+        updatedAt: this.now().toISOString(),
+      });
     });
+  }
+
+  /** Applies a write to a task and announces only the fields it changed. */
+  private changed(
+    task: StoredTask,
+    changes: TaskChanges,
+    descriptionChanged = false,
+  ): Result<Task> {
+    Object.assign(task, changes);
+    task.version += 1;
+    return {
+      value: this.card(task),
+      events: [
+        [
+          topics.project(task.projectId),
+          {
+            type: "task.updated",
+            version: task.version,
+            taskId: task.id,
+            projectId: task.projectId,
+            changes,
+            ...(descriptionChanged && { descriptionChanged: true as const }),
+          },
+        ],
+      ],
+    };
   }
 
   deleteTask(taskId: string) {
     return this.write("deleteTask", (db) => {
-      const task = this.taskOrThrow(db, taskId);
+      const task = db.tasks.find((t) => t.id === taskId);
+      if (!task) {
+        throw new ApiError(404, "not_found", `Task ${taskId} not found`);
+      }
       this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
-      db.tasks = db.tasks.filter((t) => t.id !== taskId);
+      // Two tabs deleting the same task both succeed; the second changes nothing
+      if (task.deletedAt) return { value: undefined, events: [] };
+      const stamp = this.now().toISOString();
+      Object.assign(task, {
+        deletedAt: stamp,
+        version: task.version + 1,
+        updatedAt: stamp,
+      });
       return {
         value: undefined,
         events: [
           [
             topics.project(task.projectId),
-            { type: "task.deleted", taskId, projectId: task.projectId },
+            {
+              type: "task.deleted",
+              version: task.version,
+              taskId,
+              projectId: task.projectId,
+            },
           ],
         ],
       };
     });
   }
 
-  restoreTask(task: Task) {
+  restoreTask(taskId: string) {
     return this.write("restoreTask", (db) => {
-      const project = db.projects.find((p) => p.id === task.projectId);
-      if (!project) throw new ApiError(404, "not_found", "Project not found");
-      this.requireRole(db, project.workspaceId, can.editTasks);
-      if (!db.tasks.some((t) => t.id === task.id)) db.tasks.push({ ...task });
+      const task = db.tasks.find((t) => t.id === taskId);
+      if (!task)
+        throw new ApiError(404, "not_found", `Task ${taskId} not found`);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      // Restoring twice (two tabs pressing Undo) is not an error
+      if (!task.deletedAt) return { value: this.card(task), events: [] };
+      delete task.deletedAt;
+      task.version += 1;
+      task.updatedAt = this.now().toISOString();
+      const card = this.card(task);
       return {
-        value: task,
+        value: card,
         events: [
-          [topics.project(task.projectId), { type: "task.created", task }],
+          [
+            topics.project(task.projectId),
+            { type: "task.created", version: task.version, task: card },
+          ],
         ],
       };
     });
@@ -502,14 +683,35 @@ export class MockApi implements ApiClient, DemoControls {
       if (input.kind === "github" && !/^[A-Za-z0-9-]{1,39}$/.test(handle)) {
         throw new ApiError(422, "invalid", "Enter a valid GitHub username");
       }
+      const link = input.kind === "link";
+      // undefined takes the default; null is an explicit "never" / "no limit"
+      const hours = link
+        ? input.expiresInHours === undefined
+          ? INVITE_DEFAULTS.expiresInHours
+          : input.expiresInHours
+        : null;
+      const maxUses = link ? (input.maxUses ?? INVITE_DEFAULTS.maxUses) : 1;
+      if (hours !== null && !isWhole(hours, 1, 24 * 365)) {
+        throw new ApiError(422, "invalid", "Expiry must be 1 hour to 1 year");
+      }
+      if (maxUses !== null && !isWhole(maxUses, 1, 1000)) {
+        throw new ApiError(422, "invalid", "Uses must be 1 to 1000");
+      }
+      const now = this.now();
       const invite: Invite = {
         id: `i_${this.newId()}`,
         workspaceId,
         kind: input.kind,
-        githubHandle: input.kind === "github" ? handle : null,
+        githubHandle: link ? null : handle,
         role: input.role,
         token: `${this.newId()}${this.newId()}`,
-        createdAt: this.now().toISOString(),
+        createdAt: now.toISOString(),
+        expiresAt:
+          hours === null
+            ? null
+            : new Date(now.getTime() + hours * 3_600_000).toISOString(),
+        maxUses,
+        uses: 0,
       };
       db.invites.push(invite);
       return {
@@ -543,11 +745,117 @@ export class MockApi implements ApiClient, DemoControls {
     });
   }
 
+  acceptInvite(token: string) {
+    return this.write("acceptInvite", (db) => {
+      const invite = db.invites.find((i) => i.token === token);
+      if (!invite) throw new ApiError(404, "not_found", "Invite not found");
+      if (this.expired(invite)) {
+        throw new ApiError(410, "expired", "This invite has expired");
+      }
+      const workspace = db.workspaces.find((w) => w.id === invite.workspaceId);
+      const me = db.users.find((u) => u.id === db.meId);
+      if (!workspace || !me) {
+        throw new ApiError(404, "not_found", "Workspace not found");
+      }
+      if (
+        invite.kind === "github" &&
+        invite.githubHandle?.toLowerCase() !== me.handle.toLowerCase()
+      ) {
+        throw new ApiError(403, "forbidden", "This invite is for someone else");
+      }
+      const topic = topics.workspace(workspace.id);
+      const events: Result<Workspace>["events"] = [];
+      // Opening the link again must not add a second membership or a use
+      const joins = !this.roleIn(db, workspace.id);
+      if (joins) {
+        const membership = {
+          id: `m_${this.newId()}`,
+          workspaceId: workspace.id,
+          userId: me.id,
+          role: invite.role,
+          joinedAt: this.now().toISOString(),
+        };
+        db.memberships.push(membership);
+        invite.uses += 1;
+        events.push([
+          topic,
+          { type: "member.added", member: { ...membership, user: me } },
+        ]);
+      }
+      // A GitHub invite is for one person: used up once they open it, even
+      // when they were already in, so it does not wait in the list forever
+      const usedUp =
+        invite.kind === "github" ||
+        (invite.maxUses !== null && invite.uses >= invite.maxUses);
+      if (joins && !usedUp) {
+        events.push([topic, { type: "invite.updated", invite: { ...invite } }]);
+      }
+      if (usedUp) {
+        db.invites = db.invites.filter((i) => i.id !== invite.id);
+        events.push([
+          topic,
+          {
+            type: "invite.revoked",
+            inviteId: invite.id,
+            workspaceId: workspace.id,
+          },
+        ]);
+      }
+      return { value: workspace, events };
+    });
+  }
+
+  // ---- access tokens ----------------------------------------------------
+
+  listAccessTokens() {
+    return this.read("listAccessTokens", (db) =>
+      db.accessTokens
+        .filter((t) => t.userId === db.meId)
+        .map(({ userId: _, ...token }) => token),
+    );
+  }
+
+  createAccessToken(input: CreateAccessTokenInput) {
+    return this.write<CreatedAccessToken>("createAccessToken", (db) => {
+      const name = input.name.trim();
+      if (!name) throw new ApiError(422, "invalid", "A token needs a name");
+      if (!TOKEN_SCOPES.includes(input.scope)) {
+        throw new ApiError(422, "invalid", "Unknown scope");
+      }
+      const token: AccessToken = {
+        id: `pat_${this.newId()}`,
+        name,
+        scope: input.scope,
+        createdAt: this.now().toISOString(),
+        expiresAt: input.expiresAt,
+        lastUsedAt: null,
+      };
+      db.accessTokens.push({ ...token, userId: db.meId });
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const secret = `oss_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+      // Private to its owner: nothing to publish
+      return { value: { token, secret }, events: [] };
+    });
+  }
+
+  revokeAccessToken(tokenId: string) {
+    return this.write("revokeAccessToken", (db) => {
+      // Someone else's token is reported missing, not forbidden, so ids leak nothing
+      const mine = db.accessTokens.some(
+        (t) => t.id === tokenId && t.userId === db.meId,
+      );
+      if (!mine) throw new ApiError(404, "not_found", "Token not found");
+      db.accessTokens = db.accessTokens.filter((t) => t.id !== tokenId);
+      return { value: undefined, events: [] };
+    });
+  }
+
   // ---- demo -------------------------------------------------------------
 
   async resetDemo() {
     this.persistence.clear();
-    this.persistence.write(createSeed());
-    this.realtime?.publish(topics.demo, { type: "demo.reset" });
+    const seed = createSeed();
+    this.persistence.write(seed);
+    this.publish(seed, topics.demo, { type: "demo.reset" });
   }
 }

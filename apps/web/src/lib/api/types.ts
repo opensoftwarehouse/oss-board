@@ -76,6 +76,10 @@ export type Label = {
   color: LabelColor;
 };
 
+/**
+ * A task as lists show it: every field a card, the board or the palette needs.
+ * The description is left out so a board loads fast; see `TaskDetail`.
+ */
 export type Task = {
   id: string;
   projectId: string;
@@ -84,17 +88,44 @@ export type Task = {
   /** Display id: project key + number, e.g. "OSS-12" */
   identifier: string;
   title: string;
-  /** Markdown */
-  description: string;
   status: Status;
   priority: Priority;
   labelIds: string[];
   assigneeId: string | null;
   /** Fractional-index string; orders tasks inside a status column */
   rank: string;
+  /**
+   * Bumped by the server on every write. A realtime event at or below the
+   * version a client holds is stale and ignored (ADR 0003).
+   */
+  version: number;
   createdAt: string;
   updatedAt: string;
 };
+
+/** A task with its description, as GET /tasks/:id returns it. */
+export type TaskDetail = Task & {
+  /** Markdown */
+  description: string;
+};
+
+/**
+ * The card fields a write can change, as task.updated events carry them. The
+ * description is never sent: it can be large, and an event must fit Postgres
+ * NOTIFY's 8000 bytes (ADR 0003). The event flags it instead.
+ */
+export type TaskChanges = Partial<
+  Pick<
+    Task,
+    | "title"
+    | "status"
+    | "priority"
+    | "labelIds"
+    | "assigneeId"
+    | "rank"
+    | "updatedAt"
+  >
+>;
 
 export type Invite = {
   id: string;
@@ -105,7 +136,37 @@ export type Invite = {
   role: Exclude<Role, "owner">;
   token: string;
   createdAt: string;
+  /** null: never expires. A GitHub invite never expires */
+  expiresAt: string | null;
+  /** null: no limit. A GitHub invite has 1 */
+  maxUses: number | null;
+  /** People who joined through it */
+  uses: number;
 };
+
+export const TOKEN_SCOPES = ["read", "write"] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
+/** A personal access token (ADR 0007). The secret is never part of it. */
+export type AccessToken = {
+  id: string;
+  name: string;
+  scope: TokenScope;
+  createdAt: string;
+  /** null: never expires */
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+};
+
+/** The one response that carries a token's secret; the server keeps only its hash. */
+export type CreatedAccessToken = { token: AccessToken; secret: string };
+
+export type CreateWorkspaceInput = Pick<Workspace, "name" | "slug">;
+export type CreateProjectInput = Pick<Project, "name" | "key">;
+export type CreateAccessTokenInput = Pick<
+  AccessToken,
+  "name" | "scope" | "expiresAt"
+>;
 
 export type CreateTaskInput = {
   title: string;
@@ -120,7 +181,7 @@ export type CreateTaskInput = {
 
 export type UpdateTaskInput = Partial<
   Pick<
-    Task,
+    TaskDetail,
     "title" | "description" | "priority" | "labelIds" | "assigneeId" | "status"
   >
 >;
@@ -128,8 +189,26 @@ export type UpdateTaskInput = Partial<
 export type CreateLabelInput = Pick<Label, "name" | "color">;
 export type UpdateLabelInput = Partial<CreateLabelInput>;
 
+/** The limits the invite form offers for a link. */
+export const INVITE_LIMITS = {
+  /** Hours until it expires; null never expires */
+  expiresInHours: [24, 168, 720, null],
+  /** null: no limit */
+  maxUses: [1, 10, 30, null],
+} as const;
+
+/** What the server picks when a link invite names no limit. */
+export const INVITE_DEFAULTS = { expiresInHours: 168, maxUses: null } as const;
+
 export type CreateInviteInput = {
   kind: Invite["kind"];
   role: Invite["role"];
   githubHandle?: string;
+  /**
+   * Link invites only. Hours, not a date, so the server's clock decides when
+   * it ends. Omitted: 7 days. null: never.
+   */
+  expiresInHours?: number | null;
+  /** Link invites only. Omitted or null: no limit */
+  maxUses?: number | null;
 };
