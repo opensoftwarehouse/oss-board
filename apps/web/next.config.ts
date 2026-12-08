@@ -19,6 +19,25 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // The real backend: Next serves /api/auth/* itself and passes the rest of
+  // /api/* to the Rust API, so the browser talks to one origin (ADR 0018).
+  // The pattern skips auth/ because afterFiles rewrites run before dynamic
+  // routes like api/auth/[...all], and would send sign-in to Rust.
+  async rewrites() {
+    const api = process.env.API_URL;
+    return {
+      beforeFiles: [],
+      afterFiles: api
+        ? [
+            {
+              source: "/api/:path((?!auth(?:/|$)).*)",
+              destination: `${api}/:path`,
+            },
+          ]
+        : [],
+      fallback: [],
+    };
+  },
   turbopack: {
     rules: {
       "*.css": {

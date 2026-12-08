@@ -34,3 +34,6 @@ target/
 
 # turborepo cache
 .turbo/
+
+# templates of the env files above, without secrets
+!.env.example

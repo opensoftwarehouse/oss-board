@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
 import { HeroMark } from "@/components/scene/hero-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
-import { EnterToContinue } from "./enter-to-continue";
+import { DATA_SOURCE } from "@/lib/data-source";
+import { ContinueButton } from "./continue-button";
 import { TaskChip } from "./task-chip";
 
 const DEMO = "/oss-house/oss";
@@ -56,19 +56,20 @@ export default async function LoginPage() {
             </span>
           </h1>
           <p className="hero-lead">{L.lead}</p>
-          <Link href={DEMO} className="btn btn-primary hero-cta">
+          <ContinueButton demoHref={DEMO} className="btn btn-primary hero-cta">
             <GithubMark />
             {L.github}
             <kbd aria-hidden>↵</kbd>
-          </Link>
-          <p className="hero-note">
-            <span className="hero-note__live">
-              <i aria-hidden />
-              {L.sample}
-            </span>
-            <span className="hero-note__text">{L.demo}</span>
-          </p>
-          <EnterToContinue href={DEMO} />
+          </ContinueButton>
+          {DATA_SOURCE === "demo" && (
+            <p className="hero-note">
+              <span className="hero-note__live">
+                <i aria-hidden />
+                {L.sample}
+              </span>
+              <span className="hero-note__text">{L.demo}</span>
+            </p>
+          )}
         </section>
 
         <div className="hero-mark-slot">

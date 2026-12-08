@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use api::{AppState, config::Config, pool, router};
+use api::{AppState, auth::Verifier, config::Config, pool, router};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -39,9 +39,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("api: migrations failed: {e}");
         std::process::exit(1);
     }
+    if config.signup_allowlist.is_none() {
+        tracing::warn!("SIGNUP_ALLOWLIST is not set: anyone who signs in can create a workspace");
+    }
     let state = AppState {
         db,
         keys: Arc::new(config.keys),
+        auth: Arc::new(Verifier::new(config.auth)),
+        signup_allowlist: config.signup_allowlist.map(Arc::new),
     };
 
     let listener = tokio::net::TcpListener::bind(config.addr).await?;

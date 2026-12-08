@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod config;
 pub mod crypto;
 pub mod error;
@@ -13,12 +14,15 @@ use tower_http::{
 };
 use tracing::Level;
 
-use crate::{crypto::Keyring, error::ApiError};
+use crate::{auth::Verifier, crypto::Keyring, error::ApiError};
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
     pub keys: Arc<Keyring>,
+    pub auth: Arc<Verifier>,
+    /// lowercase GitHub handles that may create workspaces; None lets anyone
+    pub signup_allowlist: Option<Arc<Vec<String>>>,
 }
 
 /// Lazy, so the server starts while Postgres is still booting; /health tells
@@ -35,6 +39,7 @@ pub fn pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/me", get(me))
         // a hung query must not hold a connection forever; WebSockets get their own route later.
         // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(
@@ -50,6 +55,11 @@ pub fn router(state: AppState) -> Router {
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
         .with_state(state)
+}
+
+/// GET /me: the signed-in user, as the token and the users row describe them.
+async fn me(user: auth::CurrentUser) -> Json<auth::CurrentUser> {
+    Json(user)
 }
 
 /// Up and able to reach the database: what a deploy health check needs.

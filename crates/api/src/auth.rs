@@ -1,0 +1,172 @@
+//! Who is calling (ADR 0018). Better Auth in the web app signs people in and
+//! issues short-lived JWTs; this API only verifies them against the web
+//! app's public keys (JWKS) and never issues tokens itself.
+
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use axum::{extract::FromRequestParts, http::request::Parts};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{Mutex, RwLock};
+
+use crate::{AppState, error::ApiError};
+
+pub struct AuthConfig {
+    /// Better Auth's JWKS, e.g. http://127.0.0.1:3000/api/auth/jwks. Plain
+    /// HTTP only: the web app runs next to this API on one host (ADR 0018);
+    /// fetching over HTTPS needs a TLS feature on reqwest first.
+    pub jwks_url: String,
+    pub issuer: String,
+    pub audience: String,
+}
+
+/// The claims the web app puts in its tokens (`definePayload` in
+/// `apps/web/src/lib/auth.ts`).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Claims {
+    /// Better Auth's user id
+    pub sub: String,
+    pub name: String,
+    /// GitHub login, without the @
+    pub handle: String,
+    #[serde(default)]
+    pub image: Option<String>,
+}
+
+pub struct Verifier {
+    config: AuthConfig,
+    http: reqwest::Client,
+    keys: RwLock<HashMap<String, DecodingKey>>,
+    /// last JWKS fetch, so a flood of tokens with unknown key ids cannot make
+    /// this API hammer the web app
+    fetched: Mutex<Option<Instant>>,
+}
+
+const REFETCH_AFTER: Duration = Duration::from_secs(30);
+
+impl Verifier {
+    pub fn new(config: AuthConfig) -> Self {
+        Self {
+            config,
+            http: reqwest::Client::builder()
+                .timeout(Duration::from_secs(3))
+                .build()
+                .expect("a client with only a timeout always builds"),
+            keys: RwLock::default(),
+            fetched: Mutex::default(),
+        }
+    }
+
+    pub async fn verify(&self, token: &str) -> Result<Claims, ApiError> {
+        let kid = decode_header(token)
+            .ok()
+            .and_then(|h| h.kid)
+            .ok_or_else(ApiError::unauthorized)?;
+        // bound first: a read guard in the match scrutinee would live through
+        // the arms and deadlock against refresh()'s write lock
+        let cached = self.keys.read().await.get(&kid).cloned();
+        let key = match cached {
+            Some(key) => key,
+            // a key we have not seen: the web app may have rotated, so fetch once
+            None => self.refresh(&kid).await?,
+        };
+        let mut validation = Validation::new(Algorithm::EdDSA);
+        validation.set_issuer(&[&self.config.issuer]);
+        validation.set_audience(&[&self.config.audience]);
+        decode::<Claims>(token, &key, &validation)
+            .map(|data| data.claims)
+            .map_err(|e| {
+                tracing::debug!(error = %e, "rejected token");
+                ApiError::unauthorized()
+            })
+    }
+
+    async fn refresh(&self, kid: &str) -> Result<DecodingKey, ApiError> {
+        let mut fetched = self.fetched.lock().await;
+        // another request may have fetched while this one waited for the lock
+        let cached = self.keys.read().await.get(kid).cloned();
+        if let Some(key) = cached {
+            return Ok(key);
+        }
+        if fetched.is_some_and(|at| at.elapsed() < REFETCH_AFTER) {
+            return Err(ApiError::unauthorized());
+        }
+        *fetched = Some(Instant::now());
+        let set: JwkSet = match self.fetch().await {
+            Ok(set) => set,
+            Err(e) => {
+                tracing::error!(error = %e, url = %self.config.jwks_url, "could not fetch the JWKS");
+                return Err(ApiError::unauthorized());
+            }
+        };
+        let mut keys = HashMap::new();
+        for jwk in &set.keys {
+            if let (Some(id), Ok(key)) = (&jwk.common.key_id, DecodingKey::from_jwk(jwk)) {
+                keys.insert(id.clone(), key);
+            }
+        }
+        let found = keys.get(kid).cloned();
+        *self.keys.write().await = keys;
+        found.ok_or_else(ApiError::unauthorized)
+    }
+
+    async fn fetch(&self) -> Result<JwkSet, reqwest::Error> {
+        self.http
+            .get(&self.config.jwks_url)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
+    }
+}
+
+/// The signed-in caller. Extracting it verifies the bearer token and keeps
+/// the `users` row in step with the token's name, handle and avatar.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct CurrentUser {
+    pub id: String,
+    pub name: String,
+    pub handle: String,
+    #[serde(rename = "avatarUrl")]
+    pub avatar_url: Option<String>,
+}
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let token = parts
+            .headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .ok_or_else(ApiError::unauthorized)?;
+        let claims = state.auth.verify(token).await?;
+        // writes only when something changed, so a steady user costs one read
+        let user = sqlx::query_as::<_, CurrentUser>(
+            "INSERT INTO users (id, name, handle, avatar_url) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (id) DO UPDATE
+               SET name = EXCLUDED.name, handle = EXCLUDED.handle,
+                   avatar_url = EXCLUDED.avatar_url, updated_at = now()
+               WHERE (users.name, users.handle, users.avatar_url)
+                     IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.handle, EXCLUDED.avatar_url)
+             RETURNING id, name, handle, avatar_url",
+        )
+        .bind(&claims.sub)
+        .bind(&claims.name)
+        .bind(&claims.handle)
+        .bind(&claims.image)
+        .fetch_optional(&state.db)
+        .await?;
+        Ok(user.unwrap_or(CurrentUser {
+            id: claims.sub,
+            name: claims.name,
+            handle: claims.handle,
+            avatar_url: claims.image,
+        }))
+    }
+}

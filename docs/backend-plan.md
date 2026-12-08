@@ -36,6 +36,8 @@ Status: done (`crates/api/migrations/0001_schema.sql`, applied at boot).
 
 ## Phase 2 — Sign-in (ADR 0018)
 
+Status: done. `apps/web/src/lib/auth.ts` (GitHub, JWT with name, handle and avatar; `/update-user` disabled so nobody can rename their GitHub login), `crates/api/src/auth.rs` (JWKS cache, `CurrentUser` extractor). `NEXT_PUBLIC_DATA_SOURCE=api` switches the app to it; the demo stays the default.
+
 - Better Auth in Next at `/api/auth/*`: GitHub provider, Postgres for its tables, JWT + JWKS.
 - Next proxies the rest of `/api/*` and the WebSocket to Rust.
 - Rust middleware: verify the JWT, load the caller's memberships.
