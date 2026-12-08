@@ -11,6 +11,12 @@ import type {
   Workspace,
 } from "./types";
 
+/**
+ * A task row. Deleting sets `deletedAt` instead of removing it, so undo can
+ * restore it by id without trusting anything the client sends back.
+ */
+export type StoredTask = Task & { deletedAt?: string };
+
 /** Everything the mock API stores. The Rust API keeps the same shapes in Postgres. */
 export type DbState = {
   /** bumped when the shape changes; an older saved demo is reseeded */
@@ -21,7 +27,7 @@ export type DbState = {
   memberships: Membership[];
   projects: Project[];
   labels: Label[];
-  tasks: Task[];
+  tasks: StoredTask[];
   invites: Invite[];
   /** Last issued task number per project id */
   counters: Record<string, number>;

@@ -115,15 +115,35 @@ describe("MockApi task mutations", () => {
     expect(after.createdAt).toBe(before.createdAt);
   });
 
-  it("deletes and restores a task with its id, number and rank", async () => {
+  it("deletes and restores a task by id, keeping its id, number and rank", async () => {
     const { api, events, listen } = make();
     listen(topics.project("p_oss"));
     const original = await api.getTask("t_oss_3");
     await api.deleteTask("t_oss_3");
     await expect(api.getTask("t_oss_3")).rejects.toMatchObject({ status: 404 });
-    await api.restoreTask(original);
-    expect(await api.getTask("t_oss_3")).toEqual(original);
-    expect(events.map((e) => e.type)).toEqual(["task.deleted", "task.created"]);
+    expect((await api.listTasks("p_oss")).some((t) => t.id === "t_oss_3")).toBe(
+      false,
+    );
+
+    const restored = await api.restoreTask("t_oss_3");
+    const { version, updatedAt, ...kept } = original;
+    expect(restored).toMatchObject(kept);
+    // delete and restore are both writes, so a late delete event is stale
+    expect(restored.version).toBe(version + 2);
+    expect(await api.getTask("t_oss_3")).toEqual(restored);
+    expect(events).toMatchObject([
+      { type: "task.deleted", version: version + 1 },
+      { type: "task.created", version: version + 2 },
+    ]);
+  });
+
+  it("404s an unknown id and leaves a live task as it is", async () => {
+    const { api } = make();
+    await expect(api.restoreTask("t_nope")).rejects.toMatchObject({
+      status: 404,
+    });
+    const live = await api.getTask("t_oss_3");
+    expect(await api.restoreTask("t_oss_3")).toEqual(live);
   });
 
   it("never reuses a task number after a delete", async () => {

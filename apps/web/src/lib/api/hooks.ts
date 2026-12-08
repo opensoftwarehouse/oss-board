@@ -273,11 +273,17 @@ export function useRestoreTask(projectId: string) {
   const t = useT();
 
   return useMutation({
-    mutationFn: (task: Task) => api.restoreTask(task),
+    mutationFn: (task: Task) => api.restoreTask(task.id),
     onMutate: async (task) => {
       await qc.cancelQueries({ queryKey: keys.tasks(projectId) });
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
         upsertTask(list, task),
+      );
+    },
+    // The restore is a new write: take the server's copy and its version
+    onSuccess: (saved) => {
+      qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
+        upsertTask(list, saved),
       );
     },
     onError: (_error, task) => {

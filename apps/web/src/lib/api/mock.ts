@@ -6,7 +6,7 @@ import {
 } from "@/lib/realtime/types";
 import { type ApiClient, ApiError, type DemoControls } from "./client";
 import { can } from "./permissions";
-import { createSeed, type DbState } from "./seed";
+import { createSeed, type DbState, type StoredTask } from "./seed";
 import {
   type CreateInviteInput,
   type CreateLabelInput,
@@ -194,10 +194,20 @@ export class MockApi implements ApiClient, DemoControls {
     return role;
   }
 
-  private taskOrThrow(db: DbState, id: string): Task {
-    const task = db.tasks.find((t) => t.id === id);
+  /** A task that is not deleted; deleted ones 404 like the real API. */
+  private taskOrThrow(db: DbState, id: string): StoredTask {
+    const task = db.tasks.find((t) => t.id === id && !t.deletedAt);
     if (!task) throw new ApiError(404, "not_found", `Task ${id} not found`);
     return task;
+  }
+
+  /** The task as the API returns it, without storage-only fields. */
+  private view({ deletedAt: _, ...task }: StoredTask): Task {
+    return task;
+  }
+
+  private liveTasks(db: DbState, projectId: string): StoredTask[] {
+    return db.tasks.filter((t) => t.projectId === projectId && !t.deletedAt);
   }
 
   private workspaceOfTask(db: DbState, task: Task): string {
@@ -244,12 +254,16 @@ export class MockApi implements ApiClient, DemoControls {
 
   listTasks(projectId: string) {
     return this.read("listTasks", (db) =>
-      db.tasks.filter((t) => t.projectId === projectId).sort(byRank),
+      this.liveTasks(db, projectId)
+        .map((t) => this.view(t))
+        .sort(byRank),
     );
   }
 
   getTask(taskId: string) {
-    return this.read("getTask", (db) => this.taskOrThrow(db, taskId));
+    return this.read("getTask", (db) =>
+      this.view(this.taskOrThrow(db, taskId)),
+    );
   }
 
   listMembers(workspaceId: string) {
@@ -277,8 +291,8 @@ export class MockApi implements ApiClient, DemoControls {
       if (!title) throw new ApiError(422, "invalid", "Title is required");
 
       const status = input.status ?? "backlog";
-      const column = db.tasks.filter(
-        (t) => t.projectId === projectId && t.status === status,
+      const column = this.liveTasks(db, projectId).filter(
+        (t) => t.status === status,
       );
       const number = (db.counters[projectId] ?? 0) + 1;
       db.counters[projectId] = number;
@@ -369,7 +383,12 @@ export class MockApi implements ApiClient, DemoControls {
     return this.write("deleteTask", (db) => {
       const task = this.taskOrThrow(db, taskId);
       this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
-      db.tasks = db.tasks.filter((t) => t.id !== taskId);
+      const stamp = this.now().toISOString();
+      Object.assign(task, {
+        deletedAt: stamp,
+        version: task.version + 1,
+        updatedAt: stamp,
+      });
       return {
         value: undefined,
         events: [
@@ -377,7 +396,7 @@ export class MockApi implements ApiClient, DemoControls {
             topics.project(task.projectId),
             {
               type: "task.deleted",
-              version: task.version + 1,
+              version: task.version,
               taskId,
               projectId: task.projectId,
             },
@@ -387,12 +406,17 @@ export class MockApi implements ApiClient, DemoControls {
     });
   }
 
-  restoreTask(task: Task) {
+  restoreTask(taskId: string) {
     return this.write("restoreTask", (db) => {
-      const project = db.projects.find((p) => p.id === task.projectId);
-      if (!project) throw new ApiError(404, "not_found", "Project not found");
-      this.requireRole(db, project.workspaceId, can.editTasks);
-      if (!db.tasks.some((t) => t.id === task.id)) db.tasks.push({ ...task });
+      const task = db.tasks.find((t) => t.id === taskId);
+      if (!task)
+        throw new ApiError(404, "not_found", `Task ${taskId} not found`);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      // Restoring twice (two tabs pressing Undo) is not an error
+      if (!task.deletedAt) return { value: task, events: [] };
+      delete task.deletedAt;
+      task.version += 1;
+      task.updatedAt = this.now().toISOString();
       return {
         value: task,
         events: [

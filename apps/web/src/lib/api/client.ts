@@ -46,8 +46,11 @@ export interface ApiClient {
   moveTask(taskId: string, status: Status, rank: string): Promise<Task>;
   /** DELETE /tasks/:id */
   deleteTask(taskId: string): Promise<void>;
-  /** POST /tasks/restore; undo for deleteTask, keeps id, number and rank */
-  restoreTask(task: Task): Promise<Task>;
+  /**
+   * POST /tasks/:id/restore, no body; undo for deleteTask. The server keeps
+   * the deleted row, so id, number and rank come back as they were.
+   */
+  restoreTask(taskId: string): Promise<Task>;
 
   /** GET /workspaces/:id/members */
   listMembers(workspaceId: string): Promise<Member[]>;
