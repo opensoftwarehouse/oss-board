@@ -3,7 +3,8 @@
 // my edit failed and the card jumped back to its old column, though the move
 // had been saved. The rollback restored every field, not only the ones the
 // edit touched, and the other client's event was never applied again.
-// Fixed in: fix(web) commit "undo only the fields a failed task edit changed".
+// Fixed in: fix(web) commit "keep the task panel and failed edits in step with
+// newer changes".
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { applyRealtimeEvent } from "@/lib/api/cache";
