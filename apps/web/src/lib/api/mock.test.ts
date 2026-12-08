@@ -490,6 +490,26 @@ describe("MockApi accepting invites", () => {
   });
 });
 
+describe("MockApi accepting an invite as a member", () => {
+  it("uses up a GitHub invite sent to someone already in the workspace", async () => {
+    const { api, persistence, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const invite = await api.createInvite("w_oss", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+    });
+    actAs(persistence, "u_luan");
+    expect((await api.acceptInvite(invite.token)).id).toBe("w_oss");
+    actAs(persistence, "u_diorio");
+    expect(await api.listInvites("w_oss")).toEqual([]);
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "invite.revoked",
+    ]);
+  });
+});
+
 describe("MockApi access tokens", () => {
   it("shows the secret once and lists the token without it", async () => {
     const { api } = make();

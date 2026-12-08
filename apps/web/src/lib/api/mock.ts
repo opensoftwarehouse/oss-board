@@ -727,22 +727,25 @@ export class MockApi implements ApiClient, DemoControls {
       ) {
         throw new ApiError(403, "forbidden", "This invite is for someone else");
       }
-      // Opening the link again must not add a second membership
-      if (this.roleIn(db, workspace.id))
-        return { value: workspace, events: [] };
-
-      const membership = {
-        id: `m_${this.newId()}`,
-        workspaceId: workspace.id,
-        userId: me.id,
-        role: invite.role,
-        joinedAt: this.now().toISOString(),
-      };
-      db.memberships.push(membership);
       const topic = topics.workspace(workspace.id);
-      const events: Result<Workspace>["events"] = [
-        [topic, { type: "member.added", member: { ...membership, user: me } }],
-      ];
+      const events: Result<Workspace>["events"] = [];
+      // Opening the link again must not add a second membership
+      if (!this.roleIn(db, workspace.id)) {
+        const membership = {
+          id: `m_${this.newId()}`,
+          workspaceId: workspace.id,
+          userId: me.id,
+          role: invite.role,
+          joinedAt: this.now().toISOString(),
+        };
+        db.memberships.push(membership);
+        events.push([
+          topic,
+          { type: "member.added", member: { ...membership, user: me } },
+        ]);
+      }
+      // A GitHub invite is for one person: used up once they open it, even
+      // when they were already in, so it does not wait in the list forever
       if (invite.kind === "github") {
         db.invites = db.invites.filter((i) => i.id !== invite.id);
         events.push([
