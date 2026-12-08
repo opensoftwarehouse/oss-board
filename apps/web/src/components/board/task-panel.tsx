@@ -425,6 +425,9 @@ export function TaskPanel({
             )
           ) : (
             <textarea
+              // A refetch brings a newer text; typing over the old one meanwhile
+              // would save it back over the newer one on blur
+              readOnly={detail.isFetching}
               value={description.draft}
               rows={6}
               aria-label={t.components.board.panel.description}
