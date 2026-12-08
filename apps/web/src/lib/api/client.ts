@@ -1,7 +1,12 @@
 import type {
+  AccessToken,
+  CreateAccessTokenInput,
+  CreatedAccessToken,
   CreateInviteInput,
   CreateLabelInput,
+  CreateProjectInput,
   CreateTaskInput,
+  CreateWorkspaceInput,
   Invite,
   Label,
   Member,
@@ -25,8 +30,18 @@ export interface ApiClient {
 
   /** GET /workspaces */
   listWorkspaces(): Promise<Workspace[]>;
+  /**
+   * POST /workspaces; the caller becomes its owner. The server also checks
+   * SIGNUP_ALLOWLIST (ADR 0008).
+   */
+  createWorkspace(input: CreateWorkspaceInput): Promise<Workspace>;
   /** GET /workspaces/:id/projects */
   listProjects(workspaceId: string): Promise<Project[]>;
+  /** POST /workspaces/:id/projects; admins and owners */
+  createProject(
+    workspaceId: string,
+    input: CreateProjectInput,
+  ): Promise<Project>;
   /** GET /workspaces/:id/labels */
   listLabels(workspaceId: string): Promise<Label[]>;
   /** POST /workspaces/:id/labels */
@@ -65,6 +80,19 @@ export interface ApiClient {
   createInvite(workspaceId: string, input: CreateInviteInput): Promise<Invite>;
   /** DELETE /invites/:id */
   revokeInvite(inviteId: string): Promise<void>;
+  /**
+   * POST /invites/:token/accept; joins the caller to the invite's workspace
+   * with its role. A GitHub invite works only for that handle and is used up;
+   * a link invite stays valid until revoked.
+   */
+  acceptInvite(token: string): Promise<Workspace>;
+
+  /** GET /me/tokens */
+  listAccessTokens(): Promise<AccessToken[]>;
+  /** POST /me/tokens; the response is the only time the secret is shown */
+  createAccessToken(input: CreateAccessTokenInput): Promise<CreatedAccessToken>;
+  /** DELETE /me/tokens/:id */
+  revokeAccessToken(tokenId: string): Promise<void>;
 }
 
 export class ApiError extends Error {

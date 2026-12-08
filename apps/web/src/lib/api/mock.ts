@@ -8,19 +8,27 @@ import { type ApiClient, ApiError, type DemoControls } from "./client";
 import { can } from "./permissions";
 import { createSeed, type DbState, type StoredTask } from "./seed";
 import {
+  type AccessToken,
+  type CreateAccessTokenInput,
+  type CreatedAccessToken,
   type CreateInviteInput,
   type CreateLabelInput,
+  type CreateProjectInput,
   type CreateTaskInput,
+  type CreateWorkspaceInput,
   type Invite,
   type Label,
   type Member,
   PRIORITIES,
+  type Project,
   type Role,
   STATUSES,
   type Status,
   type Task,
+  TOKEN_SCOPES,
   type UpdateLabelInput,
   type UpdateTaskInput,
+  type Workspace,
 } from "./types";
 
 /** Where the mock keeps its database between calls. */
@@ -278,6 +286,70 @@ export class MockApi implements ApiClient, DemoControls {
     return this.read("listInvites", (db) =>
       db.invites.filter((i) => i.workspaceId === workspaceId),
     );
+  }
+
+  // ---- workspaces and projects -----------------------------------------
+
+  createWorkspace(input: CreateWorkspaceInput) {
+    return this.write("createWorkspace", (db) => {
+      const name = input.name.trim();
+      if (!name) throw new ApiError(422, "invalid", "A workspace needs a name");
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.slug)) {
+        throw new ApiError(422, "invalid", "Use lowercase letters, digits, -");
+      }
+      if (db.workspaces.some((w) => w.slug === input.slug)) {
+        throw new ApiError(409, "taken", "That URL is taken");
+      }
+      const stamp = this.now().toISOString();
+      const workspace: Workspace = {
+        id: `w_${this.newId()}`,
+        slug: input.slug,
+        name,
+        createdAt: stamp,
+      };
+      db.workspaces.push(workspace);
+      db.memberships.push({
+        id: `m_${this.newId()}`,
+        workspaceId: workspace.id,
+        userId: db.meId,
+        role: "owner",
+        joinedAt: stamp,
+      });
+      // Nobody else can be subscribed to a workspace that did not exist
+      return { value: workspace, events: [] };
+    });
+  }
+
+  createProject(workspaceId: string, input: CreateProjectInput) {
+    return this.write("createProject", (db) => {
+      this.requireRole(db, workspaceId, can.manageProjects);
+      const name = input.name.trim();
+      const key = input.key.trim().toUpperCase();
+      if (!name) throw new ApiError(422, "invalid", "A project needs a name");
+      if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) {
+        throw new ApiError(422, "invalid", "Use 2 to 10 letters or digits");
+      }
+      if (
+        db.projects.some((p) => p.workspaceId === workspaceId && p.key === key)
+      ) {
+        throw new ApiError(409, "taken", `Key ${key} is taken`);
+      }
+      const project: Project = {
+        id: `p_${this.newId()}`,
+        workspaceId,
+        key,
+        slug: key.toLowerCase(),
+        name,
+      };
+      db.projects.push(project);
+      db.counters[project.id] = 0;
+      return {
+        value: project,
+        events: [
+          [topics.workspace(workspaceId), { type: "project.created", project }],
+        ],
+      };
+    });
   }
 
   // ---- tasks ------------------------------------------------------------
@@ -599,6 +671,97 @@ export class MockApi implements ApiClient, DemoControls {
           ],
         ],
       };
+    });
+  }
+
+  acceptInvite(token: string) {
+    return this.write("acceptInvite", (db) => {
+      const invite = db.invites.find((i) => i.token === token);
+      if (!invite) throw new ApiError(404, "not_found", "Invite not found");
+      const workspace = db.workspaces.find((w) => w.id === invite.workspaceId);
+      const me = db.users.find((u) => u.id === db.meId);
+      if (!workspace || !me) {
+        throw new ApiError(404, "not_found", "Workspace not found");
+      }
+      if (
+        invite.kind === "github" &&
+        invite.githubHandle?.toLowerCase() !== me.handle.toLowerCase()
+      ) {
+        throw new ApiError(403, "forbidden", "This invite is for someone else");
+      }
+      // Opening the link again must not add a second membership
+      if (this.roleIn(db, workspace.id))
+        return { value: workspace, events: [] };
+
+      const membership = {
+        id: `m_${this.newId()}`,
+        workspaceId: workspace.id,
+        userId: me.id,
+        role: invite.role,
+        joinedAt: this.now().toISOString(),
+      };
+      db.memberships.push(membership);
+      const topic = topics.workspace(workspace.id);
+      const events: Result<Workspace>["events"] = [
+        [topic, { type: "member.added", member: { ...membership, user: me } }],
+      ];
+      if (invite.kind === "github") {
+        db.invites = db.invites.filter((i) => i.id !== invite.id);
+        events.push([
+          topic,
+          {
+            type: "invite.revoked",
+            inviteId: invite.id,
+            workspaceId: workspace.id,
+          },
+        ]);
+      }
+      return { value: workspace, events };
+    });
+  }
+
+  // ---- access tokens ----------------------------------------------------
+
+  listAccessTokens() {
+    return this.read("listAccessTokens", (db) =>
+      db.accessTokens
+        .filter((t) => t.userId === db.meId)
+        .map(({ userId: _, ...token }) => token),
+    );
+  }
+
+  createAccessToken(input: CreateAccessTokenInput) {
+    return this.write<CreatedAccessToken>("createAccessToken", (db) => {
+      const name = input.name.trim();
+      if (!name) throw new ApiError(422, "invalid", "A token needs a name");
+      if (!TOKEN_SCOPES.includes(input.scope)) {
+        throw new ApiError(422, "invalid", "Unknown scope");
+      }
+      const token: AccessToken = {
+        id: `pat_${this.newId()}`,
+        name,
+        scope: input.scope,
+        createdAt: this.now().toISOString(),
+        expiresAt: input.expiresAt,
+        lastUsedAt: null,
+      };
+      db.accessTokens.push({ ...token, userId: db.meId });
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const secret = `oss_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+      // Private to its owner: nothing to publish
+      return { value: { token, secret }, events: [] };
+    });
+  }
+
+  revokeAccessToken(tokenId: string) {
+    return this.write("revokeAccessToken", (db) => {
+      // Someone else's token is reported missing, not forbidden, so ids leak nothing
+      const mine = db.accessTokens.some(
+        (t) => t.id === tokenId && t.userId === db.meId,
+      );
+      if (!mine) throw new ApiError(404, "not_found", "Token not found");
+      db.accessTokens = db.accessTokens.filter((t) => t.id !== tokenId);
+      return { value: undefined, events: [] };
     });
   }
 

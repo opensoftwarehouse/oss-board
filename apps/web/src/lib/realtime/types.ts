@@ -1,4 +1,4 @@
-import type { Invite, Label, Member, Task } from "@/lib/api/types";
+import type { Invite, Label, Member, Project, Task } from "@/lib/api/types";
 
 /** What happened, without the fields every event carries. */
 export type RealtimeEventBody =
@@ -9,6 +9,8 @@ export type RealtimeEventBody =
   | { type: "task.deleted"; version: number; taskId: string; projectId: string }
   | { type: "label.created"; label: Label }
   | { type: "label.updated"; label: Label }
+  | { type: "project.created"; project: Project }
+  | { type: "member.added"; member: Member }
   | { type: "member.updated"; member: Member }
   | { type: "member.removed"; membershipId: string; workspaceId: string }
   | { type: "invite.created"; invite: Invite }

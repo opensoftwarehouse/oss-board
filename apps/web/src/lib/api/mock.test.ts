@@ -2,11 +2,22 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
 import { type RealtimeEvent, topics } from "@/lib/realtime/types";
 import { ApiError } from "./client";
-import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
+import {
+  LocalStoragePersistence,
+  MemoryPersistence,
+  MockApi,
+  type Persistence,
+} from "./mock";
 import { createSeed } from "./seed";
 
 /** Fields the mock adds to every event it publishes. */
 const meta = { id: expect.any(String), actorId: "u_diorio" };
+
+/** Switches the signed-in user of the stored demo database. */
+const actAs = (persistence: Persistence, userId: string) => {
+  const db = persistence.read() ?? createSeed();
+  persistence.write({ ...db, meId: userId });
+};
 
 const make = (options: ConstructorParameters<typeof MockApi>[0] = {}) => {
   const persistence = options.persistence ?? new MemoryPersistence();
@@ -339,6 +350,144 @@ describe("MockApi roles", () => {
         role: "member",
         githubHandle: "not valid!",
       }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe("MockApi workspaces and projects", () => {
+  it("creates a workspace with the caller as owner", async () => {
+    const { api } = make();
+    const ws = await api.createWorkspace({ name: " Side ", slug: "side" });
+    expect(ws).toMatchObject({ name: "Side", slug: "side" });
+    expect((await api.listWorkspaces()).map((w) => w.id)).toContain(ws.id);
+    const members = await api.listMembers(ws.id);
+    expect(members).toMatchObject([{ userId: "u_diorio", role: "owner" }]);
+  });
+
+  it("rejects a taken or malformed workspace slug", async () => {
+    const { api } = make();
+    await expect(
+      api.createWorkspace({ name: "x", slug: "oss-house" }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      api.createWorkspace({ name: "x", slug: "Not A Slug" }),
+    ).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("creates a project numbered from 1 and publishes project.created", async () => {
+    const { api, events, listen } = make();
+    listen(topics.workspace("w_oss"));
+    const project = await api.createProject("w_oss", {
+      name: "Docs",
+      key: "doc",
+    });
+    expect(project).toMatchObject({ key: "DOC", slug: "doc", name: "Docs" });
+    expect(events).toEqual([{ ...meta, type: "project.created", project }]);
+    const task = await api.createTask(project.id, { title: "first" });
+    expect(task.identifier).toBe("DOC-1");
+  });
+
+  it("rejects a taken project key and a member creating projects", async () => {
+    const { api, persistence } = make();
+    await expect(
+      api.createProject("w_oss", { name: "x", key: "OSS" }),
+    ).rejects.toMatchObject({ status: 409 });
+    actAs(persistence, "u_marina");
+    await expect(
+      api.createProject("w_oss", { name: "x", key: "NEW" }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("MockApi accepting invites", () => {
+  it("joins with a GitHub invite for that handle and uses it up", async () => {
+    const { api, persistence, events, listen } = make();
+    listen(topics.workspace("w_me"));
+    const invite = await api.createInvite("w_me", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+    });
+    actAs(persistence, "u_luan");
+    const ws = await api.acceptInvite(invite.token);
+    expect(ws.id).toBe("w_me");
+    expect((await api.listWorkspaces()).map((w) => w.id)).toContain("w_me");
+    expect(events.map((e) => e.type)).toEqual([
+      "invite.created",
+      "member.added",
+      "invite.revoked",
+    ]);
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("refuses a GitHub invite meant for someone else", async () => {
+    const { api, persistence } = make();
+    const invite = await api.createInvite("w_me", {
+      kind: "github",
+      role: "member",
+      githubHandle: "luan",
+    });
+    actAs(persistence, "u_caio");
+    await expect(api.acceptInvite(invite.token)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("keeps a link invite for the next person, and is a no-op for a member", async () => {
+    const { api, persistence } = make();
+    const invite = await api.createInvite("w_me", {
+      kind: "link",
+      role: "viewer",
+    });
+    actAs(persistence, "u_luan");
+    await api.acceptInvite(invite.token);
+    actAs(persistence, "u_caio");
+    await api.acceptInvite(invite.token);
+    await api.acceptInvite(invite.token);
+    const members = await api.listMembers("w_me");
+    expect(members.filter((m) => m.userId === "u_caio")).toMatchObject([
+      { role: "viewer" },
+    ]);
+  });
+});
+
+describe("MockApi access tokens", () => {
+  it("shows the secret once and lists the token without it", async () => {
+    const { api } = make();
+    const { token, secret } = await api.createAccessToken({
+      name: "claude code",
+      scope: "write",
+      expiresAt: null,
+    });
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    const list = await api.listAccessTokens();
+    expect(list).toEqual([token]);
+    expect(JSON.stringify(list)).not.toContain(secret);
+  });
+
+  it("lists only the caller's tokens and revokes only their own", async () => {
+    const { api, persistence } = make();
+    const { token } = await api.createAccessToken({
+      name: "bot",
+      scope: "read",
+      expiresAt: null,
+    });
+    actAs(persistence, "u_luan");
+    expect(await api.listAccessTokens()).toEqual([]);
+    await expect(api.revokeAccessToken(token.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    actAs(persistence, "u_diorio");
+    await api.revokeAccessToken(token.id);
+    expect(await api.listAccessTokens()).toEqual([]);
+  });
+
+  it("requires a name", async () => {
+    const { api } = make();
+    await expect(
+      api.createAccessToken({ name: " ", scope: "read", expiresAt: null }),
     ).rejects.toMatchObject({ status: 422 });
   });
 });

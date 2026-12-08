@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { byRank } from "@/lib/rank";
 import type { RealtimeEvent } from "@/lib/realtime/types";
-import type { Invite, Label, Member, Task } from "./types";
+import type { Invite, Label, Member, Project, Task } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -86,6 +86,15 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       }
       return;
     }
+    case "project.created": {
+      const key = keys.projects(event.project.workspaceId);
+      const list = qc.getQueryData<Project[]>(key);
+      if (list && !list.some((p) => p.id === event.project.id)) {
+        qc.setQueryData<Project[]>(key, [...list, event.project]);
+      }
+      return;
+    }
+    case "member.added":
     case "member.updated": {
       const key = keys.members(event.member.workspaceId);
       if (qc.getQueryData(key)) {

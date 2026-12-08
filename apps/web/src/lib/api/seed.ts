@@ -1,5 +1,6 @@
 import { seedRanks } from "@/lib/rank";
 import type {
+  AccessToken,
   Invite,
   Label,
   Membership,
@@ -29,6 +30,8 @@ export type DbState = {
   labels: Label[];
   tasks: StoredTask[];
   invites: Invite[];
+  /** Tokens with their owner; the mock keeps no secret, the API keeps a hash */
+  accessTokens: (AccessToken & { userId: string })[];
   /** Last issued task number per project id */
   counters: Record<string, number>;
 };
@@ -306,6 +309,7 @@ export function createSeed(): DbState {
     labels,
     tasks,
     invites: [],
+    accessTokens: [],
     counters,
   };
 }

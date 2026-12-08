@@ -112,6 +112,30 @@ export type Invite = {
   createdAt: string;
 };
 
+export const TOKEN_SCOPES = ["read", "write"] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
+/** A personal access token (ADR 0007). The secret is never part of it. */
+export type AccessToken = {
+  id: string;
+  name: string;
+  scope: TokenScope;
+  createdAt: string;
+  /** null: never expires */
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+};
+
+/** The one response that carries a token's secret; the server keeps only its hash. */
+export type CreatedAccessToken = { token: AccessToken; secret: string };
+
+export type CreateWorkspaceInput = Pick<Workspace, "name" | "slug">;
+export type CreateProjectInput = Pick<Project, "name" | "key">;
+export type CreateAccessTokenInput = Pick<
+  AccessToken,
+  "name" | "scope" | "expiresAt"
+>;
+
 export type CreateTaskInput = {
   title: string;
   status?: Status;
