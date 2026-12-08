@@ -1,19 +1,14 @@
-import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
+import { cached, find, loaded, setup } from "../../../tests/hooks-harness";
 import { applyRealtimeEvent, keys } from "./cache";
-import { ApiProviders, type Services } from "./context";
 import {
   useCreateTask,
   useDeleteTask,
   useMoveTask,
   useTask,
-  useTasks,
   useUpdateTask,
 } from "./hooks";
-import { MemoryPersistence, MockApi } from "./mock";
 import type { Project, Task } from "./types";
 
 const project: Project = {
@@ -23,39 +18,6 @@ const project: Project = {
   slug: "oss",
   name: "OSS",
 };
-
-function setup(latencyMs = 250) {
-  const api = new MockApi({ latencyMs, persistence: new MemoryPersistence() });
-  const services: Services = {
-    api,
-    demo: api,
-    realtime: new MemoryRealtime(new MemoryBus()),
-  };
-  const qc = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
-    },
-  });
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <ApiProviders services={services} queryClient={qc}>
-      {children}
-    </ApiProviders>
-  );
-  return { api, qc, wrapper };
-}
-
-type Wrapper = ReturnType<typeof setup>["wrapper"];
-
-const cached = (qc: QueryClient) =>
-  qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? [];
-const find = (qc: QueryClient, id: string) =>
-  cached(qc).find((t) => t.id === id);
-
-async function loaded(wrapper: Wrapper) {
-  const q = renderHook(() => useTasks("p_oss"), { wrapper });
-  await waitFor(() => expect(q.result.current.isSuccess).toBe(true));
-  return q;
-}
 
 describe("optimistic mutations", () => {
   it("move updates the cache synchronously and keeps it once the server agrees", async () => {

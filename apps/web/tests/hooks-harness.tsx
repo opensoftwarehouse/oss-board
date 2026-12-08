@@ -32,8 +32,10 @@ export function setup(latencyMs = 250) {
 
 export type Wrapper = ReturnType<typeof setup>["wrapper"];
 
+export const cached = (qc: QueryClient) =>
+  qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? [];
 export const find = (qc: QueryClient, id: string) =>
-  (qc.getQueryData<Task[]>(keys.tasks("p_oss")) ?? []).find((t) => t.id === id);
+  cached(qc).find((t) => t.id === id);
 
 export async function loaded(wrapper: Wrapper) {
   const q = renderHook(() => useTasks("p_oss"), { wrapper });
