@@ -23,7 +23,6 @@ export const keys = {
   invites: (workspaceId: string) => ["invites", workspaceId] as const,
 };
 
-/** Insert or replace by id, keeping the list in rank order. */
 /**
  * Like `upsertTask`, but keeps a cached copy at least as new as `task`. For
  * server responses, which can land after an event that carried a later write.
@@ -34,6 +33,7 @@ export function upsertFresh(list: Task[] | undefined, task: Task): Task[] {
   return upsertTask(list, task);
 }
 
+/** Insert or replace by id, keeping the list in rank order. */
 export function upsertTask(list: Task[] | undefined, task: Task): Task[] {
   if (!list) return [task];
   const next = list.some((t) => t.id === task.id)
@@ -63,16 +63,6 @@ export function upsertLabel(list: Label[] | undefined, label: Label) {
 export function upsertInvite(list: Invite[] | undefined, invite: Invite) {
   if (!list) return [invite];
   return list.some((i) => i.id === invite.id) ? list : [...list, invite];
-}
-
-/**
- * True when the cached copy of the task is at least as new as the event.
- * Transports may deliver late or out of order; applying such an event would
- * roll the board back to an older state (ADR 0003).
- */
-function isStale(list: Task[] | undefined, taskId: string, version: number) {
-  const cached = list?.find((t) => t.id === taskId);
-  return cached !== undefined && version <= cached.version;
 }
 
 /**
@@ -119,9 +109,8 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
     case "task.created": {
       const key = keys.tasks(event.task.projectId);
       const list = qc.getQueryData<Task[]>(key);
-      if (list && !isStale(list, event.task.id, event.version)) {
-        qc.setQueryData<Task[]>(key, upsertTask(list, event.task));
-      }
+      // Transports may deliver late or out of order (ADR 0003)
+      if (list) qc.setQueryData<Task[]>(key, upsertFresh(list, event.task));
       return;
     }
     case "task.updated": {
@@ -147,7 +136,9 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
     case "task.deleted": {
       const key = keys.tasks(event.projectId);
       const list = qc.getQueryData<Task[]>(key);
-      if (list && !isStale(list, event.taskId, event.version)) {
+      const cached = list?.find((t) => t.id === event.taskId);
+      // A copy newer than the delete was restored since; keep it
+      if (list && cached && event.version > cached.version) {
         qc.setQueryData<Task[]>(key, removeTask(list, event.taskId));
       }
       return;
