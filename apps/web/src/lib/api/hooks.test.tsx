@@ -9,6 +9,7 @@ import {
   useCreateTask,
   useDeleteTask,
   useMoveTask,
+  useTask,
   useTasks,
   useUpdateTask,
 } from "./hooks";
@@ -177,5 +178,50 @@ describe("optimistic mutations", () => {
     act(() => result.current.mutate(original));
     await waitFor(() => expect(find(qc, "t_oss_9")).toBeUndefined());
     await waitFor(() => expect(find(qc, "t_oss_9")).toEqual(original));
+  });
+});
+
+describe("task detail", () => {
+  it("still loads when an edit lands before the description does", async () => {
+    const { qc, wrapper } = setup();
+    await loaded(wrapper);
+    const detail = renderHook(() => useTask("t_oss_2"), { wrapper });
+    const { result } = renderHook(() => useUpdateTask("p_oss"), { wrapper });
+    act(() =>
+      result.current.mutate({ id: "t_oss_2", patch: { priority: "low" } }),
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(detail.result.current.isSuccess).toBe(true));
+    expect(find(qc, "t_oss_2")?.priority).toBe("low");
+  });
+
+  it("refetches when the panel opens again, so missed changes show", async () => {
+    const { wrapper, api } = setup(0);
+    const first = renderHook(() => useTask("t_oss_2"), { wrapper });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+    // changed while nobody listened, so no event patched the cache
+    await api.updateTask("t_oss_2", { description: "changed elsewhere" });
+    const again = renderHook(() => useTask("t_oss_2"), { wrapper });
+    await waitFor(() =>
+      expect(again.result.current.data?.description).toBe("changed elsewhere"),
+    );
+  });
+
+  it("move updates the detail too, not only its version", async () => {
+    const { qc, wrapper } = setup(0);
+    await loaded(wrapper);
+    const detail = renderHook(() => useTask("t_oss_9"), { wrapper });
+    await waitFor(() => expect(detail.result.current.isSuccess).toBe(true));
+    const { result } = renderHook(() => useMoveTask("p_oss"), { wrapper });
+    act(() =>
+      result.current.mutate({ id: "t_oss_9", status: "done", rank: "a9" }),
+    );
+    await waitFor(() => expect(find(qc, "t_oss_9")?.version).toBe(2));
+    expect(qc.getQueryData(keys.task("t_oss_9"))).toMatchObject({
+      status: "done",
+      rank: "a9",
+      version: 2,
+    });
   });
 });

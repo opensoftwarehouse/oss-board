@@ -397,7 +397,20 @@ export function TaskPanel({
               </div>
             )}
           </div>
-          {!loaded ? (
+          {!loaded && detail.isError ? (
+            <div className="flex items-center gap-3 text-[0.8125rem]">
+              <p className="text-muted-foreground">
+                {t.components.board.panel.descriptionFailed}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => detail.refetch()}
+              >
+                {t.components.board.error.retry}
+              </Button>
+            </div>
+          ) : !loaded ? (
             // Editing before the text arrives would save over it with a blank
             <p aria-busy className="text-muted-foreground text-[0.8125rem]">
               {t.components.board.panel.loadingDescription}

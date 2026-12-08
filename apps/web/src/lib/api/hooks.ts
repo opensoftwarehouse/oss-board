@@ -10,7 +10,14 @@ import { useCallback } from "react";
 import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
 import { byRank, rankAtEnd } from "@/lib/rank";
-import { keys, patchTask, removeTask, upsertLabel, upsertTask } from "./cache";
+import {
+  keys,
+  patchTask,
+  removeTask,
+  upsertFresh,
+  upsertLabel,
+  upsertTask,
+} from "./cache";
 import { useServices } from "./context";
 import type {
   CreateInviteInput,
@@ -21,6 +28,7 @@ import type {
   Role,
   Status,
   Task,
+  TaskChanges,
   TaskDetail,
   UpdateLabelInput,
   UpdateTaskInput,
@@ -75,6 +83,9 @@ export function useTask(taskId: string | undefined) {
     queryKey: keys.task(taskId ?? ""),
     queryFn: () => api.getTask(taskId as string),
     enabled: !!taskId,
+    // Events patch it only while this client is connected; opening the panel
+    // again refetches so a change missed meanwhile shows before anyone edits
+    staleTime: 0,
   });
 }
 
@@ -110,12 +121,34 @@ function fail(message: string) {
   toastManager.add({ type: "error", title: message });
 }
 
-function rollback(qc: QueryClient, projectId: string, previous?: Task) {
-  if (previous) {
-    qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-      upsertTask(list, previous),
-    );
+type Fields = TaskChanges & { description?: string };
+
+/**
+ * Undoes a failed optimistic edit, one field at a time. A field that no longer
+ * holds what the edit set was changed since by someone else (a realtime
+ * event), so it keeps their value. Restoring the whole snapshot would erase
+ * that newer change, and its event is not delivered twice.
+ */
+function undo(
+  qc: QueryClient,
+  projectId: string,
+  taskId: string,
+  applied: Fields,
+  before: Partial<TaskDetail> | undefined,
+) {
+  if (!before) return;
+  const now: Partial<TaskDetail> = {
+    ...findTask(qc, projectId, taskId),
+    ...qc.getQueryData<TaskDetail>(keys.task(taskId)),
+  };
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const reverted: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(applied)) {
+    const key = field as keyof Fields;
+    if (same(now[key], value)) reverted[key] = before[key];
   }
+  patchTask(qc, projectId, taskId, reverted as Fields);
 }
 
 /**
@@ -169,7 +202,7 @@ export function useCreateTask(project: Project | undefined) {
     },
     onSuccess: (task, _input, ctx) => {
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-        upsertTask(removeTask(list, ctx.temp.id), task),
+        upsertFresh(removeTask(list, ctx.temp.id), task),
       );
     },
     onError: (_error, _input, ctx) => {
@@ -195,24 +228,24 @@ export function useUpdateTask(projectId: string) {
     mutationFn: ({ id, patch }: { id: string; patch: UpdateTaskInput }) =>
       api.updateTask(id, patch),
     onMutate: async ({ id, patch }) => {
+      const previousDetail = qc.getQueryData<TaskDetail>(keys.task(id));
       await Promise.all([
         qc.cancelQueries({ queryKey: keys.tasks(projectId) }),
-        qc.cancelQueries({ queryKey: keys.task(id) }),
+        // Cancelling a first load would leave it pending with nothing to
+        // restart it, and the panel waiting for a description forever
+        previousDetail && qc.cancelQueries({ queryKey: keys.task(id) }),
       ]);
-      const previous = findTask(qc, projectId, id);
-      const previousDetail = qc.getQueryData<TaskDetail>(keys.task(id));
-      patchTask(qc, projectId, id, {
+      const before = { ...findTask(qc, projectId, id), ...previousDetail };
+      const applied: Fields = {
         ...patch,
         updatedAt: new Date().toISOString(),
-      });
-      return { previous, previousDetail };
+      };
+      patchTask(qc, projectId, id, applied);
+      return { before, applied };
     },
     onSuccess: (saved) => acknowledge(qc, projectId, saved),
     onError: (_error, { id }, ctx) => {
-      rollback(qc, projectId, ctx?.previous);
-      if (ctx?.previousDetail) {
-        qc.setQueryData(keys.task(id), ctx.previousDetail);
-      }
+      if (ctx) undo(qc, projectId, id, ctx.applied, ctx.before);
       fail(t.lib.toast.updateFailed);
     },
   });
@@ -234,8 +267,8 @@ export function useMoveTask(projectId: string) {
     mutationFn: ({ id, status, rank }: MoveVars & { previous?: Task }) =>
       api.moveTask(id, status, rank),
     onSuccess: (saved) => acknowledge(qc, projectId, saved),
-    onError: (_error, vars) => {
-      rollback(qc, projectId, vars.previous);
+    onError: (_error, { id, status, rank, previous }) => {
+      undo(qc, projectId, id, { status, rank }, previous);
       fail(t.lib.toast.moveFailed);
     },
   });
@@ -245,15 +278,11 @@ export function useMoveTask(projectId: string) {
     (vars: MoveVars) => {
       const previous = findTask(qc, projectId, vars.id);
       void qc.cancelQueries({ queryKey: keys.tasks(projectId) });
-      if (previous) {
-        qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-          upsertTask(list, {
-            ...previous,
-            status: vars.status,
-            rank: vars.rank,
-          }),
-        );
-      }
+      // Card and detail both, so the detail never holds a stale status
+      patchTask(qc, projectId, vars.id, {
+        status: vars.status,
+        rank: vars.rank,
+      });
       run({ ...vars, previous });
     },
     [qc, projectId, run],
@@ -275,10 +304,11 @@ export function useRestoreTask(projectId: string) {
         upsertTask(list, task),
       );
     },
-    // The restore is a new write: take the server's copy and its version
+    // The restore is a new write: take the server's copy and its version,
+    // unless an event already brought a later one
     onSuccess: (saved) => {
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-        upsertTask(list, saved),
+        upsertFresh(list, saved),
       );
     },
     onError: (_error, task) => {

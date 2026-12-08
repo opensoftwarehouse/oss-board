@@ -71,6 +71,10 @@ export default {
     write: { en: "Write", pt: "Escrever" },
     preview: { en: "Preview", pt: "Prévia" },
     loadingDescription: { en: "Loading…", pt: "Carregando…" },
+    descriptionFailed: {
+      en: "Could not load the description.",
+      pt: "Não foi possível carregar a descrição.",
+    },
     nothingToPreview: {
       en: "Nothing to preview",
       pt: "Nada para pré-visualizar",
