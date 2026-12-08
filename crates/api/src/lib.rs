@@ -1,7 +1,10 @@
+pub mod access;
 pub mod auth;
 pub mod config;
 pub mod crypto;
 pub mod error;
+pub mod rank;
+mod routes;
 
 use std::{sync::Arc, time::Duration};
 
@@ -40,6 +43,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/me", get(me))
+        .merge(routes::routes())
         // a hung query must not hold a connection forever; WebSockets get their own route later.
         // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(

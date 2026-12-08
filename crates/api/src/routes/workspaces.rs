@@ -1,0 +1,281 @@
+//! Workspaces, projects and labels.
+
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, patch},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    AppState,
+    access::{Role, any_member, id, is_unique_violation, require},
+    auth::CurrentUser,
+    error::ApiError,
+};
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/workspaces", get(list).post(create))
+        .route(
+            "/workspaces/{id}/projects",
+            get(projects).post(create_project),
+        )
+        .route("/workspaces/{id}/labels", get(labels).post(create_label))
+        .route("/labels/{id}", patch(update_label))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Workspace {
+    id: Uuid,
+    slug: String,
+    name: String,
+    created_at: DateTime<Utc>,
+}
+
+async fn list(
+    State(s): State<AppState>,
+    user: CurrentUser,
+) -> Result<Json<Vec<Workspace>>, ApiError> {
+    let rows = sqlx::query_as(
+        "SELECT w.id, w.slug, w.name, w.created_at FROM workspaces w
+         JOIN memberships m ON m.workspace_id = w.id AND m.user_id = $1
+         ORDER BY w.created_at",
+    )
+    .bind(&user.id)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+struct NewWorkspace {
+    name: String,
+    slug: String,
+}
+
+async fn create(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Json(input): Json<NewWorkspace>,
+) -> Result<Json<Workspace>, ApiError> {
+    if let Some(list) = &s.signup_allowlist
+        && !list.contains(&user.handle.to_lowercase())
+    {
+        return Err(ApiError::forbidden(
+            "This server only lets invited people create workspaces",
+        ));
+    }
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::invalid("A workspace needs a name"));
+    }
+    let slug_ok = input.slug.len() <= 40
+        && input
+            .slug
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && input
+            .slug
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !slug_ok {
+        return Err(ApiError::invalid("Use lowercase letters, digits, -"));
+    }
+    let mut tx = s.db.begin().await?;
+    let workspace: Workspace = sqlx::query_as(
+        "INSERT INTO workspaces (slug, name) VALUES ($1, $2) RETURNING id, slug, name, created_at",
+    )
+    .bind(&input.slug)
+    .bind(name)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_unique_violation(&e) {
+            ApiError::conflict("taken", "That URL is taken")
+        } else {
+            e.into()
+        }
+    })?;
+    sqlx::query("INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, 'owner')")
+        .bind(workspace.id)
+        .bind(&user.id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(workspace))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    id: Uuid,
+    workspace_id: Uuid,
+    key: String,
+    slug: String,
+    name: String,
+}
+
+async fn projects(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(ws): Path<String>,
+) -> Result<Json<Vec<Project>>, ApiError> {
+    let ws = id(&ws)?;
+    require(&s.db, ws, &user.id, any_member).await?;
+    let rows = sqlx::query_as(
+        "SELECT id, workspace_id, key, lower(key) AS slug, name FROM projects
+         WHERE workspace_id = $1 ORDER BY created_at",
+    )
+    .bind(ws)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+struct NewProject {
+    name: String,
+    key: String,
+}
+
+async fn create_project(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(ws): Path<String>,
+    Json(input): Json<NewProject>,
+) -> Result<Json<Project>, ApiError> {
+    let ws = id(&ws)?;
+    require(&s.db, ws, &user.id, Role::manage_projects).await?;
+    let name = input.name.trim();
+    let key = input.key.trim().to_uppercase();
+    if name.is_empty() {
+        return Err(ApiError::invalid("A project needs a name"));
+    }
+    let key_ok = (2..=10).contains(&key.len())
+        && key.starts_with(|c: char| c.is_ascii_uppercase())
+        && key
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    if !key_ok {
+        return Err(ApiError::invalid("Use 2 to 10 letters or digits"));
+    }
+    let project = sqlx::query_as(
+        "INSERT INTO projects (workspace_id, key, name) VALUES ($1, $2, $3)
+         RETURNING id, workspace_id, key, lower(key) AS slug, name",
+    )
+    .bind(ws)
+    .bind(&key)
+    .bind(name)
+    .fetch_one(&s.db)
+    .await
+    .map_err(|e| {
+        if is_unique_violation(&e) {
+            ApiError::conflict("taken", format!("Key {key} is taken"))
+        } else {
+            e.into()
+        }
+    })?;
+    Ok(Json(project))
+}
+
+const LABEL_COLORS: [&str; 9] = [
+    "gray", "red", "orange", "yellow", "green", "teal", "blue", "violet", "pink",
+];
+
+#[derive(Serialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Label {
+    id: Uuid,
+    workspace_id: Uuid,
+    name: String,
+    color: String,
+}
+
+async fn labels(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(ws): Path<String>,
+) -> Result<Json<Vec<Label>>, ApiError> {
+    let ws = id(&ws)?;
+    require(&s.db, ws, &user.id, any_member).await?;
+    let rows = sqlx::query_as(
+        "SELECT id, workspace_id, name, color FROM labels WHERE workspace_id = $1 ORDER BY name",
+    )
+    .bind(ws)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows))
+}
+
+#[derive(Deserialize)]
+struct LabelInput {
+    name: Option<String>,
+    color: Option<String>,
+}
+
+fn check_color(color: &Option<String>) -> Result<(), ApiError> {
+    match color {
+        Some(c) if !LABEL_COLORS.contains(&c.as_str()) => Err(ApiError::invalid("Unknown colour")),
+        _ => Ok(()),
+    }
+}
+
+async fn create_label(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(ws): Path<String>,
+    Json(input): Json<LabelInput>,
+) -> Result<Json<Label>, ApiError> {
+    let ws = id(&ws)?;
+    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    let name = input.name.as_deref().map(str::trim).unwrap_or_default();
+    if name.is_empty() {
+        return Err(ApiError::invalid("A label needs a name"));
+    }
+    check_color(&input.color)?;
+    let label = sqlx::query_as(
+        "INSERT INTO labels (workspace_id, name, color) VALUES ($1, $2, $3)
+         RETURNING id, workspace_id, name, color",
+    )
+    .bind(ws)
+    .bind(name)
+    .bind(input.color.as_deref().unwrap_or("gray"))
+    .fetch_one(&s.db)
+    .await?;
+    Ok(Json(label))
+}
+
+async fn update_label(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(label): Path<String>,
+    Json(input): Json<LabelInput>,
+) -> Result<Json<Label>, ApiError> {
+    let label = id(&label)?;
+    let ws: Option<(Uuid,)> = sqlx::query_as("SELECT workspace_id FROM labels WHERE id = $1")
+        .bind(label)
+        .fetch_optional(&s.db)
+        .await?;
+    let (ws,) = ws.ok_or_else(|| ApiError::not_found("Label not found"))?;
+    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    let name = input.name.as_deref().map(str::trim);
+    if name == Some("") {
+        return Err(ApiError::invalid("A label needs a name"));
+    }
+    check_color(&input.color)?;
+    let label = sqlx::query_as(
+        "UPDATE labels SET name = coalesce($2, name), color = coalesce($3, color) WHERE id = $1
+         RETURNING id, workspace_id, name, color",
+    )
+    .bind(label)
+    .bind(name)
+    .bind(&input.color)
+    .fetch_one(&s.db)
+    .await?;
+    Ok(Json(label))
+}

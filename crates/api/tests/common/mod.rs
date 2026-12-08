@@ -77,7 +77,10 @@ pub fn token_for(id: &str, handle: &str) -> String {
 }
 
 pub fn sign(id: &str, handle: &str, ttl_secs: i64, issuer: &str) -> String {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
     let claims = Claims {
         sub: id.into(),
         name: handle.into(),

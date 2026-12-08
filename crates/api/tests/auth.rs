@@ -42,6 +42,13 @@ async fn expired_or_foreign_tokens_are_refused(db: PgPool) {
 
 #[sqlx::test]
 async fn an_unreachable_jwks_refuses_instead_of_failing(db: PgPool) {
-    let (status, _) = call(&state(db), "GET", "/me", Some(&token_for("u1", "luan")), None).await;
+    let (status, _) = call(
+        &state(db),
+        "GET",
+        "/me",
+        Some(&token_for("u1", "luan")),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
