@@ -25,7 +25,9 @@ Status: done except migrations, which start with the schema in phase 1.
 
 ## Phase 1 — Schema
 
-`workspaces`, `memberships`, `invites`, `projects`, `tasks`, `labels`, `task_labels`, `access_tokens`. Users come from Better Auth (ADR 0018); our tables reference its user id.
+Status: done (`crates/api/migrations/0001_schema.sql`, applied at boot).
+
+`users`, `workspaces`, `memberships`, `invites`, `projects`, `tasks`, `labels`, `task_labels`, `access_tokens`. Users come from Better Auth (ADR 0018). `users` mirrors the name, handle and avatar from the verified token's claims, so member lists never read Better Auth's tables. It keeps no email.
 
 - `tasks.rank` uses `COLLATE "C"`: fractional-index keys compare byte by byte, and the default collation would reorder cards (ADR 0006).
 - `tasks.number` comes from a counter on the project, bumped with `UPDATE … RETURNING` in the same transaction as the insert. `max() + 1` hands out duplicates under concurrent creates.

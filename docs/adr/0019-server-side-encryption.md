@@ -13,6 +13,7 @@ Everything is server side, in three layers:
 
 1. **Always on:** TLS in transit and Neon's disk encryption.
 2. **Secrets are hashed, never encrypted:** session tokens, PATs and invite tokens are stored as hashes. Nobody needs to read them back.
+   - Amendment (2026-12-08): an invite keeps an encrypted copy of its token next to the hash, so an admin can copy a pending link again. Lookups still go through the hash, and the copy uses the same column encryption as private fields.
 3. **Private fields are encrypted per column** by the Rust API before they reach Postgres:
    - AES-256-GCM from a vetted crate (RustCrypto `aes-gcm`), never hand-rolled.
    - Fresh random 96-bit nonce per value. NIST caps that at 2^32 encryptions per key; rotating the key (a new active id in `DATA_KEYS`) resets the count long before a team our size gets near it.

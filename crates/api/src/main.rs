@@ -33,6 +33,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let db = pool(&config.database_url)?;
+    // the schema must match the code before the first request; a database that
+    // is down here stops the boot, and the host's restart policy tries again
+    if let Err(e) = sqlx::migrate!().run(&db).await {
+        eprintln!("api: migrations failed: {e}");
+        std::process::exit(1);
+    }
     let state = AppState {
         db,
         keys: Arc::new(config.keys),
