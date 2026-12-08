@@ -6,6 +6,8 @@ How we go from the backend-free demo (ADR 0012) to the real thing. Each phase en
 
 The mock defines what the API serves (`apps/web/src/lib/api/client.ts`), so mistakes there become mistakes in Rust.
 
+Status: done. The four points below are what changed, kept as the reason for the shapes Rust must serve.
+
 1. **Realtime events match ADR 0003.** Today `RealtimeEvent` has no `id`, `version` or `actorId`. Without `version` a late event overwrites newer data; without `id` there is no dedupe. Add them to the envelope and make the cache patches ignore stale versions.
 2. **Restore by id.** `restoreTask(task)` sends the whole task back and the mock stores it as is. A real server cannot trust a client-sent id, number, rank and dates. Use a soft delete (`deleted_at`) and `POST /tasks/:id/restore` with no body.
 3. **Missing routes** in `ApiClient`: create workspace, create project, accept invite, list/create/revoke PATs.
