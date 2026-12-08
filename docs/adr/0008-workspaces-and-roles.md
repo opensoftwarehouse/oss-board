@@ -21,7 +21,10 @@ User ──< Membership(role) >── Workspace ──< Project ──< Task
 | `member` | create, edit, move, assign, delete tasks |
 | `viewer` | read only |
 
-- **Invites:** expiring link (pick the role) or GitHub @handle. Optional auto-join for members of a given GitHub org.
+- **Invites:** a link (pick the role) or a GitHub @handle. Optional auto-join for members of a given GitHub org.
+  - A link expires after 1 day, 7 days (default), 30 days or never, and allows 1, 10, 30 or unlimited (default) joins. The client sends hours, not a date, so the server's clock sets `expiresAt`.
+  - A link that reaches its limit is deleted; an expired one answers `410 expired` and drops out of the pending list. Opening a link you already joined through does not count as a use.
+  - A GitHub invite is single-use and never expires; it is used up when that person opens it, even if they were already a member.
 - **Instance guard (self-hosting):** `SIGNUP_ALLOWLIST` env (GitHub users/orgs) decides who may create workspaces on a server, so strangers cannot fill ours.
 - Permissions are checked in one place in the API (a `require_role(workspace, min_role)` guard), never in the UI alone. The UI only hides what you cannot do.
 
