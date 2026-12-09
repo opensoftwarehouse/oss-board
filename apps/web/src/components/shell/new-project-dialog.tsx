@@ -1,7 +1,10 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ProjectGlyph } from "@/components/project-glyph";
+import { DitherScene } from "@/components/scene/dither-scene";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -88,20 +91,33 @@ export function NewProjectDialog({
       // clear once closed, so the fields do not empty during the exit fade
       onOpenChangeComplete={(isOpen) => !isOpen && reset()}
     >
-      <DialogPopup>
+      <DialogPopup className="overflow-hidden">
         <Form errors={errors} onFormSubmit={submit} className="gap-0">
-          <DialogHeader>
-            <DialogTitle>{L.title}</DialogTitle>
-            <DialogDescription>{L.lead}</DialogDescription>
+          <DialogHeader className="relative overflow-hidden border-b pt-8">
+            {/* the settings pages' living field, so the dialog reads as the app's */}
+            <DitherScene
+              className="settings-head__field"
+              scenes={["topo", "signal"]}
+              cell={3}
+              fps={8}
+              mask="none"
+            />
+            <DialogTitle className="display relative text-3xl font-medium">
+              {L.title}
+            </DialogTitle>
+            <DialogDescription className="relative">{L.lead}</DialogDescription>
           </DialogHeader>
-          <DialogPanel className="flex flex-col gap-5">
+          <DialogPanel className="flex flex-col gap-5 pt-6">
             <Field name="name">
-              <FieldLabel>{L.name}</FieldLabel>
+              <FieldLabel className="tag text-muted-foreground">
+                {L.name}
+              </FieldLabel>
               <Input
                 required
                 autoFocus
                 maxLength={80}
                 enterKeyHint="next"
+                placeholder={L.namePlaceholder}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -115,23 +131,46 @@ export function NewProjectDialog({
                   : null
               }
             >
-              <FieldLabel>{L.key}</FieldLabel>
-              <Input
-                required
-                pattern={KEY_PATTERN}
-                maxLength={10}
-                autoComplete="off"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="done"
-                className="font-mono uppercase"
-                value={shownKey}
-                onChange={(e) => setKey(e.target.value.toUpperCase())}
-              />
-              <FieldDescription>{L.keyHint}</FieldDescription>
+              <FieldLabel className="tag text-muted-foreground">
+                {L.key}
+              </FieldLabel>
+              <div className="flex items-center gap-3">
+                <div className="w-32 shrink-0">
+                  <Input
+                    required
+                    pattern={KEY_PATTERN}
+                    maxLength={10}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="done"
+                    className="font-mono uppercase"
+                    placeholder={L.keyPlaceholder}
+                    value={shownKey}
+                    onChange={(e) => setKey(e.target.value.toUpperCase())}
+                  />
+                </div>
+                <FieldDescription>{L.keyHint}</FieldDescription>
+              </div>
               <FieldError />
             </Field>
+
+            {/* what the sidebar and the first card will show; decorative */}
+            <div
+              aria-hidden
+              className="bg-foreground/4 flex items-center gap-3 rounded-xl px-3 py-2.5"
+            >
+              <ProjectGlyph projectKey={shownKey || "?"} />
+              <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
+                {name.trim() || L.previewName}
+              </span>
+              <span className="tag text-muted-foreground">{L.preview}</span>
+              <span className="num bg-foreground/8 rounded-md px-1.5 py-0.5 text-[0.6875rem]">
+                {(shownKey || "KEY").toUpperCase()}-1
+              </span>
+            </div>
+
             {formError && (
               <p
                 role="alert"
@@ -147,6 +186,7 @@ export function NewProjectDialog({
             </DialogClose>
             <Button type="submit" loading={create.isPending}>
               {L.create}
+              <ArrowRight />
             </Button>
           </DialogFooter>
         </Form>

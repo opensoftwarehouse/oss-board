@@ -63,7 +63,9 @@ export function NewWorkspaceForm() {
         </div>
         <Form errors={errors} onFormSubmit={submit} className="gap-6">
           <Field name="name">
-            <FieldLabel className="tag text-muted-foreground">{L.name}</FieldLabel>
+            <FieldLabel className="tag text-muted-foreground">
+              {L.name}
+            </FieldLabel>
             <Input
               required
               autoFocus
@@ -86,7 +88,9 @@ export function NewWorkspaceForm() {
                 : null
             }
           >
-            <FieldLabel className="tag text-muted-foreground">{L.slug}</FieldLabel>
+            <FieldLabel className="tag text-muted-foreground">
+              {L.slug}
+            </FieldLabel>
             <Input
               required
               size="lg"

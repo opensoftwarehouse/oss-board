@@ -26,7 +26,11 @@ export default {
       pt: "A chave vem antes de cada tarefa, como OSS-12.",
     },
     name: { en: "Name", pt: "Nome" },
+    namePlaceholder: { en: "Mobile app", pt: "App mobile" },
     key: { en: "Key", pt: "Chave" },
+    keyPlaceholder: { en: "MOB", pt: "APP" },
+    preview: { en: "First task", pt: "Primeira tarefa" },
+    previewName: { en: "Untitled project", pt: "Projeto sem nome" },
     keyHint: {
       en: "2 to 10 letters or digits, starting with a letter.",
       pt: "2 a 10 letras ou números, começando com letra.",
