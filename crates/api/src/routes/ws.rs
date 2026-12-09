@@ -3,7 +3,13 @@
 //! Client to server, JSON text frames:
 //! - `{"type":"auth","token":"…","clientId":"…"}`, first and only once;
 //! - `{"type":"subscribe","topic":"project:<id>"}` and `unsubscribe`;
-//! - `{"type":"pong"}`, the answer to a ping.
+//! - `{"type":"pong"}`, the answer to a ping;
+//! - `{"type":"presence","topic":"project:<id>","state":…}`: where this tab's
+//!   pointer is, relayed to the topic's other sockets and never stored;
+//!   `state: null` says it left (ADR 0023);
+//! - `{"type":"signal","to":"<clientId>","topic":…,"data":…}`: a WebRTC
+//!   offer, answer or candidate for one peer, so LAN peers can connect
+//!   directly (ADR 0023).
 //!
 //! Server to client:
 //! - `{"type":"ready"}` once the token is accepted;
@@ -12,7 +18,10 @@
 //! - `{"type":"event","topic":…,"event":…}`;
 //! - `{"type":"refused","topic":…}` for a topic the caller may not read;
 //! - `{"type":"resync"}` when events were dropped: refetch what is shown;
-//! - `{"type":"ping"}` every 25 s; either side drops a silent connection.
+//! - `{"type":"ping"}` every 25 s; either side drops a silent connection;
+//! - `{"type":"presence","topic":…,"from":{clientId,userId,name,handle,avatarUrl},"state":…}`
+//!   and `{"type":"signal","from":{…},"topic":…,"data":…}`: `from` is the
+//!   server's, so nobody can speak as someone else.
 //!
 //! The server closes every socket after `SESSION`, so the client signs in
 //! again and each topic is re-checked: a revoked token or a removed member
@@ -65,6 +74,9 @@ const PING_EVERY: Duration = Duration::from_secs(25);
 /// Nothing from the client for this long: the connection is dead (sleep, NAT).
 const SILENT_FOR: Duration = Duration::from_secs(60);
 const SESSION: Duration = Duration::from_secs(10 * 60);
+/// Presence and signal messages a socket may send per second; a pointer sends
+/// at most one per frame, throttled to ~30 by the client. Extras are dropped.
+const MAX_PRESENCE_PER_SECOND: u32 = 40;
 
 /// Close codes. 4000–4999 belong to applications; the client reconnects
 /// after any of them, with a fresh token after 4401.
@@ -99,6 +111,15 @@ enum ClientMessage {
         topic: String,
     },
     Pong,
+    Presence {
+        topic: String,
+        state: serde_json::Value,
+    },
+    Signal {
+        to: String,
+        topic: String,
+        data: serde_json::Value,
+    },
 }
 
 fn parse(message: &Message) -> Option<ClientMessage> {
@@ -155,6 +176,71 @@ async fn sign_in(
     Ok((user, client_id))
 }
 
+/// What a lagging forwarder does: data topics ask the client to refetch,
+/// presence just carries on, since the next pointer update replaces the lost one.
+#[derive(Clone, Copy)]
+enum OnLag {
+    Resync,
+    Skip,
+}
+
+/// The broadcast channel carrying a project topic's presence.
+fn presence_topic(topic: &str) -> String {
+    format!("presence:{topic}")
+}
+
+fn signal_topic(client_id: &str) -> String {
+    format!("signal:{client_id}")
+}
+
+/// Tells the other sockets this tab left each board it was on, however the
+/// socket ends: closed, dropped, timed out or refused.
+struct Leaver {
+    state: AppState,
+    from: serde_json::Value,
+    client_id: Option<String>,
+    boards: std::collections::HashSet<String>,
+}
+
+impl Leaver {
+    fn left(&self, topic: &str) {
+        let message =
+            json!({ "type": "presence", "topic": topic, "from": self.from, "state": null });
+        self.state.realtime.publish(
+            &presence_topic(topic),
+            Delivery {
+                origin: self.client_id.clone(),
+                message: message.to_string(),
+            },
+        );
+    }
+}
+
+impl Drop for Leaver {
+    fn drop(&mut self) {
+        for topic in &self.boards {
+            self.left(topic);
+        }
+    }
+}
+
+/// A fixed one-second window: cheap, and enough to stop a flood.
+struct Budget {
+    window: Instant,
+    used: u32,
+}
+
+impl Budget {
+    fn take(&mut self) -> bool {
+        if self.window.elapsed() >= Duration::from_secs(1) {
+            self.window = Instant::now();
+            self.used = 0;
+        }
+        self.used += 1;
+        self.used <= MAX_PRESENCE_PER_SECOND
+    }
+}
+
 async fn serve(mut socket: WebSocket, state: AppState) {
     let (user, client_id) =
         match tokio::time::timeout(AUTH_WITHIN, sign_in(&mut socket, &state)).await {
@@ -169,6 +255,30 @@ async fn serve(mut socket: WebSocket, state: AppState) {
 
     let (out, mut queue) = mpsc::channel::<String>(QUEUE);
     let mut forwarders = Forwarders::default();
+    // who this tab is, as the server knows it: what peers see on presence
+    let from = json!({
+        "clientId": client_id,
+        "userId": user.id,
+        "name": user.name,
+        "handle": user.handle,
+        "avatarUrl": user.avatar_url,
+    });
+    let mut leaver = Leaver {
+        state: state.clone(),
+        from: from.clone(),
+        client_id: client_id.clone(),
+        boards: Default::default(),
+    };
+    let mut budget = Budget {
+        window: Instant::now(),
+        used: 0,
+    };
+    // WebRTC offers and answers addressed to this tab; only a tab with an id can get them
+    if let Some(id) = &client_id {
+        let key = signal_topic(id);
+        let task = forward(&state, &key, None, out.clone(), OnLag::Skip);
+        forwarders.0.insert(key, task);
+    }
     let mut subscribes = 0;
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let mut heard = Instant::now();
@@ -209,20 +319,56 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                             }
                             continue;
                         };
+                        if key.starts_with("project:") && client_id.is_some() {
+                            forwarders.0.entry(presence_topic(&key)).or_insert_with_key(|p| {
+                                forward(&state, p, client_id.clone(), out.clone(), OnLag::Skip)
+                            });
+                            leaver.boards.insert(key.clone());
+                        }
                         forwarders
                             .0
                             .entry(key)
-                            .or_insert_with_key(|key| forward(&state, key, client_id.clone(), out.clone()));
+                            .or_insert_with_key(|key| forward(&state, key, client_id.clone(), out.clone(), OnLag::Resync));
                         // the forwarder listens from here on, so a refetch now misses nothing
                         if !send(&mut socket, json!({ "type": "subscribed", "topic": topic })).await {
                             return;
                         }
                     }
                     Some(ClientMessage::Unsubscribe { topic }) => {
-                        let task = canonical(&topic).and_then(|key| forwarders.0.remove(&key));
-                        if let Some(task) = task {
-                            task.abort();
+                        let Some(key) = canonical(&topic) else { continue };
+                        for k in [presence_topic(&key), key.clone()] {
+                            if let Some(task) = forwarders.0.remove(&k) {
+                                task.abort();
+                            }
                         }
+                        if leaver.boards.remove(&key) {
+                            leaver.left(&key);
+                        }
+                    }
+                    Some(ClientMessage::Presence { topic, state: pointer }) => {
+                        // only on a board this socket was let into, and never stored
+                        let Some(key) = canonical(&topic).filter(|k| leaver.boards.contains(k)) else { continue };
+                        if !budget.take() {
+                            continue;
+                        }
+                        let message = json!({ "type": "presence", "topic": key, "from": from, "state": pointer });
+                        state.realtime.publish(
+                            &presence_topic(&key),
+                            Delivery { origin: client_id.clone(), message: message.to_string() },
+                        );
+                    }
+                    Some(ClientMessage::Signal { to, topic, data }) => {
+                        // a peer is found through presence on a shared board, so the
+                        // sender must be on that board too; the receiver checks `from`
+                        let Some(key) = canonical(&topic).filter(|k| leaver.boards.contains(k)) else { continue };
+                        if to.is_empty() || to.len() > MAX_CLIENT_ID || !budget.take() {
+                            continue;
+                        }
+                        let message = json!({ "type": "signal", "topic": key, "from": from, "data": data });
+                        state.realtime.publish(
+                            &signal_topic(&to),
+                            Delivery { origin: None, message: message.to_string() },
+                        );
                     }
                     // a second auth or garbage: the client is not ours or is broken
                     _ => return close(socket, CLOSE_BAD_MESSAGE, "unexpected message").await,
@@ -254,6 +400,7 @@ fn forward(
     topic: &str,
     client_id: Option<String>,
     out: mpsc::Sender<String>,
+    on_lag: OnLag,
 ) -> JoinHandle<()> {
     let mut events = state.realtime.subscribe(topic);
     tokio::spawn(async move {
@@ -261,8 +408,11 @@ fn forward(
             let text = match events.recv().await {
                 Ok(delivery) if echo(&delivery, client_id.as_deref()) => continue,
                 Ok(delivery) => delivery.message.clone(),
-                // the client missed events; only a refetch can repair its view
-                Err(RecvError::Lagged(_)) => json!({ "type": "resync" }).to_string(),
+                Err(RecvError::Lagged(_)) => match on_lag {
+                    // the client missed events; only a refetch can repair its view
+                    OnLag::Resync => json!({ "type": "resync" }).to_string(),
+                    OnLag::Skip => continue,
+                },
                 Err(RecvError::Closed) => return,
             };
             if out.send(text).await.is_err() {

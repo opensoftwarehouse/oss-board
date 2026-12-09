@@ -431,3 +431,123 @@ async fn workspace_writes_reach_the_workspace_topic(db: PgPool) {
         ]
     );
 }
+
+/// A second person in the world's workspace, signed in.
+async fn teammate(w: &World) -> String {
+    let token = token_for("u_luan", "luan");
+    call(&w.app, "GET", "/me", Some(&token), None).await;
+    sqlx::query("INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1::uuid, 'u_luan', 'member')")
+        .bind(&w.workspace)
+        .execute(&w.app.db)
+        .await
+        .unwrap();
+    token
+}
+
+#[sqlx::test]
+async fn presence_reaches_the_board_s_other_tabs_as_the_server_names_them(db: PgPool) {
+    let w = world(db).await;
+    let luan = teammate(&w).await;
+    let topic = format!("project:{}", w.project);
+    let (mut mine, _) = listen(&w, &w.owner, "tab-a", &topic).await;
+    let (mut theirs, _) = listen(&w, &luan, "tab-b", &topic).await;
+
+    let pointer = json!({ "anchor": { "task": "t1" }, "fx": 0.4, "fy": 0.6, "name": "Not Luan" });
+    send(
+        &mut mine,
+        json!({ "type": "presence", "topic": topic, "state": pointer }),
+    )
+    .await;
+    let seen = next(&mut theirs).await.expect("presence");
+    assert_eq!(seen["type"], "presence");
+    assert_eq!(seen["state"], pointer);
+    // who it is comes from the server, whatever the state claims
+    assert_eq!(seen["from"]["handle"], "di0rio");
+    assert_eq!(seen["from"]["clientId"], "tab-a");
+    // never echoed to the tab that moved
+    assert_eq!(next(&mut mine).await, None);
+
+    // leaving the board tells the others
+    send(
+        &mut theirs,
+        json!({ "type": "unsubscribe", "topic": topic }),
+    )
+    .await;
+    let left = next(&mut mine).await.expect("left");
+    assert_eq!(left["from"]["clientId"], "tab-b");
+    assert_eq!(left["state"], Value::Null);
+}
+
+#[sqlx::test]
+async fn a_closed_socket_leaves_every_board_it_was_on(db: PgPool) {
+    let w = world(db).await;
+    let luan = teammate(&w).await;
+    let topic = format!("project:{}", w.project);
+    let (mut mine, _) = listen(&w, &w.owner, "tab-a", &topic).await;
+    let (theirs, _) = listen(&w, &luan, "tab-b", &topic).await;
+    drop(theirs);
+    let left = next(&mut mine).await.expect("left");
+    assert_eq!(left["from"]["handle"], "luan");
+    assert_eq!(left["state"], Value::Null);
+}
+
+#[sqlx::test]
+async fn presence_needs_the_board_and_signals_reach_one_tab(db: PgPool) {
+    let w = world(db).await;
+    let luan = teammate(&w).await;
+    let topic = format!("project:{}", w.project);
+    let (mut theirs, _) = listen(&w, &luan, "tab-b", &topic).await;
+    let mut outsider = signed_in(&w, &w.owner, "tab-x").await;
+    // not subscribed to the board: nothing is relayed
+    send(
+        &mut outsider,
+        json!({ "type": "presence", "topic": topic, "state": {} }),
+    )
+    .await;
+    send(
+        &mut outsider,
+        json!({ "type": "signal", "to": "tab-b", "topic": topic, "data": {} }),
+    )
+    .await;
+    assert_eq!(next(&mut theirs).await, None);
+
+    let (mut mine, _) = listen(&w, &w.owner, "tab-a", &topic).await;
+    let offer = json!({ "sdp": { "type": "offer", "sdp": "v=0" } });
+    send(
+        &mut mine,
+        json!({ "type": "signal", "to": "tab-b", "topic": topic, "data": offer }),
+    )
+    .await;
+    let signal = next(&mut theirs).await.expect("signal");
+    assert_eq!(signal["type"], "signal");
+    assert_eq!(signal["data"], offer);
+    assert_eq!(signal["from"]["clientId"], "tab-a");
+}
+
+#[sqlx::test]
+async fn a_person_keeps_the_cursor_skin_they_pick(db: PgPool) {
+    let w = world(db).await;
+    let (_, me) = call(&w.app, "GET", "/me", Some(&w.owner), None).await;
+    assert_eq!(me["cursor"], Value::Null);
+    let skin = json!({ "color": "teal", "shape": "ring", "size": "l" });
+    let (status, _) = call(
+        &w.app,
+        "PATCH",
+        "/me/cursor",
+        Some(&w.owner),
+        Some(skin.clone()),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (_, me) = call(&w.app, "GET", "/me", Some(&w.owner), None).await;
+    assert_eq!(me["cursor"], skin);
+    let (status, _) = call(
+        &w.app,
+        "PATCH",
+        "/me/cursor",
+        Some(&w.owner),
+        Some(json!({ "color": "#f00", "shape": "ring", "size": "l" })),
+    )
+    .await;
+    assert_eq!(status, 422);
+}

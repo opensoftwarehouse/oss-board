@@ -75,9 +75,17 @@ pub fn router(state: AppState) -> Router {
         )
 }
 
-/// GET /me: the signed-in user, as the token and the users row describe them.
-async fn me(user: auth::CurrentUser) -> Json<auth::CurrentUser> {
-    Json(user)
+/// GET /me: the signed-in user, as the token and the users row describe
+/// them, plus their cursor skin (null until they pick one).
+async fn me(State(s): State<AppState>, user: auth::CurrentUser) -> Result<Json<Value>, ApiError> {
+    let (cursor,): (Option<Value>,) = sqlx::query_as("SELECT cursor FROM users WHERE id = $1")
+        .bind(&user.id)
+        .fetch_optional(&s.db)
+        .await?
+        .unwrap_or((None,));
+    let mut body = serde_json::to_value(&user).unwrap_or_default();
+    body["cursor"] = cursor.unwrap_or(Value::Null);
+    Ok(Json(body))
 }
 
 /// Up and able to reach the database: what a deploy health check needs.
