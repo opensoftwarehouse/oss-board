@@ -17,6 +17,8 @@ export default defineConfig({
     // Production build: what ships is what is tested
     command: `bun run build && bun run start --port ${port}`,
     url: `http://localhost:${port}/login`,
+    // the specs drive the demo; a developer's .env.local may point at the API
+    env: { NEXT_PUBLIC_DATA_SOURCE: "demo" },
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
   },
