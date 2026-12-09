@@ -18,7 +18,11 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jw
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, RwLock};
 
-use crate::{AppState, access::hash_secret, error::ApiError};
+use crate::{
+    AppState,
+    access::{hash_secret, is_unique_violation},
+    error::ApiError,
+};
 
 /// What `new_secret` puts in front of every access token.
 const PAT_PREFIX: &str = "oss_";
@@ -175,8 +179,40 @@ pub async fn authenticate(
         return from_access_token(token, method, path, state).await;
     }
     let claims = state.auth.verify(token).await?;
-    // writes only when something changed, so a steady user costs one read
-    let user = sqlx::query_as::<_, CurrentUser>(
+    let user = match upsert_user(&claims, state).await {
+        // GitHub handles move: someone renamed, and this user took the old
+        // login while a row here still holds it. Free it and try again; that
+        // row gets its new handle back when its owner next signs in. `~` is
+        // not allowed in a GitHub login, so the placeholder matches no invite.
+        Err(e) if is_unique_violation(&e) => {
+            sqlx::query(
+                "UPDATE users SET handle = '~' || id, updated_at = now()
+                 WHERE lower(handle) = lower($1) AND id <> $2",
+            )
+            .bind(&claims.handle)
+            .bind(&claims.sub)
+            .execute(&state.db)
+            .await?;
+            upsert_user(&claims, state).await?
+        }
+        other => other?,
+    };
+    Ok(user.unwrap_or(CurrentUser {
+        id: claims.sub,
+        name: claims.name,
+        handle: claims.handle,
+        avatar_url: claims.image,
+        via_token: false,
+    }))
+}
+
+/// Keeps the `users` row in step with the token. Writes only when something
+/// changed, so a steady user costs one read; None means nothing changed.
+async fn upsert_user(
+    claims: &Claims,
+    state: &AppState,
+) -> Result<Option<CurrentUser>, sqlx::Error> {
+    sqlx::query_as::<_, CurrentUser>(
         "INSERT INTO users (id, name, handle, avatar_url) VALUES ($1, $2, $3, $4)
              ON CONFLICT (id) DO UPDATE
                SET name = EXCLUDED.name, handle = EXCLUDED.handle,
@@ -190,14 +226,7 @@ pub async fn authenticate(
     .bind(&claims.handle)
     .bind(&claims.image)
     .fetch_optional(&state.db)
-    .await?;
-    Ok(user.unwrap_or(CurrentUser {
-        id: claims.sub,
-        name: claims.name,
-        handle: claims.handle,
-        avatar_url: claims.image,
-        via_token: false,
-    }))
+    .await
 }
 
 /// The owner of a live access token, within what its scope allows.
