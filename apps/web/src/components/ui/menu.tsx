@@ -226,6 +226,27 @@ export function MenuRadioItem({
   );
 }
 
+/**
+ * A radio item drawn as one segment of a segmented control, for short
+ * choices that sit side by side (PT · EN). The pressed segment is the mark;
+ * no check is drawn.
+ */
+export function MenuRadioSegment({
+  className,
+  ...props
+}: MenuPrimitive.RadioItem.Props): React.ReactElement {
+  return (
+    <MenuPrimitive.RadioItem
+      className={cn(
+        "text-muted-foreground data-checked:bg-background data-checked:text-foreground data-highlighted:text-foreground data-highlighted:ring-ring grid h-6 min-w-9 cursor-pointer place-items-center rounded-md px-2 text-xs font-medium uppercase outline-none data-checked:shadow-[0_1px_2px_oklch(0_0_0/0.2)] data-highlighted:ring-1",
+        className,
+      )}
+      data-slot="menu-radio-segment"
+      {...props}
+    />
+  );
+}
+
 export function MenuGroupLabel({
   className,
   inset,

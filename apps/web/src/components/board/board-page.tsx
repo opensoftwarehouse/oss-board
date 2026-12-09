@@ -23,6 +23,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Kbd } from "@/components/ui/kbd";
 import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
 import { useServices } from "@/lib/api/context";
@@ -539,9 +540,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
               <span className="text-[0.8125rem]">
                 {t.components.board.column.add}
               </span>
-              <kbd className="num text-muted-foreground text-[0.6875rem]">
-                C
-              </kbd>
+              <Kbd>C</Kbd>
             </Button>
           </div>
         )}
@@ -571,6 +570,9 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
               <EmptyContent>
                 <Button onClick={() => setComposer("backlog")}>
                   {t.components.board.column.add}
+                  <Kbd className="bg-primary-foreground/15 text-primary-foreground">
+                    C
+                  </Kbd>
                 </Button>
               </EmptyContent>
             )}

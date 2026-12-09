@@ -14,6 +14,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Kbd } from "@/components/ui/kbd";
 import {
   Menu as DropdownMenu,
   MenuItem,
@@ -43,6 +44,7 @@ import type { Locale } from "@/i18n/generated";
 import { useT } from "@/i18n/use-t";
 import { useMe, useMembers, useProjects, useWorkspaces } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
+import type { Workspace } from "@/lib/api/types";
 import { resolveShortcut } from "@/lib/board/shortcuts";
 import { whenIdle } from "@/lib/idle";
 import { useRealtimeSync } from "@/lib/realtime/sync";
@@ -169,63 +171,58 @@ export function AppShell({
     <SidebarProvider className="h-svh min-h-0">
       <Sidebar variant="inset" label={t.components.shell.navigation}>
         <SidebarHeader>
-          <div className="flex h-8 items-center justify-between px-2">
-            <Link href="/login" aria-label="OSS">
-              <Logo animate={false} className="[--h:1.25rem]" />
-            </Link>
-          </div>
           <SidebarMenu>
             <SidebarMenuItem>
-              <DropdownMenu>
-                <MenuTrigger
-                  render={<SidebarMenuButton size="lg" />}
-                  aria-label={t.components.shell.switchWorkspace}
+              {(workspaces.data?.length ?? 0) < 2 ? (
+                // one workspace: nothing to switch to, so no menu
+                <div
+                  className="flex h-12 items-center gap-2 px-2"
                   data-testid="workspace-switcher"
                 >
                   {workspace ? (
-                    <>
-                      <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">
-                        {workspace.name.slice(0, 1)}
-                      </span>
-                      <span className="grid min-w-0 flex-1 leading-tight">
-                        <span className="text-foreground truncate text-[0.8125rem] font-medium">
-                          {workspace.name}
-                        </span>
-                        <span className="num text-muted-foreground truncate text-[0.6875rem]">
-                          {workspace.slug}
-                        </span>
-                      </span>
-                    </>
+                    <WorkspaceName workspace={workspace} />
                   ) : (
                     <Skeleton className="h-4 w-28" />
                   )}
-                  <ChevronsUpDown className="text-muted-foreground size-3.5" />
-                </MenuTrigger>
-                <MenuPopup align="start" className="min-w-56">
-                  {workspaces.data?.map((w) => (
-                    <MenuItem
-                      key={w.id}
-                      render={<Link href={`/${w.slug}`} />}
-                      className={cn(
-                        w.id === workspace?.id && "bg-foreground/5",
-                      )}
-                    >
-                      <span className="bg-foreground/10 grid size-5 place-items-center rounded-md font-mono text-[0.625rem]">
-                        {w.name.slice(0, 1)}
-                      </span>
-                      {w.name}
-                    </MenuItem>
-                  ))}
-                </MenuPopup>
-              </DropdownMenu>
+                </div>
+              ) : (
+                <DropdownMenu>
+                  <MenuTrigger
+                    render={<SidebarMenuButton size="lg" />}
+                    aria-label={t.components.shell.switchWorkspace}
+                    data-testid="workspace-switcher"
+                  >
+                    {workspace ? (
+                      <WorkspaceName workspace={workspace} />
+                    ) : (
+                      <Skeleton className="h-4 w-28" />
+                    )}
+                    <ChevronsUpDown className="text-muted-foreground size-3.5" />
+                  </MenuTrigger>
+                  <MenuPopup align="start" className="min-w-56">
+                    {workspaces.data?.map((w) => (
+                      <MenuItem
+                        key={w.id}
+                        render={<Link href={`/${w.slug}`} />}
+                        className={cn(
+                          w.id === workspace?.id && "bg-foreground/5",
+                        )}
+                      >
+                        <span className="bg-foreground/10 grid size-5 place-items-center rounded-md font-mono text-[0.625rem]">
+                          {w.name.slice(0, 1)}
+                        </span>
+                        {w.name}
+                      </MenuItem>
+                    ))}
+                  </MenuPopup>
+                </DropdownMenu>
+              )}
             </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton onClick={() => setPaletteOpen(true)}>
                 <Search />
                 <span className="flex-1">{t.components.shell.search}</span>
-                <kbd className="num text-muted-foreground text-[0.6875rem]">
-                  ⌘K
-                </kbd>
+                <Kbd>⌘K</Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -352,6 +349,24 @@ export function AppShell({
         />
       )}
     </SidebarProvider>
+  );
+}
+
+function WorkspaceName({ workspace }: { workspace: Workspace }) {
+  return (
+    <>
+      <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">
+        {workspace.name.slice(0, 1)}
+      </span>
+      <span className="grid min-w-0 flex-1 leading-tight">
+        <span className="text-foreground truncate text-[0.8125rem] font-medium">
+          {workspace.name}
+        </span>
+        <span className="num text-muted-foreground truncate text-[0.6875rem]">
+          {workspace.slug}
+        </span>
+      </span>
+    </>
   );
 }
 
