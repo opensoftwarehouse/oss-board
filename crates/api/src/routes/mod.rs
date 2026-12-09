@@ -4,7 +4,7 @@ use axum::Router;
 
 use crate::AppState;
 
-mod attachments;
+pub(crate) mod attachments;
 mod cursor;
 mod members;
 mod tasks;
@@ -15,7 +15,6 @@ pub(crate) mod ws;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .merge(workspaces::routes())
-        .merge(attachments::routes())
         .merge(tasks::routes())
         .merge(members::routes())
         .merge(cursor::routes())
