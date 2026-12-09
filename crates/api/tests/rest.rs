@@ -520,6 +520,16 @@ async fn a_deleted_label_hides_and_undo_brings_back_its_tasks(db: PgPool) {
     let viewer = join(&w, "lu", "viewer").await;
     let (status, _) = call(&w.app, "DELETE", &path, Some(&viewer), None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // a deleted label cannot be put on a task, where it would hide until Undo
+    call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    let (status, _) = task(
+        &w,
+        &w.owner,
+        json!({ "title": "x", "labelIds": [label_id] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test]

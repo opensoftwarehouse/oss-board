@@ -233,7 +233,7 @@ async fn check_refs(
 ) -> Result<(), ApiError> {
     if let Some(labels) = labels.filter(|l| !l.is_empty()) {
         let (n,): (i64,) =
-            sqlx::query_as("SELECT count(*) FROM labels WHERE workspace_id = $1 AND id = ANY($2)")
+            sqlx::query_as("SELECT count(*) FROM labels WHERE workspace_id = $1 AND id = ANY($2) AND deleted_at IS NULL")
                 .bind(ws)
                 .bind(labels)
                 .fetch_one(&mut **tx)
