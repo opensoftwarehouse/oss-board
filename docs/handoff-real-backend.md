@@ -1,7 +1,6 @@
 # Handoff: real backend (branch `feat/real-backend`)
 
-Status as of 2026-12-09. This file lists what is done, how to run it, and what is left before the
-WebSocket work. Delete it once the branch is merged and the list below is empty.
+Status as of 2026-12-09. This file lists what is done, how to run it, and what is left. Delete it once the branch is merged and the list below is empty.
 
 ## Done
 
@@ -10,7 +9,8 @@ WebSocket work. Delete it once the branch is merged and the list below is empty.
 | Schema | `crates/api/migrations/0001_schema.sql`. Migrations run at boot; a failed migration exits with code 1. |
 | Sign-in | Better Auth in Next (`apps/web/src/lib/auth.ts`), GitHub provider, JWT plugin (EdDSA, 15 min). Rust verifies it against the JWKS (`crates/api/src/auth.rs`). |
 | REST, Rust | Every `ApiClient` method has a route in `crates/api/src/routes/`. Slugs that name an app route (`api`, `invite`, `login`, `new`, `start`) are refused as `taken`; a vitest fails if a new top-level route is not in that list. |
-| REST, web | `HttpApi` (`apps/web/src/lib/api/http.ts`): cached JWT, one retry on 401, then `/login?next=…`. `createApiServices()` in `context.tsx` picks it when `DATA_SOURCE === "api"`; realtime is a lone `MemoryRealtime` (no-op). Simulated agents exist in the demo only. `User` has `avatarUrl`, no email. |
+| REST, web | `HttpApi` (`apps/web/src/lib/api/http.ts`): cached JWT, one retry on 401, then `/login?next=…`. `createApiServices()` in `context.tsx` picks it when `DATA_SOURCE === "api"`. Simulated agents exist in the demo only. `User` has `avatarUrl`, no email. |
+| Realtime | `/ws` in Rust (`src/routes/ws.rs`), JWT or access token in the first message (ADR 0021); task routes publish after commit; `WebSocketRealtime` in web, through Next's `/api` rewrite. |
 | Screens | `/start`, `/new`, `/invite/[token]` (accept on click, never on load), create project (sidebar "+", admins and owners), `/[workspace]/settings/account` (profile, access tokens with a show-once secret), sign out in the user menu. |
 
 Checked: web unit tests, lint, typecheck, `next build`, the e2e suite (pinned to the demo) and `cargo test`.
@@ -49,25 +49,11 @@ bun run dev:all                          # web on :3000, api on its port from cr
 Sign in with GitHub, create a workspace, a project and a task, invite a second account, create and
 revoke an access token, sign out. Nothing here has run against a real GitHub app yet.
 
-### 2. WebSocket (phase 4): do this with the user, they want to learn it
+### 2. Realtime for the other events
 
-Do not start this alone. Notes to carry over:
-
-- The `Realtime` interface and its contract tests are the boundary (ADR 0003). The WebSocket client
-  must pass the same contract tests as `MemoryRealtime` and `BroadcastRealtime`.
-- Every event carries `id`, `actorId` and `version`. The cache already drops stale events.
-- Fan-out skips the connection that made the change. Send a client id header on mutations, so the
-  server knows which socket to skip.
-- Auth: a browser cannot set headers on a WebSocket. Send the JWT in the first message, or use a cookie.
-  Pick one and write the reason down.
-- On reconnect, refetch the open queries, because events may have been missed.
-- Rust side: Axum's `ws` feature plus one broadcast channel per workspace. Publish after the
-  transaction commits, never before.
-
-### 3. Docs to update when the WebSocket lands
-
-- README (both languages): drop "realtime between tabs is off in API mode".
-- `docs/backend-plan.md`: mark phase 4 done.
+Task events go over the WebSocket (phase 4, see `docs/backend-plan.md`). The workspace routes still
+publish nothing: `project.created`, `label.*`, `member.*`, `invite.*`. Publish them from
+`crates/api/src/routes/` after commit, on `workspace:<id>`, in the shapes `apps/web/src/lib/api/mock.ts` uses.
 
 ## Caveats
 

@@ -30,6 +30,7 @@ Proposed on 2026-12-09 (needs Luan's ok), on top of cursors:
 - **Agent cursors.** An agent has no mouse; a write made with an access token carries its token name, and clients animate a cursor to the card it touched, like the demo agents (ADR 0016) but for real actions.
 - **Cursor skins.** Each user picks a colour from the label hues (ADR 0015, legible in both themes), a shape from a fixed set of our own SVGs, and a size (S/M/L). Stored on the user, sent once when joining a board's presence topic, not with every position. The token owner picks the skin of their agent. No uploads (hosting, moderation, SVG sanitising).
 - Positions are relative to the board (a card or column plus a fraction), not screen pixels, so they land in the same place on every screen.
+- **LAN peer-to-peer for presence only.** Cursors over WebRTC between machines on one network, with the WebSocket as signalling and as the fallback when a direct connection fails. Data events never go peer to peer: the server checks permissions and assigns versions. Only after measuring cursor latency over the WebSocket; the Tauri app (ADR 0010) can discover LAN peers more easily than a browser.
 
 ## 4. Encrypting private data
 

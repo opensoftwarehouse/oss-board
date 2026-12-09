@@ -25,4 +25,5 @@ The JWT lives 15 minutes, a socket much longer. The token is checked once, at co
 ## Consequences
 
 - A membership removed while a socket is open keeps receiving events of that workspace until it reconnects. Accepted for v0; revisit by closing the member's sockets on `member.removed`.
+  - Amended 2026-12-09: the server closes every socket after 10 minutes (code 4000). The client reconnects with a current token, and each topic is checked again, so a removed member, a revoked access token or an expired JWT stops receiving within 10 minutes. A refused token closes with 4401, and the client then asks for a new token instead of reusing its cached one.
 - Access tokens (`oss_…`) can use the same first message, so bots can listen too.
