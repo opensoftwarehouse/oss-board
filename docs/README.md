@@ -38,5 +38,6 @@ Everything about how this project is built and why. Load only the file you need.
 | [0019](adr/0019-server-side-encryption.md) | Private fields encrypted per column on the server (AES-256-GCM), no E2EE, so agents keep working | Proposed |
 | [0020](adr/0020-turborepo.md) | Turborepo runs every task across the JS and Rust packages; the crate joins through a package.json that calls cargo | Accepted |
 | [0021](adr/0021-websocket-auth.md) | The WebSocket authenticates with the JWT in its first message, not a cookie (no cross-site hijacking) or the URL (logs) | Accepted |
+| [0022](adr/0022-agent-cursors.md) | Agents name themselves (`X-Agent-Name`, `X-Agent-Color`) and their writes draw a cursor, always shown with the token owner | Accepted |
 
 New ADR: copy the shape of an existing one, take the next number, add it here.

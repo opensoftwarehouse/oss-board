@@ -20,14 +20,14 @@ The domain points at whichever host wins. Postgres stays on Neon (free) in every
 
 Settled by [ADR 0018](adr/0018-auth-better-auth.md): Better Auth in the web app, the Rust API verifies its JWTs. Numbers below are kept so existing links still work.
 
-## 3. Live cursors / presence (Luan decides)
+## 3. Live cursors / presence (decided 2026-12-09 by Diório; agent cursors in ADR 0022)
 
 Show other people's cursors and who is looking at which card, with a toggle to turn it off (per user, persisted).
 Cost: extra WebSocket traffic (throttle cursor updates to ~20/s, never store them in the DB), one more topic type (`presence:<project>`). Fits ADR 0003 without changes.
 **Recommendation:** presence avatars ("Luan is viewing") in v0 of the backend, cursors behind the toggle right after.
 
-Proposed on 2026-12-09 (needs Luan's ok), on top of cursors:
-- **Agent cursors.** An agent has no mouse; a write made with an access token carries its token name, and clients animate a cursor to the card it touched, like the demo agents (ADR 0016) but for real actions.
+Approved on 2026-12-09 by Diório, who leads the project, on top of cursors:
+- **Agent cursors.** Done, see ADR 0022. An agent has no mouse; a write made with an access token carries the name and colour the agent gives itself, and clients animate a cursor to the card it touched, always labelled with the token owner.
 - **Cursor skins.** Each user picks a colour from the label hues (ADR 0015, legible in both themes), a shape from a fixed set of our own SVGs, and a size (S/M/L). Stored on the user, sent once when joining a board's presence topic, not with every position. The token owner picks the skin of their agent. No uploads (hosting, moderation, SVG sanitising).
 - Positions are relative to the board (a card or column plus a fraction), not screen pixels, so they land in the same place on every screen.
 - **LAN peer-to-peer for presence only.** Cursors over WebRTC between machines on one network, with the WebSocket as signalling and as the fallback when a direct connection fails. Data events never go peer to peer: the server checks permissions and assigns versions. Only after measuring cursor latency over the WebSocket; the Tauri app (ADR 0010) can discover LAN peers more easily than a browser.
