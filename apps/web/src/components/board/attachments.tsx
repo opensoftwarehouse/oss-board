@@ -15,6 +15,7 @@ import { useT } from "@/i18n/use-t";
 import { useAttachment, useUploadAttachment } from "@/lib/api/hooks";
 import {
   ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_COUNT,
   ATTACHMENT_TYPES,
   type Attachment,
 } from "@/lib/api/types";
@@ -37,11 +38,12 @@ function useObjectUrl(blob: Blob | undefined) {
 /**
  * Splits files into images the API takes and messages for the rest, so a
  * wrong file is named at once instead of failing after the task exists.
+ * `taken` is how many images the task already holds or is about to.
  */
 export function useImageFiles() {
   const t = useT();
   const A = t.components.board.attachments;
-  return (files: Iterable<File>) => {
+  return (files: Iterable<File>, taken: number) => {
     const ok: File[] = [];
     const errors: string[] = [];
     for (const file of files) {
@@ -49,15 +51,31 @@ export function useImageFiles() {
         errors.push(A.wrongType({ name: file.name || "?" }));
       else if (file.size > ATTACHMENT_MAX_BYTES)
         errors.push(A.tooBig({ name: file.name }));
+      else if (taken + ok.length >= ATTACHMENT_MAX_COUNT)
+        errors.push(A.tooMany({ name: file.name }));
       else ok.push(file);
     }
     return { ok, errors };
   };
 }
 
+let localKey = 0;
+/** A key for an image that has no id yet; screenshots all share a name. */
+export const nextLocalKey = () => ++localKey;
+
+/** Spreadsheets and documents copy their text with a preview image. */
+function isTextField(target: EventTarget) {
+  return (
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLInputElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
 /**
  * Paste and drop handlers for a region, plus a hidden file input. Only files
- * are taken: pasting text into a field inside still works as usual.
+ * are taken: pasting text into a field inside still works as usual, even when
+ * the clipboard also holds an image of that text.
  */
 export function useImageDrop(onFiles: (files: File[]) => void) {
   const input = useRef<HTMLInputElement>(null);
@@ -69,6 +87,8 @@ export function useImageDrop(onFiles: (files: File[]) => void) {
       onPaste: (e: ClipboardEvent) => {
         const files = [...e.clipboardData.files];
         if (files.length === 0) return;
+        if (e.clipboardData.getData("text/plain") && isTextField(e.target))
+          return;
         e.preventDefault();
         onFiles(files);
       },
@@ -258,13 +278,13 @@ export function ThumbRow({
 }
 
 type Pending = { key: number; file: File; state: "uploading" | "failed" };
-let pendingKey = 0;
 
 /**
  * Images for a task that exists: uploads at once, keeps failures on screen
  * with a retry. Spread `region` on the element that should take paste and drop.
+ * `stored` is how many images the task already has.
  */
-export function useTaskImages(taskId: string) {
+export function useTaskImages(taskId: string, stored: number) {
   const upload = useUploadAttachment();
   const check = useImageFiles();
   const [pending, setPending] = useState<Pending[]>([]);
@@ -287,10 +307,10 @@ export function useTaskImages(taskId: string) {
   };
 
   const drop = useImageDrop((files) => {
-    const { ok, errors } = check(files);
+    const { ok, errors } = check(files, stored + pending.length);
     setRejected(errors);
     for (const file of ok)
-      send({ key: ++pendingKey, file, state: "uploading" });
+      send({ key: nextLocalKey(), file, state: "uploading" });
   });
 
   return {

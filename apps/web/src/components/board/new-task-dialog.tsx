@@ -22,6 +22,7 @@ import {
 } from "@/lib/api/types";
 import {
   LocalThumb,
+  nextLocalKey,
   ThumbRow,
   useImageDrop,
   useImageFiles,
@@ -34,7 +35,7 @@ type Draft = {
   priority: Priority;
   assigneeId: string | null;
   labelIds: string[];
-  files: File[];
+  files: { key: number; file: File }[];
 };
 
 const blank: Draft = {
@@ -67,7 +68,8 @@ export function NewTaskDialog({
   status: Status | null;
   onStatus: (status: Status) => void;
   onClose: () => void;
-  onCreate: (input: CreateTaskInput, files: File[]) => void;
+  /** Resolves false when the create failed; the draft then stays */
+  onCreate: (input: CreateTaskInput, files: File[]) => Promise<boolean>;
 }) {
   const t = useT();
   const N = t.components.board.newTask;
@@ -75,12 +77,15 @@ export function NewTaskDialog({
   const [draft, setDraft] = useState<Draft>(blank);
   const [more, setMore] = useState(false);
   const [rejected, setRejected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const check = useImageFiles();
   const drop = useImageDrop((files) => {
-    const { ok, errors } = check(files);
+    const { ok, errors } = check(files, draft.files.length);
     setRejected(errors);
-    if (ok.length) setDraft((d) => ({ ...d, files: [...d.files, ...ok] }));
+    const added = ok.map((file) => ({ key: nextLocalKey(), file }));
+    if (added.length)
+      setDraft((d) => ({ ...d, files: [...d.files, ...added] }));
   });
 
   const edit = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -91,10 +96,12 @@ export function NewTaskDialog({
   const cover = pickLandscape(`new:${project.id}`);
   const landing = status ?? "backlog";
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const title = draft.title.trim();
     if (!title) return titleRef.current?.focus();
-    onCreate(
+    setSaving(true);
+    const created = await onCreate(
       {
         title,
         status: landing,
@@ -103,8 +110,11 @@ export function NewTaskDialog({
         labelIds: draft.labelIds,
         ...(draft.description.trim() && { description: draft.description }),
       },
-      draft.files,
+      draft.files.map((f) => f.file),
     );
+    setSaving(false);
+    // a failed create already says so in a toast; the draft stays to retry
+    if (!created) return;
     setRejected([]);
     if (more) {
       // the next task usually shares its fields; only the words change
@@ -125,9 +135,13 @@ export function NewTaskDialog({
         data-testid="new-task"
         {...drop.region}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          if (
+            e.key === "Enter" &&
+            (e.metaKey || e.ctrlKey) &&
+            !e.nativeEvent.isComposing
+          ) {
             e.preventDefault();
-            submit();
+            void submit();
           }
         }}
       >
@@ -174,7 +188,9 @@ export function NewTaskDialog({
                 // the title is one line: Enter creates, as the old composer did
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  submit();
+                  // the dialog's own Cmd+Enter would create it a second time
+                  e.stopPropagation();
+                  void submit();
                 }
               }}
               className="display placeholder:text-muted-foreground/70 [field-sizing:content] w-full resize-none bg-transparent text-2xl outline-none"
@@ -258,14 +274,12 @@ export function NewTaskDialog({
                 </>
               }
             >
-              {draft.files.map((file, i) => (
+              {draft.files.map(({ key, file }) => (
                 <LocalThumb
-                  // a file has no id; its place in the list is stable until removed
-                  // biome-ignore lint/suspicious/noArrayIndexKey: see above
-                  key={`${file.name}-${i}`}
+                  key={key}
                   file={file}
                   onRemove={() =>
-                    edit({ files: draft.files.filter((_, j) => j !== i) })
+                    edit({ files: draft.files.filter((f) => f.key !== key) })
                   }
                 />
               ))}
@@ -311,7 +325,12 @@ export function NewTaskDialog({
               {N.discard}
             </Button>
           )}
-          <Button type="button" size="sm" onClick={submit}>
+          <Button
+            type="button"
+            size="sm"
+            loading={saving}
+            onClick={() => void submit()}
+          >
             {N.create}
             <Kbd className="bg-primary-foreground/15 text-primary-foreground">
               ⌘↵

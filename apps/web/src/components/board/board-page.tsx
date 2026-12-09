@@ -477,10 +477,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   // images wait for the task's real id, then upload one by one (ADR 0024)
   // a promise per call: mutate's own callbacks fire only for the latest call,
   // so with "Create more" an earlier task's images would never upload
-  const createTask = async (input: CreateTaskInput, files: File[]) => {
-    // a failed create already says so in a toast (useCreateTask)
-    const saved = await create.mutateAsync(input).catch(() => null);
-    if (!saved) return;
+  const uploadAll = async (saved: Task, files: File[]) => {
     let failed = 0;
     for (const file of files) {
       await upload
@@ -495,6 +492,15 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           id: saved.identifier,
         }),
       });
+  };
+  // resolves once the task exists, so the dialog can keep a failed draft;
+  // the images upload after that, in the background
+  const createTask = async (input: CreateTaskInput, files: File[]) => {
+    // a failed create already says so in a toast (useCreateTask)
+    const saved = await create.mutateAsync(input).catch(() => null);
+    if (!saved) return false;
+    void uploadAll(saved, files);
+    return true;
   };
 
   const empty = tasks.length === 0;

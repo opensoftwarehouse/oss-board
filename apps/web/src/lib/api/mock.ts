@@ -10,6 +10,7 @@ import { createSeed, type DbState, type StoredTask } from "./seed";
 import {
   type AccessToken,
   ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_COUNT,
   ATTACHMENT_TYPES,
   type Attachment,
   type CreateAccessTokenInput,
@@ -368,6 +369,15 @@ export class MockApi implements ApiClient, DemoControls {
           "invalid",
           "Only PNG, JPEG, WebP and GIF images",
         );
+      const stored = [...this.files.values()].filter(
+        (f) => f.meta.taskId === taskId,
+      ).length;
+      if (stored >= ATTACHMENT_MAX_COUNT)
+        throw new ApiError(
+          409,
+          "too_many",
+          "A task holds up to 20 images; remove one first",
+        );
       const meta: Attachment = {
         id: `a_${this.newId()}`,
         taskId,
@@ -377,8 +387,15 @@ export class MockApi implements ApiClient, DemoControls {
         createdAt: this.now().toISOString(),
       };
       this.files.set(meta.id, { meta, blob: file });
-      return { value: meta, events: [] };
+      return { value: meta, events: [this.imagesChanged(task)] };
     });
+  }
+
+  private imagesChanged(task: StoredTask): Result<unknown>["events"][number] {
+    return [
+      topics.project(task.projectId),
+      { type: "task.attachments", taskId: task.id, projectId: task.projectId },
+    ];
   }
 
   getAttachment(attachmentId: string) {
@@ -396,7 +413,7 @@ export class MockApi implements ApiClient, DemoControls {
       const task = this.taskOrThrow(db, file.meta.taskId);
       this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
       this.files.delete(attachmentId);
-      return { value: undefined, events: [] };
+      return { value: undefined, events: [this.imagesChanged(task)] };
     });
   }
 
@@ -750,7 +767,7 @@ export class MockApi implements ApiClient, DemoControls {
           ? [
               [
                 topics.workspace(label.workspaceId),
-                { type: "label.created", label },
+                { type: "label.created", label, restored: true },
               ],
             ]
           : [],

@@ -88,9 +88,9 @@ export function TaskPanel({
   const loaded = text !== undefined;
   const description = useDraft(text ?? "");
   const [preview, setPreview] = useState(!!text);
-  const images = useTaskImages(task.id);
-  const removeImage = useDeleteAttachment(task.id);
   const stored = detail.data?.attachments ?? [];
+  const images = useTaskImages(task.id, stored.length);
+  const removeImage = useDeleteAttachment(task.id);
 
   // A keyboard open lands focus in the panel so Esc and Tab work from there
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on open

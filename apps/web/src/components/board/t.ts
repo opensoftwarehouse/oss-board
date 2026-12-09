@@ -46,6 +46,10 @@ export default {
     hint: { en: "Paste or drop screenshots", pt: "Cole ou arraste prints" },
     remove: { en: "Remove {name}", pt: "Remover {name}" },
     tooBig: { en: "{name} is over 5 MB.", pt: "{name} passa de 5 MB." },
+    tooMany: {
+      en: "A task holds up to 20 images; {name} was left out.",
+      pt: "Uma tarefa guarda até 20 imagens; {name} ficou de fora.",
+    },
     wrongType: {
       en: "{name} is not a PNG, JPEG, WebP or GIF image.",
       pt: "{name} não é uma imagem PNG, JPEG, WebP ou GIF.",

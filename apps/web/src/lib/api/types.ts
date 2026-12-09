@@ -149,6 +149,8 @@ export const ATTACHMENT_TYPES = [
   "image/gif",
 ] as const;
 export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+/** Per task; the API answers 409 `too_many` past it */
+export const ATTACHMENT_MAX_COUNT = 20;
 
 /**
  * The card fields a write can change, as task.updated events carry them. The
