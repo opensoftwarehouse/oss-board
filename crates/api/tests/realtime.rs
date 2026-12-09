@@ -320,3 +320,114 @@ async fn a_write_with_an_access_token_shows_as_the_agent_it_names(db: PgPool) {
     let event = next(&mut socket).await.expect("task.created")["event"].clone();
     assert!(event.get("agent").is_none());
 }
+
+#[sqlx::test]
+async fn workspace_writes_reach_the_workspace_topic(db: PgPool) {
+    let w = world(db).await;
+    let topic = format!("workspace:{}", w.workspace);
+    let (mut socket, _) = listen(&w, &w.owner, "tab", &topic).await;
+    let mut kinds = Vec::new();
+    let mut expect = async |socket: &mut Socket| {
+        let event = next(socket).await.expect("an event")["event"].clone();
+        kinds.push(event["type"].as_str().unwrap().to_owned());
+        event
+    };
+
+    let base = format!("/workspaces/{}", w.workspace);
+    call(
+        &w.app,
+        "POST",
+        &format!("{base}/projects"),
+        Some(&w.owner),
+        Some(json!({ "name": "Web", "key": "web" })),
+    )
+    .await;
+    let project = expect(&mut socket).await;
+    assert_eq!(project["project"]["key"], "WEB");
+
+    let (_, label) = call(
+        &w.app,
+        "POST",
+        &format!("{base}/labels"),
+        Some(&w.owner),
+        Some(json!({ "name": "bug", "color": "red" })),
+    )
+    .await;
+    expect(&mut socket).await;
+    call(
+        &w.app,
+        "PATCH",
+        &format!("/labels/{}", label["id"].as_str().unwrap()),
+        Some(&w.owner),
+        Some(json!({ "color": "blue" })),
+    )
+    .await;
+    assert_eq!(expect(&mut socket).await["label"]["color"], "blue");
+
+    let (_, invite) = call(
+        &w.app,
+        "POST",
+        &format!("{base}/invites"),
+        Some(&w.owner),
+        Some(json!({ "kind": "link", "role": "member", "maxUses": 2 })),
+    )
+    .await;
+    expect(&mut socket).await;
+    let token = invite["token"].as_str().unwrap();
+    let guest = token_for("u_guest", "guest");
+    call(
+        &w.app,
+        "POST",
+        &format!("/invites/{token}/accept"),
+        Some(&guest),
+        None,
+    )
+    .await;
+    let added = expect(&mut socket).await;
+    assert_eq!(added["member"]["user"]["handle"], "guest");
+    assert_eq!(expect(&mut socket).await["invite"]["uses"], 1);
+
+    let membership = added["member"]["id"].as_str().unwrap();
+    call(
+        &w.app,
+        "PATCH",
+        &format!("/memberships/{membership}"),
+        Some(&w.owner),
+        Some(json!({ "role": "admin" })),
+    )
+    .await;
+    assert_eq!(expect(&mut socket).await["member"]["role"], "admin");
+    call(
+        &w.app,
+        "DELETE",
+        &format!("/memberships/{membership}"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    assert_eq!(expect(&mut socket).await["membershipId"], membership);
+    call(
+        &w.app,
+        "DELETE",
+        &format!("/invites/{}", invite["id"].as_str().unwrap()),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    expect(&mut socket).await;
+
+    assert_eq!(
+        kinds,
+        [
+            "project.created",
+            "label.created",
+            "label.updated",
+            "invite.created",
+            "member.added",
+            "invite.updated",
+            "member.updated",
+            "member.removed",
+            "invite.revoked",
+        ]
+    );
+}

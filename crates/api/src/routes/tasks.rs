@@ -22,7 +22,7 @@ use crate::{
     crypto::Keyring,
     error::ApiError,
     rank,
-    realtime::{Origin, delivery, project_topic},
+    realtime::{self, Origin, project_topic},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -102,9 +102,7 @@ async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError>
 
 /// Tells the project's subscribers about a committed write (ADR 0003).
 fn announce(s: &AppState, project: Uuid, user: &CurrentUser, origin: Origin, body: Value) {
-    let topic = project_topic(project);
-    s.realtime
-        .publish(&topic, delivery(&topic, user, origin, body));
+    realtime::announce(s, &project_topic(project), user, origin, body);
 }
 
 fn created(card: &Card) -> Value {

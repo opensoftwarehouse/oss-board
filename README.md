@@ -29,7 +29,7 @@ Open source under MIT (see [LICENSE](LICENSE)). The Claude and Codex names in th
 
 ## Status
 
-**Design demo, real backend in progress.** By default the web app runs with no backend: your data lives in the browser, and two open tabs sync in realtime. It can also sign in with GitHub and use the Rust API over REST, with task changes pushed over a WebSocket ([docs/backend-plan.md](docs/backend-plan.md)); the MCP server and the desktop app come next.
+**Design demo, real backend in progress.** By default the web app runs with no backend: your data lives in the browser, and two open tabs sync in realtime. It can also sign in with GitHub and use the Rust API over REST, with every change pushed over a WebSocket ([docs/backend-plan.md](docs/backend-plan.md)); the MCP server and the desktop app come next.
 
 ## How it works
 
@@ -108,7 +108,7 @@ bun run --filter=@oss/web auth:migrate
 bun run dev:all
 ```
 
-Sign-in lands on `/start`, which opens your first workspace or asks you to create one. Task changes reach every open board through the API's WebSocket (`/api/ws`, proxied by Next like the rest of `/api`). Changes to projects, labels, members and invites still need a reload.
+Sign-in lands on `/start`, which opens your first workspace or asks you to create one. Every change reaches every open board through the API's WebSocket (`/api/ws`, proxied by Next like the rest of `/api`).
 
 Before committing (CI runs the same):
 

@@ -7,6 +7,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
@@ -14,6 +15,7 @@ use crate::{
     access::{Role, any_member, id, is_unique_violation, require},
     auth::CurrentUser,
     error::ApiError,
+    realtime::{Origin, announce, workspace_topic},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -154,6 +156,7 @@ struct NewProject {
 async fn create_project(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(ws): Path<String>,
     Json(input): Json<NewProject>,
 ) -> Result<Json<Project>, ApiError> {
@@ -188,6 +191,8 @@ async fn create_project(
             e.into()
         }
     })?;
+    let body = json!({ "type": "project.created", "project": &project });
+    announce(&s, &workspace_topic(ws), &user, origin, body);
     Ok(Json(project))
 }
 
@@ -236,6 +241,7 @@ fn check_color(color: &Option<String>) -> Result<(), ApiError> {
 async fn create_label(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(ws): Path<String>,
     Json(input): Json<LabelInput>,
 ) -> Result<Json<Label>, ApiError> {
@@ -246,7 +252,7 @@ async fn create_label(
         return Err(ApiError::invalid("A label needs a name"));
     }
     check_color(&input.color)?;
-    let label = sqlx::query_as(
+    let label: Label = sqlx::query_as(
         "INSERT INTO labels (workspace_id, name, color) VALUES ($1, $2, $3)
          RETURNING id, workspace_id, name, color",
     )
@@ -255,12 +261,15 @@ async fn create_label(
     .bind(input.color.as_deref().unwrap_or("gray"))
     .fetch_one(&s.db)
     .await?;
+    let body = json!({ "type": "label.created", "label": &label });
+    announce(&s, &workspace_topic(ws), &user, origin, body);
     Ok(Json(label))
 }
 
 async fn update_label(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(label): Path<String>,
     Json(input): Json<LabelInput>,
 ) -> Result<Json<Label>, ApiError> {
@@ -276,7 +285,7 @@ async fn update_label(
         return Err(ApiError::invalid("A label needs a name"));
     }
     check_color(&input.color)?;
-    let label = sqlx::query_as(
+    let label: Label = sqlx::query_as(
         "UPDATE labels SET name = coalesce($2, name), color = coalesce($3, color) WHERE id = $1
          RETURNING id, workspace_id, name, color",
     )
@@ -285,5 +294,7 @@ async fn update_label(
     .bind(&input.color)
     .fetch_one(&s.db)
     .await?;
+    let body = json!({ "type": "label.updated", "label": &label });
+    announce(&s, &workspace_topic(ws), &user, origin, body);
     Ok(Json(label))
 }

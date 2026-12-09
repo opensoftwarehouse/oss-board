@@ -8,6 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
@@ -17,6 +18,7 @@ use crate::{
     auth::CurrentUser,
     crypto::Keyring,
     error::ApiError,
+    realtime::{Origin, announce, workspace_topic},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -118,6 +120,7 @@ struct SetRole {
 async fn set_role(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(m): Path<String>,
     Json(input): Json<SetRole>,
 ) -> Result<Json<Member>, ApiError> {
@@ -153,17 +156,22 @@ async fn set_role(
         .bind(role.as_str())
         .execute(&mut *tx)
         .await?;
-    let member: MemberRow = sqlx::query_as(AssertSqlSafe(format!("{MEMBER} WHERE m.id = $1")))
-        .bind(m)
-        .fetch_one(&mut *tx)
-        .await?;
+    let member: Member =
+        sqlx::query_as::<_, MemberRow>(AssertSqlSafe(format!("{MEMBER} WHERE m.id = $1")))
+            .bind(m)
+            .fetch_one(&mut *tx)
+            .await?
+            .into();
     tx.commit().await?;
-    Ok(Json(member.into()))
+    let body = json!({ "type": "member.updated", "member": &member });
+    announce(&s, &workspace_topic(ws), &user, origin, body);
+    Ok(Json(member))
 }
 
 async fn remove(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(m): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let m = id(&m)?;
@@ -179,10 +187,16 @@ async fn remove(
     if target == Role::Owner {
         return Err(ApiError::conflict("last_owner", "Transfer ownership first"));
     }
-    sqlx::query("DELETE FROM memberships WHERE id = $1")
+    let removed = sqlx::query("DELETE FROM memberships WHERE id = $1")
         .bind(m)
         .execute(&s.db)
-        .await?;
+        .await?
+        .rows_affected()
+        > 0;
+    if removed {
+        let body = json!({ "type": "member.removed", "membershipId": m, "workspaceId": ws });
+        announce(&s, &workspace_topic(ws), &user, origin, body);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -285,6 +299,7 @@ fn default_hours() -> Option<i64> {
 async fn invite(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(ws): Path<String>,
     Json(input): Json<NewInvite>,
 ) -> Result<Json<Invite>, ApiError> {
@@ -344,12 +359,18 @@ async fn invite(
     .bind(&user.id)
     .fetch_one(&s.db)
     .await?;
-    Ok(Json(row.view(&s.keys)?))
+    let invite = row.view(&s.keys)?;
+    // the link is already readable by every member (GET invites), so the
+    // event carries no more than the list does
+    let body = json!({ "type": "invite.created", "invite": &invite });
+    announce(&s, &workspace_topic(ws), &user, origin, body);
+    Ok(Json(invite))
 }
 
 async fn revoke(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(inv): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let inv = id(&inv)?;
@@ -359,10 +380,16 @@ async fn revoke(
         .await?;
     let (ws,) = ws.ok_or_else(|| ApiError::not_found("Invite not found"))?;
     require(&s.db, ws, &user.id, Role::manage_members).await?;
-    sqlx::query("DELETE FROM invites WHERE id = $1")
+    let revoked = sqlx::query("DELETE FROM invites WHERE id = $1")
         .bind(inv)
         .execute(&s.db)
-        .await?;
+        .await?
+        .rows_affected()
+        > 0;
+    if revoked {
+        let body = json!({ "type": "invite.revoked", "inviteId": inv, "workspaceId": ws });
+        announce(&s, &workspace_topic(ws), &user, origin, body);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -391,6 +418,7 @@ struct Pending {
 async fn accept(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(token): Path<String>,
 ) -> Result<Json<Workspace>, ApiError> {
     let mut tx = s.db.begin().await?;
@@ -453,6 +481,46 @@ async fn accept(
             .bind(ws)
             .fetch_one(&mut *tx)
             .await?;
+    // read inside the transaction, so the events describe this write
+    let member: Option<Member> = if joins {
+        let row: MemberRow = sqlx::query_as(AssertSqlSafe(format!(
+            "{MEMBER} WHERE m.workspace_id = $1 AND m.user_id = $2"
+        )))
+        .bind(ws)
+        .bind(&user.id)
+        .fetch_one(&mut *tx)
+        .await?;
+        Some(row.into())
+    } else {
+        None
+    };
+    let still_open: Option<InviteRow> = if joins && !used_up {
+        Some(
+            sqlx::query_as(AssertSqlSafe(format!(
+                "SELECT {INVITE_COLS} FROM invites WHERE id = $1"
+            )))
+            .bind(invite)
+            .fetch_one(&mut *tx)
+            .await?,
+        )
+    } else {
+        None
+    };
     tx.commit().await?;
+    // same events, in the same order, as the mock's acceptInvite
+    let topic = workspace_topic(ws);
+    let mut events = Vec::new();
+    if let Some(member) = member {
+        events.push(json!({ "type": "member.added", "member": member }));
+    }
+    if let Some(row) = still_open {
+        events.push(json!({ "type": "invite.updated", "invite": row.view(&s.keys)? }));
+    }
+    if used_up {
+        events.push(json!({ "type": "invite.revoked", "inviteId": invite, "workspaceId": ws }));
+    }
+    for body in events {
+        announce(&s, &topic, &user, origin.clone(), body);
+    }
     Ok(Json(workspace))
 }

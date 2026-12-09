@@ -29,7 +29,7 @@ Código aberto sob MIT (veja [LICENSE](LICENSE)). Os nomes Claude e Codex na dem
 
 ## Status
 
-**Demo de design, backend real em andamento.** Por padrão o app web roda sem backend: seus dados ficam no navegador, e duas abas abertas sincronizam em tempo real. Ele também pode entrar com GitHub e usar a API em Rust via REST, com as mudanças de tarefas chegando por WebSocket ([docs/backend-plan.md](docs/backend-plan.md)); servidor MCP e app desktop vêm a seguir.
+**Demo de design, backend real em andamento.** Por padrão o app web roda sem backend: seus dados ficam no navegador, e duas abas abertas sincronizam em tempo real. Ele também pode entrar com GitHub e usar a API em Rust via REST, com toda mudança chegando por WebSocket ([docs/backend-plan.md](docs/backend-plan.md)); servidor MCP e app desktop vêm a seguir.
 
 ## Como funciona
 
@@ -108,7 +108,7 @@ bun run --filter=@oss/web auth:migrate
 bun run dev:all
 ```
 
-O login cai em `/start`, que abre seu primeiro workspace ou pede para criar um. As mudanças de tarefas chegam a todo quadro aberto pelo WebSocket da API (`/api/ws`, repassado pelo Next como o resto de `/api`). Mudanças em projetos, labels, membros e convites ainda pedem recarregar a página.
+O login cai em `/start`, que abre seu primeiro workspace ou pede para criar um. Toda mudança chega a todo quadro aberto pelo WebSocket da API (`/api/ws`, repassado pelo Next como o resto de `/api`).
 
 Antes de commitar (o CI roda o mesmo):
 

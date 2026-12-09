@@ -49,12 +49,6 @@ bun run dev:all                          # web on :3000, api on its port from cr
 Sign in with GitHub, create a workspace, a project and a task, invite a second account, create and
 revoke an access token, sign out. Nothing here has run against a real GitHub app yet.
 
-### 2. Realtime for the other events
-
-Task events go over the WebSocket (phase 4, see `docs/backend-plan.md`). The workspace routes still
-publish nothing: `project.created`, `label.*`, `member.*`, `invite.*`. Publish them from
-`crates/api/src/routes/` after commit, on `workspace:<id>`, in the shapes `apps/web/src/lib/api/mock.ts` uses.
-
 ## Caveats
 
 - **Disk.** The Rust `target/` folder grows fast. Build with `CARGO_INCREMENTAL=0` and run
@@ -71,9 +65,6 @@ publish nothing: `project.created`, `label.*`, `member.*`, `invite.*`. Publish t
   logs a warning at boot. Set it before going public.
 - **Two user tables.** Better Auth keeps its own `user` table. Ours is `users`, a mirror that Rust
   updates from the JWT claims on each request when something changed.
-- **Handle conflict.** `users.handle` is unique and case-insensitive. Suppose GitHub user A renames
-  and user B takes A's old handle. B's first request fails with a unique conflict until A signs in
-  again. This is rare. Fix it if it ever happens.
 - **Invite tokens.** Each invite stores the hash of its token plus an AES-GCM copy of the token, so
   admins can copy the link again. See the ADR 0019 amendment.
 - **Unmerged branch.** The local branch `chore/update-deps` was never merged. Check it before you

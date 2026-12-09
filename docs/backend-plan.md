@@ -54,7 +54,7 @@ Status: done. Rust: `crates/api/src/routes/`, `src/rank.rs`, `tests/rest.rs`. We
 
 ## Phase 4 — Realtime (ADR 0003)
 
-Status: done for tasks. Rust: `crates/api/src/realtime.rs` (trait, in-memory hub, contract tests), `src/routes/ws.rs` (protocol in its header comment), task routes publish after commit, `tests/realtime.rs`. Web: `WebSocketRealtime` (`apps/web/src/lib/realtime/websocket.ts`), wired in `createApiServices()`. Not yet published: `project.*`, `label.*`, `member.*`, `invite.*`; those screens still need a reload.
+Status: done. Rust: `crates/api/src/realtime.rs` (trait, in-memory hub, contract tests), `src/routes/ws.rs` (protocol in its header comment), task routes publish after commit, `tests/realtime.rs`. Web: `WebSocketRealtime` (`apps/web/src/lib/realtime/websocket.ts`), wired in `createApiServices()`. Task events go to `project:<id>`; project, label, member and invite events to `workspace:<id>`.
 
 - `GET /api/ws`, auth on connect, permission check on every topic subscribe.
 - In-memory `tokio::sync::broadcast` behind the `Realtime` trait.

@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderMap, request::Parts},
 };
 
-use crate::auth::CurrentUser;
+use crate::{AppState, auth::CurrentUser};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -94,10 +94,18 @@ pub fn delivery(topic: &str, actor: &CurrentUser, origin: Origin, mut body: Valu
     }
 }
 
+/// Publishes the event of a committed write to `topic` (ADR 0003). Call it
+/// after the commit: a rolled-back write must never reach anyone.
+pub fn announce(state: &AppState, topic: &str, actor: &CurrentUser, origin: Origin, body: Value) {
+    state
+        .realtime
+        .publish(topic, delivery(topic, actor, origin, body));
+}
+
 /// How an agent presents itself on the board (ADR 0022). It names itself; the
 /// board always shows the token owner next to it, so the name cannot pass for
 /// someone else.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Agent {
     pub name: String,
     pub color: &'static str,
@@ -143,6 +151,7 @@ impl Agent {
 /// Who a write comes from, beyond the signed-in user: the browser tab (the
 /// `X-Client-Id` its writes carry, so its own socket skips the echo) and the
 /// agent's self-description. Never rejects: both are optional.
+#[derive(Clone)]
 pub struct Origin {
     pub client_id: Option<String>,
     pub agent: Option<Agent>,
