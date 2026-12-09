@@ -81,4 +81,4 @@ Not a phase of its own; it lands with the tables it protects.
 
 ## Later
 
-Presence and cursors (open question 3), Postgres `LISTEN/NOTIFY` for more than one instance, deploy (open question 1), OAuth 2.1 for claude.ai connectors (ADR 0018), desktop (ADR 0010).
+Postgres `LISTEN/NOTIFY` for more than one instance, deploy (open question 1), OAuth 2.1 for claude.ai connectors (ADR 0018), desktop (ADR 0010).

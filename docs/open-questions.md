@@ -20,7 +20,7 @@ The domain points at whichever host wins. Postgres stays on Neon (free) in every
 
 Settled by [ADR 0018](adr/0018-auth-better-auth.md): Better Auth in the web app, the Rust API verifies its JWTs. Numbers below are kept so existing links still work.
 
-## 3. Live cursors / presence (decided 2026-12-09 by Diório; agent cursors in ADR 0022)
+## 3. Live cursors / presence (decided 2026-12-09 by Diório: ADR 0022 for agents, ADR 0023 for people and LAN mode)
 
 Show other people's cursors and who is looking at which card, with a toggle to turn it off (per user, persisted).
 Cost: extra WebSocket traffic (throttle cursor updates to ~20/s, never store them in the DB), one more topic type (`presence:<project>`). Fits ADR 0003 without changes.
