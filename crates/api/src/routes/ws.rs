@@ -59,7 +59,7 @@ const MAX_TOPICS: usize = 256;
 const MAX_SUBSCRIBES: usize = 1024;
 /// Outgoing messages queued for a socket; past this its topics lag and resync.
 const QUEUE: usize = 256;
-/// Same cap as the `X-Client-Id` header (`realtime::ClientId`).
+/// Same cap as the `X-Client-Id` header (`realtime::Origin`).
 const MAX_CLIENT_ID: usize = 64;
 const PING_EVERY: Duration = Duration::from_secs(25);
 /// Nothing from the client for this long: the connection is dead (sleep, NAT).

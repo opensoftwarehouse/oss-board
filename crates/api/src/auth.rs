@@ -142,6 +142,11 @@ pub struct CurrentUser {
     pub handle: String,
     #[serde(rename = "avatarUrl")]
     pub avatar_url: Option<String>,
+    /// Signed in with an access token, so a script or an agent is acting
+    /// (ADR 0007); its writes show on the board as an agent (ADR 0022).
+    #[serde(skip)]
+    #[sqlx(skip)]
+    pub via_token: bool,
 }
 
 impl FromRequestParts<AppState> for CurrentUser {
@@ -191,6 +196,7 @@ pub async fn authenticate(
         name: claims.name,
         handle: claims.handle,
         avatar_url: claims.image,
+        via_token: false,
     }))
 }
 
@@ -232,5 +238,6 @@ async fn from_access_token(
         name,
         handle,
         avatar_url,
+        via_token: true,
     })
 }

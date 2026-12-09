@@ -6,7 +6,7 @@ mod common;
 use std::{net::SocketAddr, time::Duration};
 
 use api::{AppState, router};
-use common::{call, call_from, jwks_server, state_with, token_for};
+use common::{call, call_from, call_with, jwks_server, state_with, token_for};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -256,4 +256,67 @@ async fn a_database_error_closes_the_socket_instead_of_refusing(db: PgPool) {
     send(&mut socket, json!({ "type": "subscribe", "topic": topic })).await;
     // a "refused" would leave the client silent for good; 1011 makes it reconnect
     assert_eq!(next(&mut socket).await, Some(json!({ "closed": 1011 })));
+}
+
+#[sqlx::test]
+async fn a_write_with_an_access_token_shows_as_the_agent_it_names(db: PgPool) {
+    let w = world(db).await;
+    let topic = format!("project:{}", w.project);
+    let (mut socket, _) = listen(&w, &w.owner, "tab", &topic).await;
+    let (_, created) = call(
+        &w.app,
+        "POST",
+        "/me/tokens",
+        Some(&w.owner),
+        Some(json!({ "name": "bot", "scope": "write", "expiresAt": null })),
+    )
+    .await;
+    let pat = created["secret"].as_str().unwrap().to_owned();
+    let path = format!("/projects/{}/tasks", w.project);
+
+    let agent = [("x-agent-name", "Claude"), ("x-agent-color", "orange")];
+    call_with(
+        &w.app,
+        &agent,
+        "POST",
+        &path,
+        Some(&pat),
+        Some(json!({ "title": "By Claude" })),
+    )
+    .await;
+    let event = next(&mut socket).await.expect("task.created")["event"].clone();
+    assert_eq!(
+        event["agent"],
+        json!({ "name": "Claude", "color": "orange", "owner": "di0rio" })
+    );
+    // still the token owner's action: the board shows both
+    assert_eq!(event["actorId"], "u_di0rio");
+
+    // a token that says nothing about itself is a generic agent
+    call(
+        &w.app,
+        "POST",
+        &path,
+        Some(&pat),
+        Some(json!({ "title": "Anonymous" })),
+    )
+    .await;
+    let event = next(&mut socket).await.expect("task.created")["event"].clone();
+    assert_eq!(
+        event["agent"],
+        json!({ "name": "Agent", "color": "violet", "owner": "di0rio" })
+    );
+
+    // a person in the browser is never an agent, whatever headers arrive
+    call_with(
+        &w.app,
+        &agent,
+        "POST",
+        &path,
+        Some(&w.owner),
+        Some(json!({ "title": "By hand" })),
+    )
+    .await;
+    let event = next(&mut socket).await.expect("task.created")["event"].clone();
+    assert!(event.get("agent").is_none());
 }

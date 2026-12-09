@@ -22,7 +22,7 @@ use crate::{
     crypto::Keyring,
     error::ApiError,
     rank,
-    realtime::{ClientId, delivery, project_topic},
+    realtime::{Origin, delivery, project_topic},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -101,10 +101,10 @@ async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError>
 }
 
 /// Tells the project's subscribers about a committed write (ADR 0003).
-fn announce(s: &AppState, project: Uuid, user: &CurrentUser, origin: ClientId, body: Value) {
+fn announce(s: &AppState, project: Uuid, user: &CurrentUser, origin: Origin, body: Value) {
     let topic = project_topic(project);
     s.realtime
-        .publish(&topic, delivery(&topic, &user.id, origin.0, body));
+        .publish(&topic, delivery(&topic, user, origin, body));
 }
 
 fn created(card: &Card) -> Value {
@@ -276,7 +276,7 @@ struct NewTask {
 async fn create(
     State(s): State<AppState>,
     user: CurrentUser,
-    origin: ClientId,
+    origin: Origin,
     Path(project): Path<String>,
     Json(input): Json<NewTask>,
 ) -> Result<Json<Card>, ApiError> {
@@ -366,7 +366,7 @@ struct Patch {
 async fn update(
     State(s): State<AppState>,
     user: CurrentUser,
-    origin: ClientId,
+    origin: Origin,
     Path(task): Path<String>,
     Json(patch): Json<Patch>,
 ) -> Result<Json<Card>, ApiError> {
@@ -461,7 +461,7 @@ struct Move {
 async fn move_task(
     State(s): State<AppState>,
     user: CurrentUser,
-    origin: ClientId,
+    origin: Origin,
     Path(task): Path<String>,
     Json(input): Json<Move>,
 ) -> Result<Json<Card>, ApiError> {
@@ -503,7 +503,7 @@ async fn move_task(
 async fn remove(
     State(s): State<AppState>,
     user: CurrentUser,
-    origin: ClientId,
+    origin: Origin,
     Path(task): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let task = id(&task)?;
@@ -530,7 +530,7 @@ async fn remove(
 async fn restore(
     State(s): State<AppState>,
     user: CurrentUser,
-    origin: ClientId,
+    origin: Origin,
     Path(task): Path<String>,
 ) -> Result<Json<Card>, ApiError> {
     let task = id(&task)?;

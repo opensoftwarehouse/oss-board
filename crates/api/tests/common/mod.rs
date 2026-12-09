@@ -121,9 +121,25 @@ pub async fn call_from(
     token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    let headers: Vec<(&str, &str)> = client_id
+        .map(|id| ("x-client-id", id))
+        .into_iter()
+        .collect();
+    call_with(state, &headers, method, path, token, body).await
+}
+
+/// `call` with extra request headers.
+pub async fn call_with(
+    state: &AppState,
+    headers: &[(&str, &str)],
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let mut req = Request::builder().method(method).uri(path);
-    if let Some(id) = client_id {
-        req = req.header("x-client-id", id);
+    for (name, value) in headers {
+        req = req.header(*name, *value);
     }
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));

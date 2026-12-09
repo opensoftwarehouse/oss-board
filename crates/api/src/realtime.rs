@@ -8,7 +8,12 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::FromRequestParts,
+    http::{HeaderMap, request::Parts},
+};
+
+use crate::auth::CurrentUser;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -72,35 +77,149 @@ pub fn workspace_topic(workspace: Uuid) -> String {
 }
 
 /// Builds the event in the web app's shape (`RealtimeEvent` in
-/// `apps/web/src/lib/realtime/types.ts`): the body plus `id` and `actorId`.
-pub fn delivery(topic: &str, actor: &str, origin: Option<String>, mut body: Value) -> Delivery {
+/// `apps/web/src/lib/realtime/types.ts`): the body plus `id`, `actorId` and,
+/// for a write made with an access token, the agent that made it.
+pub fn delivery(topic: &str, actor: &CurrentUser, origin: Origin, mut body: Value) -> Delivery {
     body["id"] = json!(format!("e_{}", Uuid::new_v4()));
-    body["actorId"] = json!(actor);
+    body["actorId"] = json!(actor.id);
+    if actor.via_token {
+        let agent = origin.agent.unwrap_or_default();
+        // the owner travels with the agent, so a board that has not loaded
+        // its member list still shows who the self-named agent acts for
+        body["agent"] = json!({ "name": agent.name, "color": agent.color, "owner": actor.handle });
+    }
     Delivery {
-        origin,
+        origin: origin.client_id,
         message: json!({ "type": "event", "topic": topic, "event": body }).to_string(),
     }
 }
 
-/// The `X-Client-Id` a browser tab sends with its writes. Never rejects: a
-/// script without one simply gets no echo suppression.
-pub struct ClientId(pub Option<String>);
+/// How an agent presents itself on the board (ADR 0022). It names itself; the
+/// board always shows the token owner next to it, so the name cannot pass for
+/// someone else.
+#[derive(Debug, PartialEq)]
+pub struct Agent {
+    pub name: String,
+    pub color: &'static str,
+}
+
+impl Default for Agent {
+    fn default() -> Self {
+        Agent {
+            name: "Agent".into(),
+            color: "violet",
+        }
+    }
+}
+
+/// The label hues (`LABEL_COLORS` in apps/web/src/lib/api/types.ts): each
+/// theme renders them legibly, which a free-form colour would not be.
+const HUES: [&str; 9] = [
+    "gray", "red", "orange", "yellow", "green", "teal", "blue", "violet", "pink",
+];
+const MAX_AGENT_NAME: usize = 32;
+
+impl Agent {
+    /// From `X-Agent-Name` and `X-Agent-Color`; None when neither is usable.
+    /// `to_str` takes visible ASCII only, so a name cannot hide bidi
+    /// overrides or zero-width characters; a non-ASCII name falls back.
+    fn from_headers(headers: &HeaderMap) -> Option<Self> {
+        let header = |name| headers.get(name).and_then(|v| v.to_str().ok());
+        let name = header("x-agent-name").map(str::trim).filter(|n| {
+            !n.is_empty() && n.chars().count() <= MAX_AGENT_NAME && !n.chars().any(char::is_control)
+        });
+        let color = header("x-agent-color").and_then(|c| HUES.iter().copied().find(|h| *h == c));
+        if name.is_none() && color.is_none() {
+            return None;
+        }
+        let fallback = Agent::default();
+        Some(Agent {
+            name: name.map_or(fallback.name, str::to_owned),
+            color: color.unwrap_or(fallback.color),
+        })
+    }
+}
+
+/// Who a write comes from, beyond the signed-in user: the browser tab (the
+/// `X-Client-Id` its writes carry, so its own socket skips the echo) and the
+/// agent's self-description. Never rejects: both are optional.
+pub struct Origin {
+    pub client_id: Option<String>,
+    pub agent: Option<Agent>,
+}
 
 /// Long enough for a UUID; a longer value is ignored rather than stored per event.
 const MAX_CLIENT_ID: usize = 64;
 
-impl<S: Send + Sync> FromRequestParts<S> for ClientId {
+impl<S: Send + Sync> FromRequestParts<S> for Origin {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(ClientId(
-            parts
+        Ok(Origin {
+            client_id: parts
                 .headers
                 .get("x-client-id")
                 .and_then(|v| v.to_str().ok())
                 .filter(|v| !v.is_empty() && v.len() <= MAX_CLIENT_ID)
                 .map(str::to_owned),
-        ))
+            agent: Agent::from_headers(&parts.headers),
+        })
+    }
+}
+
+#[cfg(test)]
+mod agent {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (k, v) in pairs {
+            h.insert(*k, v.parse().unwrap());
+        }
+        h
+    }
+
+    #[test]
+    fn takes_a_name_and_a_label_hue() {
+        let a = Agent::from_headers(&headers(&[
+            ("x-agent-name", " Claude "),
+            ("x-agent-color", "orange"),
+        ]));
+        assert_eq!(
+            a,
+            Some(Agent {
+                name: "Claude".into(),
+                color: "orange"
+            })
+        );
+    }
+
+    #[test]
+    fn falls_back_on_what_it_cannot_use() {
+        let a = Agent::from_headers(&headers(&[
+            ("x-agent-name", "Codex"),
+            ("x-agent-color", "#ff0000"),
+        ]));
+        assert_eq!(
+            a,
+            Some(Agent {
+                name: "Codex".into(),
+                color: "violet"
+            })
+        );
+        let long = "x".repeat(33);
+        let a = Agent::from_headers(&headers(&[
+            ("x-agent-name", &long),
+            ("x-agent-color", "teal"),
+        ]));
+        assert_eq!(
+            a,
+            Some(Agent {
+                name: "Agent".into(),
+                color: "teal"
+            })
+        );
+        assert_eq!(Agent::from_headers(&headers(&[])), None);
     }
 }
 
