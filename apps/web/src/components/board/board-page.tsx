@@ -48,6 +48,7 @@ import { BoardColumn } from "./board-column";
 import { BoardSkeleton } from "./board-skeleton";
 import { TaskCard } from "./task-card";
 import { useAgentsToggle } from "./use-agents-toggle";
+import { useRemoteMotion } from "./use-remote-motion";
 
 // Off the first load: the panel opens on a click, so its code (menus,
 // markdown, the landscape) is fetched when the browser is idle; the demo
@@ -204,6 +205,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const layoutRef = useRef<Record<Status, string[]> | null>(null);
   const lastDragEnd = useRef(0);
   const boardRef = useRef<HTMLDivElement>(null);
+  useRemoteMotion(boardRef, project.id);
   const [agentsToggled, toggleAgents] = useAgentsToggle();
   // The simulated agents write with the signed-in account; on the real API
   // they would move real tasks, so they exist in the demo only.

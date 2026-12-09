@@ -11,6 +11,7 @@ import { useT } from "@/i18n/use-t";
 import { useServices } from "@/lib/api/context";
 import type { LabelColor, Task } from "@/lib/api/types";
 import { type RealtimeEvent, topics } from "@/lib/realtime/types";
+import { PICKUP_MS } from "./use-remote-motion";
 
 const GLIDE_MS = 280;
 /** A cursor fades out this long after its agent's last write… */
@@ -85,27 +86,56 @@ export function LiveAgentLayer({
         y: Math.min(b.height - 8, Math.max(8, r.top - b.top + r.height * 0.55)),
       };
     };
-    /** Glides to the card, or to `fallback` when the card is gone (deleted). */
-    const glide = (key: string, taskId: string, fallback: Point | null) => {
+    /** Moves the cursor to `target`, re-measured every frame, then calls `done`. */
+    const travel = (
+      key: string,
+      target: () => Point | null,
+      ms: number,
+      done?: () => void,
+    ) => {
       cancelAnimationFrame(frames.get(key) ?? 0);
-      const goal = onCard(taskId) ?? fallback;
+      const goal = target();
       if (!goal) return;
-      // first sighting: enter from just above and left of the card
+      // first sighting: enter from just above and left of the target
       const from = positions.get(key) ?? { x: goal.x - 48, y: goal.y - 48 };
       const start = performance.now();
       const step = (now: number) => {
-        // re-measured every frame: the card may still be settling into place
-        const target = onCard(taskId) ?? goal;
-        const k = still ? 1 : Math.min(1, (now - start) / GLIDE_MS);
+        // a card may be sliding into place (use-remote-motion): follow it
+        const to = target() ?? goal;
+        const k = still ? 1 : Math.min(1, (now - start) / ms);
         const pos = {
-          x: from.x + (target.x - from.x) * ease(k),
-          y: from.y + (target.y - from.y) * ease(k),
+          x: from.x + (to.x - from.x) * ease(k),
+          y: from.y + (to.y - from.y) * ease(k),
         };
         positions.set(key, pos);
         place(key, pos);
         if (k < 1) frames.set(key, requestAnimationFrame(step));
+        else done?.();
       };
       frames.set(key, requestAnimationFrame(step));
+    };
+    /**
+     * Glides to the card, or to `pickedUp` when the card is gone (deleted).
+     * A moved card is reached where it was first, then carried along while
+     * it slides to its new place.
+     */
+    const glide = (
+      key: string,
+      taskId: string,
+      pickedUp: Point | null,
+      carries: boolean,
+    ) => {
+      const toCard = () => onCard(taskId) ?? pickedUp;
+      if (carries && pickedUp) {
+        travel(
+          key,
+          () => pickedUp,
+          PICKUP_MS,
+          () => travel(key, toCard, GLIDE_MS),
+        );
+      } else {
+        travel(key, toCard, GLIDE_MS);
+      }
     };
     const forget = (key: string) => {
       cancelAnimationFrame(frames.get(key) ?? 0);
@@ -177,7 +207,15 @@ export function LiveAgentLayer({
       });
       // two frames: React renders the cursor and the patched card first
       requestAnimationFrame(() =>
-        requestAnimationFrame(() => glide(key, action.taskId, lastSeen)),
+        requestAnimationFrame(() =>
+          glide(
+            key,
+            action.taskId,
+            lastSeen,
+            event.type === "task.updated" &&
+              Boolean(event.changes.status || event.changes.rank),
+          ),
+        ),
       );
       clearTimeout(timers.get(key));
       timers.set(
