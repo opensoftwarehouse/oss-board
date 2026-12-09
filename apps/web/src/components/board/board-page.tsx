@@ -12,6 +12,7 @@ import { Bot, Plus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PresenceLayer } from "@/components/presence/presence-layer";
 import { DitherScene } from "@/components/scene/dither-scene";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
@@ -638,6 +639,9 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           </div>
         </DragDropProvider>
       )}
+
+      {/* people on this board, through the API's socket or a LAN link (ADR 0023) */}
+      <PresenceLayer root={boardRef} projectId={project.id} />
 
       {/* real agents, writing through the API with an access token (ADR 0022) */}
       {!hasAgents && (

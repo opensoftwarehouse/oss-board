@@ -8,6 +8,7 @@ import type {
   CreateProjectInput,
   CreateTaskInput,
   CreateWorkspaceInput,
+  CursorSkin,
   Invite,
   Label,
   Member,
@@ -171,6 +172,10 @@ export class HttpApi implements ApiClient {
 
   getMe() {
     return this.request<User>("GET", "/me");
+  }
+
+  updateCursor(skin: CursorSkin) {
+    return this.request<CursorSkin>("PATCH", "/me/cursor", skin);
   }
 
   listWorkspaces() {

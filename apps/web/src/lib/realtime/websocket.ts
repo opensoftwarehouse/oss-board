@@ -1,3 +1,8 @@
+import type {
+  PresenceMessage,
+  PresenceTransport,
+  SignalMessage,
+} from "./presence";
 import type { Realtime, RealtimeEvent, RealtimeHandler } from "./types";
 
 /** The part of the browser's WebSocket this client uses; tests pass a fake. */
@@ -41,7 +46,9 @@ type ServerMessage =
   | { type: "event"; topic: string; event: RealtimeEvent }
   | { type: "refused"; topic: string }
   | { type: "resync" }
-  | { type: "ping" };
+  | { type: "ping" }
+  | ({ type: "presence" } & PresenceMessage)
+  | ({ type: "signal" } & SignalMessage);
 
 /**
  * Realtime over the API's `/api/ws` (ADR 0003). The server publishes every
@@ -52,9 +59,11 @@ type ServerMessage =
  * missed: once a topic's events start flowing (what was loaded before may be
  * older), and when the server says it dropped some.
  */
-export class WebSocketRealtime implements Realtime {
+export class WebSocketRealtime implements Realtime, PresenceTransport {
   private handlers = new Map<string, Set<RealtimeHandler>>();
   private resyncListeners = new Set<() => void>();
+  private presenceHandlers = new Set<(message: PresenceMessage) => void>();
+  private signalHandlers = new Set<(message: SignalMessage) => void>();
   private socket: SocketLike | null = null;
   /** Signed in and accepting subscribe messages. */
   private ready = false;
@@ -102,6 +111,35 @@ export class WebSocketRealtime implements Realtime {
     };
   }
 
+  get clientId() {
+    return this.options.clientId;
+  }
+
+  sendPresence(topic: string, state: unknown) {
+    if (this.ready)
+      this.socket?.send(JSON.stringify({ type: "presence", topic, state }));
+  }
+
+  onPresence(handler: (message: PresenceMessage) => void) {
+    this.presenceHandlers.add(handler);
+    return () => {
+      this.presenceHandlers.delete(handler);
+    };
+  }
+
+  sendSignal(to: string, topic: string, data: unknown) {
+    if (this.ready) {
+      this.socket?.send(JSON.stringify({ type: "signal", to, topic, data }));
+    }
+  }
+
+  onSignal(handler: (message: SignalMessage) => void) {
+    this.signalHandlers.add(handler);
+    return () => {
+      this.signalHandlers.delete(handler);
+    };
+  }
+
   /** Called when the cache may have missed events and should refetch. */
   onResync(listener: () => void) {
     this.resyncListeners.add(listener);
@@ -120,6 +158,8 @@ export class WebSocketRealtime implements Realtime {
     socket?.close(1000);
     this.handlers.clear();
     this.resyncListeners.clear();
+    this.presenceHandlers.clear();
+    this.signalHandlers.clear();
   }
 
   private connect() {
@@ -216,6 +256,12 @@ export class WebSocketRealtime implements Realtime {
         return;
       case "ping":
         socket.send(JSON.stringify({ type: "pong" }));
+        return;
+      case "presence":
+        for (const handler of this.presenceHandlers) handler(message);
+        return;
+      case "signal":
+        for (const handler of this.signalHandlers) handler(message);
         return;
       case "event": {
         // a copy of the set: a handler may unsubscribe while this loop runs

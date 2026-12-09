@@ -19,6 +19,7 @@ import {
   useRevokeAccessToken,
 } from "@/lib/api/hooks";
 import { TOKEN_SCOPES, type TokenScope } from "@/lib/api/types";
+import { CursorSettings } from "./cursor-settings";
 
 /** Lifetimes offered for a new token, in days; null never expires. */
 const EXPIRY_DAYS = [30, 90, 365, null] as const;
@@ -48,6 +49,7 @@ export function AccountPage() {
             <Skeleton className="h-14 w-60" />
           )}
         </section>
+        <CursorSettings />
         <AccessTokens />
       </div>
     </div>

@@ -24,6 +24,24 @@ export type User = {
   handle: string;
   /** GitHub avatar; null when GitHub sent none. No email: the API never stores it (ADR 0019) */
   avatarUrl: string | null;
+  /** How their pointer looks on other people's boards; on GET /me only, null until picked (ADR 0023) */
+  cursor?: CursorSkin | null;
+};
+
+export const CURSOR_SHAPES = ["arrow", "dot", "ring"] as const;
+export type CursorShape = (typeof CURSOR_SHAPES)[number];
+/** Fixed steps: a free size would let one cursor cover the cards. */
+export const CURSOR_SIZES = ["s", "m", "l"] as const;
+export type CursorSize = (typeof CURSOR_SIZES)[number];
+export type CursorSkin = {
+  color: LabelColor;
+  shape: CursorShape;
+  size: CursorSize;
+};
+export const DEFAULT_SKIN: CursorSkin = {
+  color: "blue",
+  shape: "arrow",
+  size: "m",
 };
 
 export type Workspace = {

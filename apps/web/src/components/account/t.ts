@@ -5,6 +5,60 @@ export default {
     en: "Your name, handle and avatar come from GitHub. Change them there.",
     pt: "Seu nome, usuário e avatar vêm do GitHub. Altere por lá.",
   },
+  cursor: {
+    title: { en: "Cursor", pt: "Cursor" },
+    lead: {
+      en: "How your pointer looks on other people's boards.",
+      pt: "Como seu ponteiro aparece no quadro dos outros.",
+    },
+    color: { en: "Colour", pt: "Cor" },
+    colors: {
+      gray: { en: "Gray", pt: "Cinza" },
+      red: { en: "Red", pt: "Vermelho" },
+      orange: { en: "Orange", pt: "Laranja" },
+      yellow: { en: "Yellow", pt: "Amarelo" },
+      green: { en: "Green", pt: "Verde" },
+      teal: { en: "Teal", pt: "Verde-azulado" },
+      blue: { en: "Blue", pt: "Azul" },
+      violet: { en: "Violet", pt: "Violeta" },
+      pink: { en: "Pink", pt: "Rosa" },
+    },
+    shape: { en: "Shape", pt: "Formato" },
+    shapes: {
+      arrow: { en: "Arrow", pt: "Seta" },
+      dot: { en: "Dot", pt: "Ponto" },
+      ring: { en: "Ring", pt: "Anel" },
+    },
+    size: { en: "Size", pt: "Tamanho" },
+    sizes: {
+      s: { en: "Small", pt: "Pequeno" },
+      m: { en: "Medium", pt: "Médio" },
+      l: { en: "Large", pt: "Grande" },
+    },
+    transport: {
+      en: "Connection on this device",
+      pt: "Conexão neste dispositivo",
+    },
+    transports: {
+      server: { en: "Server", pt: "Servidor" },
+      lan: { en: "Direct on LAN", pt: "Direto na LAN" },
+    },
+    transportHint: {
+      server: {
+        en: "Pointers go through the server. Works on any network.",
+        pt: "Os ponteiros passam pelo servidor. Funciona em qualquer rede.",
+      },
+      lan: {
+        en: "Pointers go straight to people on the same network who also chose this, and through the server to everyone else. Tasks always go through the server.",
+        pt: "Os ponteiros vão direto para quem está na mesma rede e também escolheu isto, e pelo servidor para os demais. As tarefas sempre passam pelo servidor.",
+      },
+    },
+    others: { en: "Other people's cursors", pt: "Cursores dos outros" },
+    othersOptions: {
+      show: { en: "Show", pt: "Mostrar" },
+      hide: { en: "Hide", pt: "Esconder" },
+    },
+  },
   tokens: {
     title: { en: "Access tokens", pt: "Tokens de acesso" },
     lead: {

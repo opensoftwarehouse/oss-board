@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import { DATA_SOURCE } from "@/lib/data-source";
 import { BroadcastRealtime } from "@/lib/realtime/broadcast";
 import { MemoryRealtime } from "@/lib/realtime/memory";
+import type { PresenceTransport } from "@/lib/realtime/presence";
 import type { Realtime } from "@/lib/realtime/types";
 import { newClientId, WebSocketRealtime } from "@/lib/realtime/websocket";
 import { loginPathFor } from "@/lib/return-path";
@@ -18,6 +19,8 @@ export type Services = {
   /** Present on the mock only */
   demo?: DemoControls;
   realtime: Realtime;
+  /** Other people's pointers (ADR 0023); the real backend only */
+  presence?: PresenceTransport;
 };
 
 const ServicesContext = createContext<Services | null>(null);
@@ -84,7 +87,7 @@ export function createApiServices(): Services {
     getToken: (options) => api.currentToken(options),
     clientId,
   });
-  return { api, realtime };
+  return { api, realtime, presence: realtime };
 }
 
 export function makeQueryClient() {

@@ -16,6 +16,7 @@ import {
   type CreateProjectInput,
   type CreateTaskInput,
   type CreateWorkspaceInput,
+  type CursorSkin,
   INVITE_DEFAULTS,
   type Invite,
   type Label,
@@ -256,6 +257,16 @@ export class MockApi implements ApiClient, DemoControls {
   }
 
   // ---- reads ------------------------------------------------------------
+
+  updateCursor(skin: CursorSkin) {
+    return this.write("updateCursor", (db) => {
+      const me = db.users.find((u) => u.id === db.meId);
+      if (!me) throw new ApiError(401, "unauthorized", "No session");
+      me.cursor = { ...skin };
+      // only the owner sees it here; others get it with the pointer itself
+      return { value: { ...skin }, events: [] };
+    });
+  }
 
   getMe() {
     return this.read("getMe", (db) => {

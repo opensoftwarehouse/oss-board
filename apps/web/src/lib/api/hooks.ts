@@ -27,6 +27,7 @@ import type {
   CreateProjectInput,
   CreateTaskInput,
   CreateWorkspaceInput,
+  CursorSkin,
   Label,
   Project,
   Role,
@@ -36,6 +37,7 @@ import type {
   TaskDetail,
   UpdateLabelInput,
   UpdateTaskInput,
+  User,
   Workspace,
 } from "./types";
 
@@ -593,6 +595,28 @@ export function useRevokeAccessToken() {
     onError: (_error, _vars, ctx) => {
       qc.setQueryData(keys.tokens, ctx?.previous);
       fail(t.lib.toast.tokenRevokeFailed);
+    },
+  });
+}
+
+/** Saves the cursor skin; the account page's preview follows at once. */
+export function useUpdateCursor() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  return useMutation({
+    mutationFn: (skin: CursorSkin) => api.updateCursor(skin),
+    onMutate: async (skin) => {
+      await qc.cancelQueries({ queryKey: keys.me });
+      const previous = qc.getQueryData<User>(keys.me);
+      if (previous) {
+        qc.setQueryData<User>(keys.me, { ...previous, cursor: skin });
+      }
+      return { previous };
+    },
+    onError: (_error, _skin, ctx) => {
+      if (ctx?.previous) qc.setQueryData(keys.me, ctx.previous);
+      fail(t.lib.toast.cursorFailed);
     },
   });
 }

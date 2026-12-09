@@ -1,0 +1,119 @@
+import { QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiProviders, type Services } from "@/lib/api/context";
+import { MemoryPersistence, MockApi } from "@/lib/api/mock";
+import { MemoryRealtime } from "@/lib/realtime/memory";
+import type {
+  PresenceMessage,
+  PresenceTransport,
+} from "@/lib/realtime/presence";
+import { PresenceLayer } from "./presence-layer";
+
+function fakeTransport() {
+  const handlers = new Set<(m: PresenceMessage) => void>();
+  const sent: { topic: string; state: unknown }[] = [];
+  const transport: PresenceTransport = {
+    clientId: "me",
+    sendPresence: (topic, state) => sent.push({ topic, state }),
+    onPresence(handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+    sendSignal() {},
+    onSignal: () => () => {},
+  };
+  const receive = (clientId: string, state: unknown) =>
+    act(() => {
+      for (const h of handlers) {
+        h({
+          topic: "project:p1",
+          from: {
+            clientId,
+            userId: `u_${clientId}`,
+            name: "Luan Silva",
+            handle: "luan",
+            avatarUrl: null,
+          },
+          state,
+        });
+      }
+    });
+  return { transport, sent, receive };
+}
+
+const pointer = (seq: number, extra = {}) => ({
+  anchor: { task: "t1" },
+  fx: 0.5,
+  fy: 0.5,
+  seq,
+  skin: { color: "teal", shape: "ring", size: "l" },
+  lan: false,
+  ...extra,
+});
+
+function mount() {
+  const fake = fakeTransport();
+  const api = new MockApi({ persistence: new MemoryPersistence() });
+  const services: Services = {
+    api,
+    realtime: new MemoryRealtime(),
+    presence: fake.transport,
+  };
+  const root = createRef<HTMLDivElement>();
+  const { unmount } = render(
+    <ApiProviders services={services} queryClient={new QueryClient()}>
+      <div ref={root} data-testid="board">
+        <div data-task-id="t1" />
+        <PresenceLayer root={root} projectId="p1" />
+      </div>
+    </ApiProviders>,
+  );
+  return { ...fake, unmount };
+}
+
+describe("PresenceLayer", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  });
+
+  it("shows a teammate's cursor in their skin and drops it when they leave", () => {
+    const { receive } = mount();
+    receive("tab-luan", pointer(1));
+    expect(screen.getByText("Luan")).toBeTruthy();
+    expect(document.querySelector("[data-peer] circle")).toBeTruthy(); // the ring
+    receive("tab-luan", null);
+    expect(screen.queryByText("Luan")).toBeNull();
+  });
+
+  it("hides a cursor whose pointer left the board", () => {
+    const { receive } = mount();
+    receive("tab-luan", pointer(1));
+    receive("tab-luan", pointer(2, { away: true }));
+    expect(screen.queryByText("Luan")).toBeNull();
+  });
+
+  it("says where its own pointer is, relative to the card under it", () => {
+    const { receive, sent } = mount();
+    receive("tab-luan", pointer(1));
+    const card = document.querySelector("[data-task-id]") as HTMLElement;
+    card.getBoundingClientRect = () =>
+      ({ left: 100, top: 0, width: 200, height: 40 }) as DOMRect;
+    fireEvent.pointerMove(card, { clientX: 150, clientY: 30 });
+    const moved = sent.at(-1)?.state as {
+      anchor: unknown;
+      fx: number;
+      fy: number;
+    };
+    expect(moved.anchor).toEqual({ task: "t1" });
+    expect(moved.fx).toBeCloseTo(0.25);
+    expect(moved.fy).toBeCloseTo(0.75);
+  });
+
+  it("says it left when the board closes", () => {
+    const { sent, unmount } = mount();
+    unmount();
+    expect(sent.at(-1)).toEqual({ topic: "project:p1", state: null });
+  });
+});
