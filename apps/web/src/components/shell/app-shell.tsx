@@ -1,22 +1,12 @@
 "use client";
 
-import {
-  ChevronsUpDown,
-  CircleUser,
-  LogOut,
-  Plus,
-  Search,
-  Tags,
-  Users,
-} from "lucide-react";
+import { ChevronsUpDown, Plus, Search, Tags, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
 import { ProjectGlyph } from "@/components/project-glyph";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -49,19 +39,17 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { UserAvatar } from "@/components/user-avatar";
 import type { Locale } from "@/i18n/generated";
 import { useT } from "@/i18n/use-t";
 import { useMe, useMembers, useProjects, useWorkspaces } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
-import { authClient } from "@/lib/auth-client";
 import { resolveShortcut } from "@/lib/board/shortcuts";
-import { DATA_SOURCE } from "@/lib/data-source";
 import { whenIdle } from "@/lib/idle";
 import { useRealtimeSync } from "@/lib/realtime/sync";
 import { topics } from "@/lib/realtime/types";
 import { cn } from "@/lib/utils";
 import { NewProjectDialog } from "./new-project-dialog";
+import { UserMenu } from "./user-menu";
 
 // The palette and the shortcut sheet open from the keyboard, where any wait
 // shows, so their code loads when the browser is idle after the first paint
@@ -196,7 +184,7 @@ export function AppShell({
                 >
                   {workspace ? (
                     <>
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground text-background font-mono text-[0.8125rem] font-medium">
+                      <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">
                         {workspace.name.slice(0, 1)}
                       </span>
                       <span className="grid min-w-0 flex-1 leading-tight">
@@ -325,54 +313,9 @@ export function AppShell({
         </SidebarContent>
 
         <SidebarFooter>
-          <div className="flex items-center justify-between gap-1">
-            <LocaleToggle locale={locale} labels={t.components.language} />
-            <ThemeToggle labels={t.components.theme} className="size-8" />
-          </div>
           <SidebarMenu>
             <SidebarMenuItem>
-              <DropdownMenu>
-                <MenuTrigger render={<SidebarMenuButton size="lg" />}>
-                  {me.data ? (
-                    <>
-                      <UserAvatar user={me.data} className="size-8" />
-                      <span className="grid min-w-0 flex-1 leading-tight">
-                        <span className="text-foreground truncate text-[0.8125rem] font-medium">
-                          {me.data.name}
-                        </span>
-                        <span className="num text-muted-foreground truncate text-[0.6875rem]">
-                          @{me.data.handle}
-                        </span>
-                      </span>
-                    </>
-                  ) : (
-                    <Skeleton className="h-4 w-20" />
-                  )}
-                  <ChevronsUpDown className="text-muted-foreground size-3.5" />
-                </MenuTrigger>
-                <MenuPopup align="start" side="top" className="min-w-56">
-                  <MenuItem
-                    render={
-                      <Link href={`/${workspaceSlug}/settings/account`} />
-                    }
-                  >
-                    <CircleUser />
-                    {t.components.shell.account}
-                  </MenuItem>
-                  {DATA_SOURCE === "api" ? (
-                    <MenuItem onClick={signOut}>
-                      <LogOut />
-                      {t.components.shell.signOut}
-                    </MenuItem>
-                  ) : (
-                    // the demo has no session: leaving is just going back
-                    <MenuItem render={<Link href="/login" />}>
-                      <LogOut />
-                      {t.components.shell.signOut}
-                    </MenuItem>
-                  )}
-                </MenuPopup>
-              </DropdownMenu>
+              <UserMenu workspaceSlug={workspaceSlug} locale={locale} />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -410,12 +353,6 @@ export function AppShell({
       )}
     </SidebarProvider>
   );
-}
-
-async function signOut() {
-  await authClient.signOut();
-  // a full load drops the query cache, so nothing of this session lingers
-  window.location.assign("/login");
 }
 
 function Fallback({

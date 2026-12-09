@@ -296,9 +296,11 @@ test("switching language re-renders client components in place", async ({
 }) => {
   await openBoard(page);
   await expect(page.getByRole("region", { name: "Todo" })).toBeVisible();
-  await page.getByRole("button", { name: /^pt/ }).click();
+  // language lives in the user menu, as radio items
+  await page.getByTestId("user-menu").click();
+  await page.getByRole("menuitemradio", { name: "Portuguese" }).click();
   await expect(page.getByRole("region", { name: "A fazer" })).toBeVisible();
   await expect(page).toHaveTitle(/OSS/);
-  await page.getByRole("button", { name: /^en/ }).click();
+  await page.getByRole("menuitemradio", { name: "Inglês" }).click();
   await expect(page.getByRole("region", { name: "Todo" })).toBeVisible();
 });
