@@ -53,7 +53,7 @@ export function WorkspacePreview({
           fps={10}
         />
       )}
-      <div className="bg-background absolute top-10 bottom-10 left-10 flex w-64 flex-col gap-5 rounded-xl border p-3">
+      <div className="bg-background absolute top-10 left-10 flex w-64 flex-col gap-5 rounded-xl border p-3">
         <div className="flex items-center gap-2.5 px-1">
           <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">
             {shownName.slice(0, 1).toUpperCase()}
@@ -69,7 +69,7 @@ export function WorkspacePreview({
         </div>
         <div className="flex flex-col gap-2.5 px-1">
           <span className="tag text-muted-foreground">{L.previewProjects}</span>
-          {[28, 20, 24].map((w) => (
+          {[28, 20, 24, 16].map((w) => (
             <span key={w} className="flex items-center gap-2">
               <span className="bg-foreground/10 size-4 rounded-[4px]" />
               <span

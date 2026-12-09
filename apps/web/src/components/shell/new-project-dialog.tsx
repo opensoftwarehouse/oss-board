@@ -93,7 +93,7 @@ export function NewProjectDialog({
     >
       <DialogPopup className="overflow-hidden">
         <Form errors={errors} onFormSubmit={submit} className="gap-0">
-          <DialogHeader className="relative overflow-hidden border-b pt-8">
+          <DialogHeader className="relative shrink-0 overflow-hidden border-b pt-8">
             {/* the settings pages' living field, so the dialog reads as the app's */}
             <DitherScene
               className="settings-head__field"
@@ -107,7 +107,7 @@ export function NewProjectDialog({
             </DialogTitle>
             <DialogDescription className="relative">{L.lead}</DialogDescription>
           </DialogHeader>
-          <DialogPanel className="flex flex-col gap-5 pt-6">
+          <DialogPanel className="flex flex-col gap-5 pt-6!">
             <Field name="name">
               <FieldLabel className="tag text-muted-foreground">
                 {L.name}
