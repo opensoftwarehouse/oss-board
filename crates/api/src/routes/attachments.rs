@@ -24,6 +24,9 @@ use crate::{
 
 /// Screenshots fit easily; anything bigger is better linked than stored.
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
+/// A bug report rarely needs more; the cap keeps one task, or a leaked token,
+/// from filling the database (ADR 0024).
+const MAX_PER_TASK: i64 = 20;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -122,6 +125,16 @@ async fn upload(
     require(&s.db, ws, &user.id, Role::edit_tasks).await?;
     if deleted {
         return Err(ApiError::not_found("Task not found"));
+    }
+    let (stored,): (i64,) = sqlx::query_as("SELECT count(*) FROM attachments WHERE task_id = $1")
+        .bind(task)
+        .fetch_one(&s.db)
+        .await?;
+    if stored >= MAX_PER_TASK {
+        return Err(ApiError::conflict(
+            "too_many",
+            "A task holds up to 20 images; remove one first",
+        ));
     }
     if body.len() > MAX_BYTES {
         return Err(ApiError::too_large("Images can be up to 5 MB"));

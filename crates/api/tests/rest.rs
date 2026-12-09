@@ -660,4 +660,12 @@ async fn attachments_are_images_members_can_see(db: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _, _) = call_raw(&w.app, "GET", &file, &w.owner, vec![]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // twenty per task, then the API says no
+    for _ in 0..20 {
+        let (status, _, _) = call_raw(&w.app, "POST", &base, &w.owner, png.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &w.owner, png.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
 }
