@@ -7,6 +7,7 @@ import { DATA_SOURCE } from "@/lib/data-source";
 import { BroadcastRealtime } from "@/lib/realtime/broadcast";
 import { MemoryRealtime } from "@/lib/realtime/memory";
 import type { Realtime } from "@/lib/realtime/types";
+import { loginPathFor } from "@/lib/return-path";
 import type { ApiClient, DemoControls } from "./client";
 import { HttpApi } from "./http";
 import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
@@ -66,9 +67,11 @@ export function createApiServices(): Services {
       return data?.token ?? null;
     },
     onUnauthorized: () => {
+      const { pathname, search } = window.location;
       // a full load, not router.push: it drops every cached query of the old session
-      if (window.location.pathname !== "/login")
-        window.location.assign("/login");
+      if (pathname !== "/login") {
+        window.location.assign(loginPathFor(`${pathname}${search}`));
+      }
     },
   });
   return { api, realtime: new MemoryRealtime() };

@@ -4,14 +4,17 @@ import Link from "next/link";
 import { type ReactNode, useEffect } from "react";
 import { authClient } from "@/lib/auth-client";
 import { DATA_SOURCE } from "@/lib/data-source";
+import { RETURN_PARAM, safeReturnPath } from "@/lib/return-path";
 
-/** Where GitHub sends people back; /start picks their workspace. */
+/** Where GitHub sends people back by default; /start picks their workspace. */
 const AFTER_SIGN_IN = "/start";
 
 function continueToApp() {
+  // read at click time, not render: the login page stays static per locale
+  const next = new URLSearchParams(window.location.search).get(RETURN_PARAM);
   void authClient.signIn.social({
     provider: "github",
-    callbackURL: AFTER_SIGN_IN,
+    callbackURL: safeReturnPath(next) ?? AFTER_SIGN_IN,
   });
 }
 
