@@ -23,6 +23,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useT } from "@/i18n/use-t";
+import { useServices } from "@/lib/api/context";
 import {
   groupByStatus,
   isPending,
@@ -199,7 +200,11 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const layoutRef = useRef<Record<Status, string[]> | null>(null);
   const lastDragEnd = useRef(0);
   const boardRef = useRef<HTMLDivElement>(null);
-  const [agentsOn, toggleAgents] = useAgentsToggle();
+  const [agentsToggled, toggleAgents] = useAgentsToggle();
+  // The simulated agents write with the signed-in account; on the real API
+  // they would move real tasks, so they exist in the demo only.
+  const hasAgents = Boolean(useServices().demo);
+  const agentsOn = hasAgents && agentsToggled;
   useEffect(
     () =>
       whenIdle(() => {
@@ -461,21 +466,23 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         </div>
         {canEdit && (
           <div className="flex items-center gap-1.5">
-            <Tip label={t.components.board.agents.hint}>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-pressed={agentsOn}
-                onClick={toggleAgents}
-                className="aria-pressed:bg-foreground/8"
-              >
-                <Bot />
-                <span className="text-[0.8125rem]">
-                  {t.components.board.agents.toggle}
-                </span>
-                {agentsOn && <span className="agents-live" aria-hidden />}
-              </Button>
-            </Tip>
+            {hasAgents && (
+              <Tip label={t.components.board.agents.hint}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={agentsOn}
+                  onClick={toggleAgents}
+                  className="aria-pressed:bg-foreground/8"
+                >
+                  <Bot />
+                  <span className="text-[0.8125rem]">
+                    {t.components.board.agents.toggle}
+                  </span>
+                  {agentsOn && <span className="agents-live" aria-hidden />}
+                </Button>
+              </Tip>
+            )}
             <Button
               size="sm"
               variant="outline"
