@@ -233,3 +233,19 @@ describe("upsertFresh", () => {
     expect(upsertFresh([current], slow)).toEqual([current]);
   });
 });
+
+describe("applyRealtimeEvent for images", () => {
+  it("fetches only the task whose images changed", () => {
+    const qc = clientWith(tasksOf("p_oss"));
+    const refetch = vi.spyOn(qc, "invalidateQueries");
+    applyRealtimeEvent(
+      qc,
+      ev({ type: "task.attachments", taskId: "t_oss_2", projectId: "p_oss" }),
+    );
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(refetch).toHaveBeenCalledWith({
+      queryKey: keys.task("t_oss_2"),
+      exact: true,
+    });
+  });
+});

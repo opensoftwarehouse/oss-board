@@ -30,7 +30,7 @@ Next.js 16 frontend. Today a backend-free demo (`docs/adr/0012-frontend-first-de
 ## Rules
 
 - Components never call `mock.ts` or `fetch` directly: use the hooks in `src/lib/api/hooks.ts`.
-- Every mutation is optimistic with rollback; realtime events patch the cache, never refetch.
+- Every mutation is optimistic with rollback; realtime events patch the cache, never refetch. Exceptions, where the event cannot carry the data: a changed description, `task.attachments`, and a restored label (boards fetched while it was deleted lack it).
 - Motion: only `transform`/`opacity`, ease tokens from `globals.css`, under 300 ms, none on keyboard-triggered UI, hover gated by `(hover: hover) and (pointer: fine)`, honor reduced motion. See ADR 0012.
 - New user-facing string: add it to the nearest `t.ts` in both locales.
 - Check `node_modules/next/dist/docs/` and `@dnd-kit/*` types before changing routing or drag-and-drop.

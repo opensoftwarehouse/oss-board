@@ -13,6 +13,7 @@ import { byRank, rankAtEnd } from "@/lib/rank";
 import {
   keys,
   patchTask,
+  refreshLabelUse,
   removeTask,
   upsertFresh,
   upsertLabel,
@@ -464,11 +465,6 @@ export function useUpdateLabel(workspaceId: string) {
 }
 
 /** Cards and usage counts that show a label, after it left or came back. */
-function refreshLabelUse(qc: QueryClient, workspaceId: string) {
-  qc.invalidateQueries({ queryKey: ["tasks"] });
-  qc.invalidateQueries({ queryKey: keys.labelUsage(workspaceId) });
-}
-
 export function useRestoreLabel(workspaceId: string) {
   const qc = useQueryClient();
   const { api } = useServices();

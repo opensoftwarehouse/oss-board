@@ -113,6 +113,17 @@ export function patchTask(
  * Applies a realtime event to the cache in place. Lists that were never
  * loaded are left alone (there is nothing to patch and no reason to fetch).
  */
+/**
+ * After a label is deleted or restored. The API hides deleted labels from
+ * task lists, so a board fetched while it was gone lacks it, and the event
+ * cannot say which cards had it. One of the few events that fetch (see
+ * apps/web/AGENTS.md); only boards on screen refetch.
+ */
+export function refreshLabelUse(qc: QueryClient, workspaceId: string) {
+  void qc.invalidateQueries({ queryKey: ["tasks"] });
+  void qc.invalidateQueries({ queryKey: keys.labelUsage(workspaceId) });
+}
+
 export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
   switch (event.type) {
     case "task.created": {
@@ -142,6 +153,14 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       }
       return;
     }
+    case "task.attachments": {
+      // Same as a changed description: the list is not in the event
+      void qc.invalidateQueries({
+        queryKey: keys.task(event.taskId),
+        exact: true,
+      });
+      return;
+    }
     case "task.deleted": {
       const key = keys.tasks(event.projectId);
       const list = qc.getQueryData<Task[]>(key);
@@ -158,6 +177,8 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       if (qc.getQueryData(key)) {
         qc.setQueryData<Label[]>(key, (list) => upsertLabel(list, event.label));
       }
+      if (event.type === "label.created" && event.restored)
+        refreshLabelUse(qc, event.label.workspaceId);
       return;
     }
     case "label.deleted": {
@@ -165,6 +186,10 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       qc.setQueryData<Label[]>(keys.labels(event.workspaceId), (list) =>
         list?.filter((l) => l.id !== event.labelId),
       );
+      // the cards need nothing; only the counts moved
+      void qc.invalidateQueries({
+        queryKey: keys.labelUsage(event.workspaceId),
+      });
       return;
     }
     case "project.created": {
