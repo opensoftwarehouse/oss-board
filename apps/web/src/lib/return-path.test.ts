@@ -14,6 +14,9 @@ describe("safeReturnPath", () => {
     "//evil.example",
     "/\\evil.example",
     "javascript:alert(1)",
+    "/.//evil.example",
+    "/a/..//evil.example",
+    "/\t/evil.example",
   ])("refuses %s", (value) => {
     expect(safeReturnPath(value)).toBeNull();
   });

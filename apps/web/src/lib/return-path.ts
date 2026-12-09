@@ -10,9 +10,11 @@ export function safeReturnPath(value: string | null): string | null {
   if (!value?.startsWith("/") || value.startsWith("//")) return null;
   // the URL parser treats "\" like "/" in the path, so "/\evil.example" is off-site too
   const url = new URL(value, "http://same.origin");
-  return url.origin === "http://same.origin"
-    ? `${url.pathname}${url.search}${url.hash}`
-    : null;
+  if (url.origin !== "http://same.origin") return null;
+  // dot segments collapse after the checks above: "/.//evil.example" comes
+  // out as "//evil.example", which a browser reads as another host
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  return path.startsWith("//") ? null : path;
 }
 
 /** /login, remembering the current page so sign-in can come back to it. */
