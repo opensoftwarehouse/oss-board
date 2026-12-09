@@ -12,6 +12,7 @@ use api::{
     AppState,
     auth::{AuthConfig, Claims, Verifier},
     crypto::Keyring,
+    realtime::MemoryRealtime,
     router,
 };
 use axum::{
@@ -55,6 +56,7 @@ pub fn state_with(db: PgPool, jwks: SocketAddr, allowlist: Option<Vec<&str>>) ->
             audience: ISSUER.into(),
         })),
         signup_allowlist: allowlist.map(|l| Arc::new(l.into_iter().map(String::from).collect())),
+        realtime: Arc::new(MemoryRealtime::default()),
     }
 }
 
@@ -107,7 +109,22 @@ pub async fn call(
     token: Option<&str>,
     body: Option<Value>,
 ) -> (StatusCode, Value) {
+    call_from(state, None, method, path, token, body).await
+}
+
+/// `call`, sent as the browser tab `client_id` (the `X-Client-Id` header).
+pub async fn call_from(
+    state: &AppState,
+    client_id: Option<&str>,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let mut req = Request::builder().method(method).uri(path);
+    if let Some(id) = client_id {
+        req = req.header("x-client-id", id);
+    }
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
     }

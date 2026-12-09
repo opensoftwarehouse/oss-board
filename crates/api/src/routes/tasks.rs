@@ -10,6 +10,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value, json};
 use sqlx::AssertSqlSafe;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -21,6 +22,7 @@ use crate::{
     crypto::Keyring,
     error::ApiError,
     rank,
+    realtime::{ClientId, delivery, project_topic},
 };
 
 pub fn routes() -> Router<AppState> {
@@ -96,6 +98,34 @@ async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError>
     .fetch_optional(db)
     .await?;
     row.ok_or_else(|| ApiError::not_found("Task not found"))
+}
+
+/// Tells the project's subscribers about a committed write (ADR 0003).
+fn announce(s: &AppState, project: Uuid, user: &CurrentUser, origin: ClientId, body: Value) {
+    let topic = project_topic(project);
+    s.realtime
+        .publish(&topic, delivery(&topic, &user.id, origin.0, body));
+}
+
+fn created(card: &Card) -> Value {
+    json!({ "type": "task.created", "version": card.version, "task": card })
+}
+
+/// A `task.updated` carrying only the fields the write changed, as the web
+/// cache patches them (`TaskChanges` in apps/web/src/lib/api/types.ts).
+fn updated(card: &Card, mut changes: Map<String, Value>, description_changed: bool) -> Value {
+    changes.insert("updatedAt".into(), json!(card.updated_at));
+    let mut body = json!({
+        "type": "task.updated",
+        "version": card.version,
+        "taskId": card.id,
+        "projectId": card.project_id,
+        "changes": changes,
+    });
+    if description_changed {
+        body["descriptionChanged"] = json!(true);
+    }
+    body
 }
 
 fn aad(task: Uuid) -> Vec<u8> {
@@ -246,6 +276,7 @@ struct NewTask {
 async fn create(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: ClientId,
     Path(project): Path<String>,
     Json(input): Json<NewTask>,
 ) -> Result<Json<Card>, ApiError> {
@@ -309,6 +340,7 @@ async fn create(
     set_labels(&mut tx, task, &labels).await?;
     let card = card(&mut *tx, task).await?;
     tx.commit().await?;
+    announce(&s, project, &user, origin, created(&card));
     Ok(Json(card))
 }
 
@@ -334,6 +366,7 @@ struct Patch {
 async fn update(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: ClientId,
     Path(task): Path<String>,
     Json(patch): Json<Patch>,
 ) -> Result<Json<Card>, ApiError> {
@@ -353,6 +386,15 @@ async fn update(
     if let Some(p) = &patch.priority {
         check_priority(p)?;
     }
+    // which fields the event announces; the binds below consume the patch
+    let sent = [
+        patch.title.is_some(),
+        patch.status.is_some(),
+        patch.priority.is_some(),
+        patch.label_ids.is_some(),
+        patch.assignee_id.is_some(),
+    ];
+    let description_changed = patch.description.is_some();
     let mut tx = s.db.begin().await?;
     check_refs(
         &mut tx,
@@ -387,6 +429,26 @@ async fn update(
     }
     let card = card(&mut *tx, task).await?;
     tx.commit().await?;
+    let values = [
+        ("title", json!(card.title)),
+        ("status", json!(card.status)),
+        ("priority", json!(card.priority)),
+        ("labelIds", json!(card.label_ids)),
+        ("assigneeId", json!(card.assignee_id)),
+    ];
+    let changes = sent
+        .into_iter()
+        .zip(values)
+        .filter(|(present, _)| *present)
+        .map(|(_, (field, value))| (field.to_owned(), value))
+        .collect();
+    announce(
+        &s,
+        card.project_id,
+        &user,
+        origin,
+        updated(&card, changes, description_changed),
+    );
     Ok(Json(card))
 }
 
@@ -399,6 +461,7 @@ struct Move {
 async fn move_task(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: ClientId,
     Path(task): Path<String>,
     Json(input): Json<Move>,
 ) -> Result<Json<Card>, ApiError> {
@@ -410,50 +473,85 @@ async fn move_task(
     }
     check_status(&input.status)?;
     check_rank(&input.rank)?;
+    // one transaction: the row lock keeps another write from landing between
+    // the update and the read, so the event's version is this write's
+    let mut tx = s.db.begin().await?;
     sqlx::query(
         "UPDATE tasks SET status = $2, rank = $3, version = version + 1, updated_at = now() WHERE id = $1",
     )
     .bind(task)
     .bind(&input.status)
     .bind(&input.rank)
-    .execute(&s.db)
+    .execute(&mut *tx)
     .await?;
-    Ok(Json(card(&s.db, task).await?))
+    let card = card(&mut *tx, task).await?;
+    tx.commit().await?;
+    let changes = Map::from_iter([
+        ("status".to_owned(), json!(card.status)),
+        ("rank".to_owned(), json!(card.rank)),
+    ]);
+    announce(
+        &s,
+        card.project_id,
+        &user,
+        origin,
+        updated(&card, changes, false),
+    );
+    Ok(Json(card))
 }
 
 async fn remove(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: ClientId,
     Path(task): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let task = id(&task)?;
     let (ws, _, _) = locate(&s.db, task).await?;
     require(&s.db, ws, &user.id, Role::edit_tasks).await?;
     // deleting a deleted task changes nothing: two tabs may both press Delete
-    sqlx::query(
+    let deleted: Option<(Uuid, i32)> = sqlx::query_as(
         "UPDATE tasks SET deleted_at = now(), updated_at = now(), version = version + 1
-         WHERE id = $1 AND deleted_at IS NULL",
+         WHERE id = $1 AND deleted_at IS NULL RETURNING project_id, version",
     )
     .bind(task)
-    .execute(&s.db)
+    .fetch_optional(&s.db)
     .await?;
+    // a repeated delete changed nothing, so there is nothing to announce
+    if let Some((project, version)) = deleted {
+        let body = json!({
+            "type": "task.deleted", "version": version, "taskId": task, "projectId": project,
+        });
+        announce(&s, project, &user, origin, body);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn restore(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: ClientId,
     Path(task): Path<String>,
 ) -> Result<Json<Card>, ApiError> {
     let task = id(&task)?;
     let (ws, _, _) = locate(&s.db, task).await?;
     require(&s.db, ws, &user.id, Role::edit_tasks).await?;
-    sqlx::query(
+    // one transaction, as in move_task, so the card read is this write's
+    let mut tx = s.db.begin().await?;
+    let restored = sqlx::query(
         "UPDATE tasks SET deleted_at = NULL, updated_at = now(), version = version + 1
          WHERE id = $1 AND deleted_at IS NOT NULL",
     )
     .bind(task)
-    .execute(&s.db)
-    .await?;
-    Ok(Json(card(&s.db, task).await?))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    let card = card(&mut *tx, task).await?;
+    tx.commit().await?;
+    // clients dropped the card on delete, so it comes back whole, as the mock does
+    if restored {
+        announce(&s, card.project_id, &user, origin, created(&card));
+    }
+    Ok(Json(card))
 }

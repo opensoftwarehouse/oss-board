@@ -4,6 +4,7 @@ pub mod config;
 pub mod crypto;
 pub mod error;
 pub mod rank;
+pub mod realtime;
 mod routes;
 
 use std::{sync::Arc, time::Duration};
@@ -17,7 +18,7 @@ use tower_http::{
 };
 use tracing::Level;
 
-use crate::{auth::Verifier, crypto::Keyring, error::ApiError};
+use crate::{auth::Verifier, crypto::Keyring, error::ApiError, realtime::Realtime};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -26,6 +27,7 @@ pub struct AppState {
     pub auth: Arc<Verifier>,
     /// lowercase GitHub handles that may create workspaces; None lets anyone
     pub signup_allowlist: Option<Arc<Vec<String>>>,
+    pub realtime: Arc<dyn Realtime>,
 }
 
 /// Lazy, so the server starts while Postgres is still booting; /health tells
@@ -44,12 +46,14 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/me", get(me))
         .merge(routes::routes())
-        // a hung query must not hold a connection forever; WebSockets get their own route later.
+        // a hung query must not hold a connection forever. Sockets are added
+        // below this layer, so it never applies to them.
         // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
             Duration::from_secs(10),
         ))
+        .merge(routes::ws::routes())
         // outermost, so it also logs the 503 the timeout answers with; inside the
         // timeout it was dropped mid-request and logged nothing. tower-http logs
         // at DEBUG by default: one INFO line per request instead

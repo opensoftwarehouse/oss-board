@@ -154,39 +154,51 @@ impl FromRequestParts<AppState> for CurrentUser {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or_else(ApiError::unauthorized)?;
-        if token.starts_with(PAT_PREFIX) {
-            return from_access_token(token, parts, state).await;
-        }
-        let claims = state.auth.verify(token).await?;
-        // writes only when something changed, so a steady user costs one read
-        let user = sqlx::query_as::<_, CurrentUser>(
-            "INSERT INTO users (id, name, handle, avatar_url) VALUES ($1, $2, $3, $4)
+        authenticate(token, &parts.method, parts.uri.path(), state).await
+    }
+}
+
+/// The caller behind a bearer token, for a request with this method and path.
+/// The WebSocket gets its token from a message, not a header (ADR 0021).
+pub async fn authenticate(
+    token: &str,
+    method: &Method,
+    path: &str,
+    state: &AppState,
+) -> Result<CurrentUser, ApiError> {
+    if token.starts_with(PAT_PREFIX) {
+        return from_access_token(token, method, path, state).await;
+    }
+    let claims = state.auth.verify(token).await?;
+    // writes only when something changed, so a steady user costs one read
+    let user = sqlx::query_as::<_, CurrentUser>(
+        "INSERT INTO users (id, name, handle, avatar_url) VALUES ($1, $2, $3, $4)
              ON CONFLICT (id) DO UPDATE
                SET name = EXCLUDED.name, handle = EXCLUDED.handle,
                    avatar_url = EXCLUDED.avatar_url, updated_at = now()
                WHERE (users.name, users.handle, users.avatar_url)
                      IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.handle, EXCLUDED.avatar_url)
              RETURNING id, name, handle, avatar_url",
-        )
-        .bind(&claims.sub)
-        .bind(&claims.name)
-        .bind(&claims.handle)
-        .bind(&claims.image)
-        .fetch_optional(&state.db)
-        .await?;
-        Ok(user.unwrap_or(CurrentUser {
-            id: claims.sub,
-            name: claims.name,
-            handle: claims.handle,
-            avatar_url: claims.image,
-        }))
-    }
+    )
+    .bind(&claims.sub)
+    .bind(&claims.name)
+    .bind(&claims.handle)
+    .bind(&claims.image)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(user.unwrap_or(CurrentUser {
+        id: claims.sub,
+        name: claims.name,
+        handle: claims.handle,
+        avatar_url: claims.image,
+    }))
 }
 
 /// The owner of a live access token, within what its scope allows.
 async fn from_access_token(
     secret: &str,
-    parts: &Parts,
+    method: &Method,
+    path: &str,
     state: &AppState,
 ) -> Result<CurrentUser, ApiError> {
     // Stamps last_used_at in the same round trip as the lookup. A revoked token
@@ -206,12 +218,12 @@ async fn from_access_token(
     let (id, name, handle, avatar_url, scope) = row.ok_or_else(ApiError::unauthorized)?;
     // Tokens never manage tokens: a leaked one must not mint a longer-lived
     // copy of itself or read what else exists. That stays with a signed-in person.
-    if parts.uri.path().starts_with("/me/tokens") {
+    if path.starts_with("/me/tokens") {
         return Err(ApiError::forbidden(
             "Access tokens are managed from the account page",
         ));
     }
-    let reads = matches!(parts.method, Method::GET | Method::HEAD);
+    let reads = matches!(*method, Method::GET | Method::HEAD);
     if scope == "read" && !reads {
         return Err(ApiError::forbidden("This token can only read"));
     }

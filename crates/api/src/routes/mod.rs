@@ -8,6 +8,7 @@ mod members;
 mod tasks;
 mod tokens;
 mod workspaces;
+pub(crate) mod ws;
 
 pub fn routes() -> Router<AppState> {
     Router::new()

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use api::{AppState, auth::Verifier, config::Config, pool, router};
+use api::{AppState, auth::Verifier, config::Config, pool, realtime::MemoryRealtime, router};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -47,6 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         keys: Arc::new(config.keys),
         auth: Arc::new(Verifier::new(config.auth)),
         signup_allowlist: config.signup_allowlist.map(Arc::new),
+        realtime: Arc::new(MemoryRealtime::default()),
     };
 
     let listener = tokio::net::TcpListener::bind(config.addr).await?;
