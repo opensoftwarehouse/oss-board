@@ -20,6 +20,7 @@ Every script runs through `turbo` across `apps/*` and `crates/*` (ADR 0020). Add
 bun install
 bun run dev          # web demo on :3000, no backend needed
 bun run dev:all      # web + api (needs crates/api/.env and `docker compose up -d`)
+                     # API mode: NEXT_PUBLIC_DATA_SOURCE=api in apps/web/.env.local (README, "API mode")
 bun run lint         # biome, cargo fmt + clippy
 bun run typecheck    # tsc, cargo check
 bun run test         # vitest, cargo test (api tests need Postgres)

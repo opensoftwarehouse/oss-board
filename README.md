@@ -29,7 +29,7 @@ Open source under MIT (see [LICENSE](LICENSE)). The Claude and Codex names in th
 
 ## Status
 
-**Design demo.** The web app runs with no backend. Your data lives in the browser, and two open tabs sync in realtime. The Rust API is being built in phases ([docs/backend-plan.md](docs/backend-plan.md)). GitHub sign-in, the MCP server and the desktop app come after it.
+**Design demo, real backend in progress.** By default the web app runs with no backend: your data lives in the browser, and two open tabs sync in realtime. It can also sign in with GitHub and use the Rust API over REST ([docs/backend-plan.md](docs/backend-plan.md)); realtime over WebSocket, the MCP server and the desktop app come next.
 
 ## How it works
 
@@ -76,7 +76,7 @@ Coming next, in this order: the Postgres schema, GitHub sign-in (Better Auth), t
 <td colspan="2"><img src="docs/screenshots/login.png" alt="The sign-in page: Tasks, without the wait, next to a dithered orbit field"></td>
 </tr>
 <tr>
-<td colspan="2"><b>Sign in.</b> GitHub sign-in is coming. Until then, "Live demo" opens the board with sample data kept in your browser.</td>
+<td colspan="2"><b>Sign in.</b> In the demo, the button opens the board with sample data kept in your browser. In API mode it signs in with GitHub.</td>
 </tr>
 </table>
 
@@ -91,13 +91,24 @@ bun run dev
 
 Open <http://localhost:3000>. Open a second tab to watch realtime sync.
 
-To run the API next to it, you also need Docker and a Rust toolchain:
+### API mode
+
+The app signs in with GitHub and talks to the Rust API. You also need Docker, a Rust toolchain and a [GitHub OAuth app](https://github.com/settings/developers) with homepage `http://localhost:3000` and callback `http://localhost:3000/api/auth/callback/github`.
 
 ```bash
 docker compose up -d
 cp crates/api/.env.example crates/api/.env
+cp apps/web/.env.example apps/web/.env.local
+```
+
+In `apps/web/.env.local`, set `NEXT_PUBLIC_DATA_SOURCE=api`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Then:
+
+```bash
+bun run --filter=@oss/web auth:migrate
 bun run dev:all
 ```
+
+Sign-in lands on `/start`, which opens your first workspace or asks you to create one. Realtime between tabs is off in API mode until the WebSocket lands.
 
 Before committing (CI runs the same):
 

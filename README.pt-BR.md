@@ -29,7 +29,7 @@ Código aberto sob MIT (veja [LICENSE](LICENSE)). Os nomes Claude e Codex na dem
 
 ## Status
 
-**Demo de design.** O app web roda sem backend. Seus dados ficam no navegador, e duas abas abertas sincronizam em tempo real. A API em Rust está sendo construída em fases ([docs/backend-plan.md](docs/backend-plan.md)). Login com GitHub, servidor MCP e app desktop vêm depois dela.
+**Demo de design, backend real em andamento.** Por padrão o app web roda sem backend: seus dados ficam no navegador, e duas abas abertas sincronizam em tempo real. Ele também pode entrar com GitHub e usar a API em Rust via REST ([docs/backend-plan.md](docs/backend-plan.md)); tempo real via WebSocket, servidor MCP e app desktop vêm a seguir.
 
 ## Como funciona
 
@@ -76,7 +76,7 @@ O que vem a seguir, nesta ordem: o schema no Postgres, login com GitHub (Better 
 <td colspan="2"><img src="docs/screenshots/login.png" alt="A tela de entrada: Tasks, without the wait, ao lado de um campo de órbitas em dither"></td>
 </tr>
 <tr>
-<td colspan="2"><b>Entrada.</b> O login com GitHub está a caminho. Até lá, "Live demo" abre o quadro com dados de exemplo guardados no seu navegador.</td>
+<td colspan="2"><b>Entrada.</b> Na demo, o botão abre o quadro com dados de exemplo guardados no seu navegador. No modo API, ele entra com GitHub.</td>
 </tr>
 </table>
 
@@ -91,13 +91,24 @@ bun run dev
 
 Abra <http://localhost:3000>. Abra uma segunda aba para ver a sincronização em tempo real.
 
-Para rodar a API junto, você também precisa de Docker e do Rust:
+### Modo API
+
+O app entra com GitHub e conversa com a API em Rust. Você também precisa de Docker, do Rust e de um [OAuth app do GitHub](https://github.com/settings/developers) com homepage `http://localhost:3000` e callback `http://localhost:3000/api/auth/callback/github`.
 
 ```bash
 docker compose up -d
 cp crates/api/.env.example crates/api/.env
+cp apps/web/.env.example apps/web/.env.local
+```
+
+Em `apps/web/.env.local`, defina `NEXT_PUBLIC_DATA_SOURCE=api`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`), `GITHUB_CLIENT_ID` e `GITHUB_CLIENT_SECRET`. Depois:
+
+```bash
+bun run --filter=@oss/web auth:migrate
 bun run dev:all
 ```
+
+O login cai em `/start`, que abre seu primeiro workspace ou pede para criar um. O tempo real entre abas fica desligado no modo API até o WebSocket chegar.
 
 Antes de commitar (o CI roda o mesmo):
 

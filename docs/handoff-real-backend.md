@@ -1,24 +1,21 @@
 # Handoff: real backend (branch `feat/real-backend`)
 
-Status as of 2026-12-08. This file lists what is done, how to run it, and what is left before the
+Status as of 2026-12-09. This file lists what is done, how to run it, and what is left before the
 WebSocket work. Delete it once the branch is merged and the list below is empty.
 
-## Done (3 commits on top of `main`)
+## Done
 
-| Commit | What |
+| Area | What |
 | --- | --- |
-| `8fdefab feat(api): add the product schema and run migrations at boot` | `crates/api/migrations/0001_schema.sql`: users, workspaces, memberships, invites, projects, labels, tasks, task_labels, access_tokens. Migrations run in `main.rs` at boot; a failed migration exits with code 1. |
-| `d10e404 feat: sign in with GitHub through Better Auth and verify its JWTs in the API` | Better Auth in Next (`apps/web/src/lib/auth.ts`, `/api/auth/[...all]`), GitHub provider, JWT plugin (EdDSA, 15 min). Rust verifies the JWT against the JWKS (`crates/api/src/auth.rs`) and mirrors the user into `users`. |
-| `cf689eb feat(api): serve every ApiClient route over REST` | Every method of `ApiClient` (`apps/web/src/lib/api/client.ts`) has a Rust route in `crates/api/src/routes/`. Roles in `access.rs`, ranks in `rank.rs` (port of fractional-indexing 4.0.0). |
+| Schema | `crates/api/migrations/0001_schema.sql`. Migrations run at boot; a failed migration exits with code 1. |
+| Sign-in | Better Auth in Next (`apps/web/src/lib/auth.ts`), GitHub provider, JWT plugin (EdDSA, 15 min). Rust verifies it against the JWKS (`crates/api/src/auth.rs`). |
+| REST, Rust | Every `ApiClient` method has a route in `crates/api/src/routes/`. Slugs that name an app route (`api`, `invite`, `login`, `new`, `start`) are refused as `taken`; a vitest fails if a new top-level route is not in that list. |
+| REST, web | `HttpApi` (`apps/web/src/lib/api/http.ts`): cached JWT, one retry on 401, then `/login?next=…`. `createApiServices()` in `context.tsx` picks it when `DATA_SOURCE === "api"`; realtime is a lone `MemoryRealtime` (no-op). Simulated agents exist in the demo only. `User` has `avatarUrl`, no email. |
+| Screens | `/start`, `/new`, `/invite/[token]` (accept on click, never on load), create project (sidebar "+", admins and owners), `/[workspace]/settings/account` (profile, access tokens with a show-once secret), sign out in the user menu. |
 
-Tests: `cargo test` has 29 tests (unit, `auth.rs`, `health.rs`, `rest.rs`, `schema.rs`). All pass, and
-clippy is clean. The web unit tests (106) and the web lint and typecheck passed at `d10e404`. The web
-did not change after that commit.
+Checked: web unit tests, lint, typecheck, `next build`, the e2e suite (pinned to the demo) and `cargo test`.
 
-Checked end to end: a JWT signed by Better Auth goes through the Next proxy to Rust `GET /me`.
-Rust verifies it against the JWKS and creates the user row.
-
-**Not checked:** a real GitHub sign-in. It needs a GitHub OAuth app (see below).
+**Not checked:** a real GitHub sign-in through the new screens. It needs a GitHub OAuth app (see below).
 
 ## Run it locally
 
@@ -45,61 +42,14 @@ bun run dev:all                          # web on :3000, api on its port from cr
 
 `bun run dev` alone still runs the demo mode, with no backend.
 
-## Left to do, in order
+## Left to do
 
-### 1. `HttpApiClient` (phase 3, web half)
+### 1. Try API mode by hand
 
-Add `apps/web/src/lib/api/http.ts` with a class that implements `ApiClient` against `/api/*`.
-Next rewrites `/api/*` to Rust, except `/api/auth/*`; see `next.config.ts`.
+Sign in with GitHub, create a workspace, a project and a task, invite a second account, create and
+revoke an access token, sign out. Nothing here has run against a real GitHub app yet.
 
-- **Token.** Call `authClient.token()` from `@/lib/auth-client`, which uses the jwtClient plugin. Cache
-  the token in memory and fetch a new one about a minute before its 15 minute expiry. Send it as
-  `Authorization: Bearer <jwt>`.
-- **401.** Drop the cached token and try once more. If the retry also gets 401, go to `/login`.
-- **Errors.** Rust answers `{ status, code, message }`; see `crates/api/src/error.rs`. Axum's own
-  rejections, such as a bad JSON body or a bad path, are plain text. Handle both cases.
-- **JSON.** The JSON is camelCase on both sides. `assigneeId: null` clears the assignee, and leaving
-  the field out keeps it.
-- **No-content routes.** `deleteTask`, `removeMember`, `revokeInvite` and `revokeAccessToken` return 204.
-- **Tests.** Test the client with a stubbed `fetch`: the token cache, the 401 retry and the error
-  parsing.
-
-### 2. Wire it by data source
-
-- `src/lib/api/context.tsx` always calls `createDemoServices()` today. Add `createApiServices()` and
-  pick it when `DATA_SOURCE === "api"`. `DATA_SOURCE` comes from `src/lib/data-source.ts`.
-- In API mode, `demo` is `undefined`. `components/palette/command-palette.tsx` already checks
-  `if (demo)`. Check any other demo-only UI, such as the simulated agents.
-- In API mode, realtime is a no-op for now: `MemoryRealtime` with no publisher. The real one is the
-  WebSocket (step 4).
-- `User` in `src/lib/api/types.ts` has `email`, but Rust sends `avatarUrl` and no email. Change the
-  type to match Rust, then fix the seed and the UI that shows the email.
-- In API mode, ids are uuids. Look for code that parses or builds ids (`src/lib/api/ids.ts`, the
-  routes).
-- The app routes are `src/app/[workspace]/…`, keyed by workspace slug. Check that the slug lookup
-  works with real data.
-
-### 3. Screens (step 4 of the plan)
-
-Each screen needs hooks in `src/lib/api/hooks.ts` and strings in the i18n files. Follow
-`apps/web/AGENTS.md` and `apps/web/DESIGN.md`.
-
-- **`/start`.** Sign-in lands here (`callbackURL` in `src/app/login/continue-button.tsx`). Send the
-  user to their first workspace, or to `/new` when they have none.
-- **`/new`.** Create a workspace: name and slug. A taken slug returns 409 with code `taken`. A user not in
-  `SIGNUP_ALLOWLIST` gets 403.
-- **Create project.** A dialog or page in the workspace. Admins and owners only.
-- **`/invite/[token]`.** Accept an invite with `POST /invites/{token}/accept`. Handle these errors:
-  - 410 `expired`;
-  - 404 when the invite was revoked or used up, because a used-up invite is deleted;
-  - 403 when a GitHub invite was made for another handle;
-  - not signed in: go to `/login`, then come back to the invite.
-- **Account page.** Shows name, handle and avatar, read-only. They come from GitHub, and
-  `/update-user` is disabled on purpose. The page also lists access tokens: create one, show it once,
-  revoke one (`/me/tokens`).
-- **User menu.** Sign out with `authClient.signOut()`, then go to `/login`.
-
-### 4. WebSocket (phase 4): do this with the user, they want to learn it
+### 2. WebSocket (phase 4): do this with the user, they want to learn it
 
 Do not start this alone. Notes to carry over:
 
@@ -114,10 +64,10 @@ Do not start this alone. Notes to carry over:
 - Rust side: Axum's `ws` feature plus one broadcast channel per workspace. Publish after the
   transaction commits, never before.
 
-### 5. Docs to update when 1 to 3 land
+### 3. Docs to update when the WebSocket lands
 
-- README (both languages) and `AGENTS.md`: how to run API mode.
-- `docs/backend-plan.md`: mark phase 3 done.
+- README (both languages): drop "realtime between tabs is off in API mode".
+- `docs/backend-plan.md`: mark phase 4 done.
 
 ## Caveats
 

@@ -46,7 +46,7 @@ Status: done. `apps/web/src/lib/auth.ts` (GitHub, JWT with name, handle and avat
 
 ## Phase 3 — REST
 
-Status: the Rust half is done (`crates/api/src/routes/`, `src/rank.rs`, `tests/rest.rs`). The web half (`HttpApiClient`) is next: see [handoff-real-backend.md](handoff-real-backend.md).
+Status: done. Rust: `crates/api/src/routes/`, `src/rank.rs`, `tests/rest.rs`. Web: `HttpApi` (`apps/web/src/lib/api/http.ts`) picked when `NEXT_PUBLIC_DATA_SOURCE=api`, plus the screens the real backend needs: `/start`, `/new`, `/invite/[token]`, create project, account with access tokens, sign out. Workspace slugs that name an app route are refused as taken.
 
 - Every route of `ApiClient`, through one `require_role(workspace, min_role)` guard (ADR 0008), mirroring `permissions.ts`.
 - Creating a task without a rank: the server needs the same algorithm as the `fractional-indexing` package. Port it or find a compatible crate, and cross-test both sides on the same inputs.
