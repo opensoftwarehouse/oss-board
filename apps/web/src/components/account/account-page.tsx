@@ -4,7 +4,6 @@ import { Copy, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LimitMenu } from "@/components/limit-menu";
 import { SettingsHeader } from "@/components/settings/settings-header";
-import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Form } from "@/components/ui/form";
@@ -37,18 +36,7 @@ export function AccountPage() {
         <section className="flex items-center gap-4 px-4 py-8 sm:px-8">
           {me.data ? (
             <>
-              {me.data.avatarUrl ? (
-                <Avatar className="size-14">
-                  {/* the GitHub host needs no referrer to serve an avatar */}
-                  <AvatarImage
-                    src={me.data.avatarUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                  />
-                </Avatar>
-              ) : (
-                <UserAvatar user={me.data} className="size-14 text-base" />
-              )}
+              <UserAvatar user={me.data} className="size-14 text-base" />
               <div className="grid leading-tight">
                 <span className="text-lg font-medium">{me.data.name}</span>
                 <span className="num text-muted-foreground text-[0.8125rem]">

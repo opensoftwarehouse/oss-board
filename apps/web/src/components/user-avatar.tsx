@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { User } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
@@ -9,12 +9,16 @@ export function initials(name: string): string {
   );
 }
 
-/** Round monogram with no hue, so people read as initials, not colours. */
+/**
+ * The GitHub avatar when there is one, over a round monogram with no hue, so
+ * people without a picture (and everyone while it loads) read as initials,
+ * not colours.
+ */
 export function UserAvatar({
   user,
   className,
 }: {
-  user: Pick<User, "name">;
+  user: Pick<User, "name"> & Partial<Pick<User, "avatarUrl">>;
   className?: string;
 }) {
   return (
@@ -25,6 +29,11 @@ export function UserAvatar({
       )}
       title={user.name}
     >
+      {user.avatarUrl && (
+        // the name sits next to every avatar, so the image is decorative;
+        // GitHub serves avatars without a referrer
+        <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />
+      )}
       <AvatarFallback className="bg-transparent font-mono tracking-wider uppercase">
         {initials(user.name)}
       </AvatarFallback>
