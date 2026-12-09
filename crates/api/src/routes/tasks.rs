@@ -64,6 +64,7 @@ pub struct Detail {
     #[serde(flatten)]
     card: Card,
     description: String,
+    attachments: Vec<super::attachments::Attachment>,
 }
 
 /// Card columns; the caller adds WHERE and keeps the GROUP BY.
@@ -91,7 +92,7 @@ async fn card(db: impl sqlx::PgExecutor<'_>, task: Uuid) -> Result<Card, ApiErro
 }
 
 /// The workspace a task lives in, and whether it is deleted.
-async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError> {
+pub(super) async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError> {
     let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
         "SELECT p.workspace_id, t.project_id, t.deleted_at IS NOT NULL
          FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1",
@@ -215,7 +216,12 @@ async fn detail(
             String::from_utf8_lossy(&plain).into_owned()
         }
     };
-    Ok(Json(Detail { card, description }))
+    let attachments = super::attachments::list(&s.db, task).await?;
+    Ok(Json(Detail {
+        card,
+        description,
+        attachments,
+    }))
 }
 
 /// Checks that every label belongs to the workspace and the assignee is a member.

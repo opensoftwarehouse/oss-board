@@ -3,7 +3,7 @@ mod common;
 
 use api::AppState;
 use axum::http::StatusCode;
-use common::{call, jwks_server, state_with, token_for};
+use common::{call, call_raw, jwks_server, state_with, token_for};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -581,5 +581,73 @@ async fn label_usage_counts_live_tasks_and_lists_them(db: PgPool) {
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn attachments_are_images_members_can_see(db: PgPool) {
+    let w = world(db).await;
+    let (_, created) = task(&w, &w.owner, json!({ "title": "Layout breaks" })).await;
+    let task_id = created["id"].as_str().unwrap().to_owned();
+    let base = format!("/tasks/{task_id}/attachments");
+    let png = b"\x89PNG\r\n\x1a\nnot really pixels".to_vec();
+
+    let (status, _, body) = call_raw(
+        &w.app,
+        "POST",
+        &format!("{base}?name=print.png"),
+        &w.owner,
+        png.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let meta: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(meta["contentType"], "image/png");
+    assert_eq!(meta["name"], "print.png");
+    let id = meta["id"].as_str().unwrap().to_owned();
+
+    let (_, detail) = call(
+        &w.app,
+        "GET",
+        &format!("/tasks/{task_id}"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    assert_eq!(detail["attachments"][0]["id"], id.as_str());
+
+    let viewer = join(&w, "lu", "viewer").await;
+    let file = format!("/attachments/{id}");
+    let (status, kind, bytes) = call_raw(&w.app, "GET", &file, &viewer, vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(kind.as_deref(), Some("image/png"));
+    assert_eq!(bytes, png);
+
+    // the type comes from the bytes: an SVG named .png is still refused
+    let (status, _, _) = call_raw(
+        &w.app,
+        "POST",
+        &format!("{base}?name=x.png"),
+        &w.owner,
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut big = png.clone();
+    big.resize(5 * 1024 * 1024 + 1, 0);
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &w.owner, big).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &viewer, png.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = call_raw(&w.app, "DELETE", &file, &viewer, vec![]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let stranger = token_for("u_nobody", "nobody");
+    let (status, _, _) = call_raw(&w.app, "GET", &file, &stranger, vec![]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _, _) = call_raw(&w.app, "DELETE", &file, &w.owner, vec![]).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = call_raw(&w.app, "GET", &file, &w.owner, vec![]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
