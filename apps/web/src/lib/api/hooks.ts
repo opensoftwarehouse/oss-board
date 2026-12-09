@@ -463,6 +463,12 @@ export function useUpdateLabel(workspaceId: string) {
   });
 }
 
+/** Cards and usage counts that show a label, after it left or came back. */
+function refreshLabelUse(qc: QueryClient, workspaceId: string) {
+  qc.invalidateQueries({ queryKey: ["tasks"] });
+  qc.invalidateQueries({ queryKey: keys.labelUsage(workspaceId) });
+}
+
 export function useRestoreLabel(workspaceId: string) {
   const qc = useQueryClient();
   const { api } = useServices();
@@ -470,6 +476,8 @@ export function useRestoreLabel(workspaceId: string) {
 
   return useMutation({
     mutationFn: (label: Label) => api.restoreLabel(label.id),
+    // boards fetched while it was gone came without it; counts moved too
+    onSuccess: () => refreshLabelUse(qc, workspaceId),
     onMutate: async (label) => {
       await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
       qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
@@ -494,6 +502,7 @@ export function useDeleteLabel(workspaceId: string) {
 
   return useMutation({
     mutationFn: (label: Label) => api.deleteLabel(label.id),
+    onSettled: () => refreshLabelUse(qc, workspaceId),
     onMutate: async (label) => {
       await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
       qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
