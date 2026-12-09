@@ -3,7 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ProjectGlyph } from "@/components/project-glyph";
+import { ProjectFields } from "@/components/project-fields";
 import { DitherScene } from "@/components/scene/dither-scene";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,20 +16,11 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field";
 import { Form } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api/client";
 import { useCreateProject } from "@/lib/api/hooks";
-import { KEY_PATTERN, keyFrom } from "@/lib/project-key";
-
-const KEY_RE = new RegExp(`^${KEY_PATTERN}$`);
+import { keyFrom } from "@/lib/project-key";
 
 /** Admins and owners create projects; the caller decides who sees the trigger. */
 export function NewProjectDialog({
@@ -108,68 +99,12 @@ export function NewProjectDialog({
             <DialogDescription className="relative">{L.lead}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-5 pt-6!">
-            <Field name="name">
-              <FieldLabel className="tag text-muted-foreground">
-                {L.name}
-              </FieldLabel>
-              <Input
-                required
-                autoFocus
-                maxLength={80}
-                enterKeyHint="next"
-                placeholder={L.namePlaceholder}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <FieldError />
-            </Field>
-            <Field
-              name="key"
-              validate={(value) =>
-                typeof value === "string" && value && !KEY_RE.test(value)
-                  ? L.keyHint
-                  : null
-              }
-            >
-              <FieldLabel className="tag text-muted-foreground">
-                {L.key}
-              </FieldLabel>
-              <div className="flex items-center gap-3">
-                <div className="w-32 shrink-0">
-                  <Input
-                    required
-                    pattern={KEY_PATTERN}
-                    maxLength={10}
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    enterKeyHint="done"
-                    className="font-mono uppercase"
-                    placeholder={L.keyPlaceholder}
-                    value={shownKey}
-                    onChange={(e) => setKey(e.target.value.toUpperCase())}
-                  />
-                </div>
-                <FieldDescription>{L.keyHint}</FieldDescription>
-              </div>
-              <FieldError />
-            </Field>
-
-            {/* what the sidebar and the first card will show; decorative */}
-            <div
-              aria-hidden
-              className="bg-foreground/4 flex items-center gap-3 rounded-xl px-3 py-2.5"
-            >
-              <ProjectGlyph projectKey={shownKey || "?"} />
-              <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
-                {name.trim() || L.previewName}
-              </span>
-              <span className="tag text-muted-foreground">{L.preview}</span>
-              <span className="num bg-foreground/8 rounded-md px-1.5 py-0.5 text-[0.6875rem]">
-                {(shownKey || "KEY").toUpperCase()}-1
-              </span>
-            </div>
+            <ProjectFields
+              name={name}
+              projectKey={shownKey}
+              onName={setName}
+              onKey={setKey}
+            />
 
             {formError && (
               <p
