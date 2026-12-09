@@ -33,3 +33,7 @@ The MCP spec (revision 2026-07-28) expects remote servers to be OAuth 2.1 resour
 | OAuth from day one | Required for claude.ai connectors, but a lot of work before anything else exists. PATs unblock bots and Claude Code now. |
 
 Sources: [sources.md](../sources.md#mcp-and-connecting-clients-adr-0007).
+
+## Amendment · 2026-12-09: tokens as credentials
+
+`CurrentUser` (`crates/api/src/auth.rs`) accepts a bearer starting with `oss_` as an access token: looked up by hash, refused once expired or revoked (a revoked token is a deleted row), `last_used_at` stamped on each use. A `read` token may only `GET`/`HEAD`. No token may call `/me/tokens`: a leaked token must not mint a longer-lived one or list the others, so tokens are managed only by a signed-in person. "Via token <name>" on writes waits for the activity log, which does not exist yet.

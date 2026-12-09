@@ -1,18 +1,27 @@
-//! Who is calling (ADR 0018). Better Auth in the web app signs people in and
-//! issues short-lived JWTs; this API only verifies them against the web
-//! app's public keys (JWKS) and never issues tokens itself.
+//! Who is calling. Two kinds of bearer:
+//! - people (ADR 0018): Better Auth in the web app signs them in and issues
+//!   short-lived JWTs; this API only verifies them against the web app's
+//!   public keys (JWKS) and never issues them itself;
+//! - scripts, bots and agents (ADR 0007): a personal access token, `oss_…`,
+//!   created on the account page and stored here as a hash.
 
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
 };
 
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::{
+    extract::FromRequestParts,
+    http::{Method, request::Parts},
+};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, RwLock};
 
-use crate::{AppState, error::ApiError};
+use crate::{AppState, access::hash_secret, error::ApiError};
+
+/// What `new_secret` puts in front of every access token.
+const PAT_PREFIX: &str = "oss_";
 
 pub struct AuthConfig {
     /// Better Auth's JWKS, e.g. http://127.0.0.1:3000/api/auth/jwks. Plain
@@ -145,6 +154,9 @@ impl FromRequestParts<AppState> for CurrentUser {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .ok_or_else(ApiError::unauthorized)?;
+        if token.starts_with(PAT_PREFIX) {
+            return from_access_token(token, parts, state).await;
+        }
         let claims = state.auth.verify(token).await?;
         // writes only when something changed, so a steady user costs one read
         let user = sqlx::query_as::<_, CurrentUser>(
@@ -169,4 +181,44 @@ impl FromRequestParts<AppState> for CurrentUser {
             avatar_url: claims.image,
         }))
     }
+}
+
+/// The owner of a live access token, within what its scope allows.
+async fn from_access_token(
+    secret: &str,
+    parts: &Parts,
+    state: &AppState,
+) -> Result<CurrentUser, ApiError> {
+    // Stamps last_used_at in the same round trip as the lookup. A revoked token
+    // is a deleted row, and an expired one fails the WHERE: both read as unknown.
+    let row: Option<(String, String, String, Option<String>, String)> = sqlx::query_as(
+        "WITH used AS (
+           UPDATE access_tokens SET last_used_at = now()
+            WHERE token_hash = $1 AND (expires_at IS NULL OR expires_at > now())
+           RETURNING user_id, scope
+         )
+         SELECT u.id, u.name, u.handle, u.avatar_url, used.scope
+           FROM used JOIN users u ON u.id = used.user_id",
+    )
+    .bind(hash_secret(secret))
+    .fetch_optional(&state.db)
+    .await?;
+    let (id, name, handle, avatar_url, scope) = row.ok_or_else(ApiError::unauthorized)?;
+    // Tokens never manage tokens: a leaked one must not mint a longer-lived
+    // copy of itself or read what else exists. That stays with a signed-in person.
+    if parts.uri.path().starts_with("/me/tokens") {
+        return Err(ApiError::forbidden(
+            "Access tokens are managed from the account page",
+        ));
+    }
+    let reads = matches!(parts.method, Method::GET | Method::HEAD);
+    if scope == "read" && !reads {
+        return Err(ApiError::forbidden("This token can only read"));
+    }
+    Ok(CurrentUser {
+        id,
+        name,
+        handle,
+        avatar_url,
+    })
 }
