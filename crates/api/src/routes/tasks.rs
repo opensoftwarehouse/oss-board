@@ -70,7 +70,8 @@ const CARD: &str = "SELECT t.id, t.project_id, t.number, p.key, t.title, t.statu
         coalesce(array_agg(tl.label_id ORDER BY tl.label_id) FILTER (WHERE tl.label_id IS NOT NULL), '{}') AS label_ids,
         t.assignee_id, t.rank, t.version, t.created_at, t.updated_at
     FROM tasks t JOIN projects p ON p.id = t.project_id
-    LEFT JOIN task_labels tl ON tl.task_id = t.id";
+    LEFT JOIN (task_labels tl JOIN labels l ON l.id = tl.label_id AND l.deleted_at IS NULL)
+        ON tl.task_id = t.id";
 
 fn finish(mut card: Card) -> Card {
     card.identifier = format!("{}-{}", card.project_key, card.number);
@@ -227,15 +228,23 @@ async fn set_labels(
     task: Uuid,
     labels: &[Uuid],
 ) -> Result<(), ApiError> {
-    sqlx::query("DELETE FROM task_labels WHERE task_id = $1")
-        .bind(task)
-        .execute(&mut **tx)
-        .await?;
-    sqlx::query("INSERT INTO task_labels (task_id, label_id) SELECT $1, unnest($2::uuid[])")
-        .bind(task)
-        .bind(labels)
-        .execute(&mut **tx)
-        .await?;
+    // links to deleted labels stay: the client never sees them, and Undo on
+    // the label must bring them back
+    sqlx::query(
+        "DELETE FROM task_labels WHERE task_id = $1
+         AND label_id IN (SELECT id FROM labels WHERE deleted_at IS NULL)",
+    )
+    .bind(task)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO task_labels (task_id, label_id) SELECT $1, unnest($2::uuid[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(task)
+    .bind(labels)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

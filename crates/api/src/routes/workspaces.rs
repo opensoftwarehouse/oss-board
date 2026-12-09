@@ -3,7 +3,8 @@
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, patch},
+    http::StatusCode,
+    routing::{get, patch, post},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,8 @@ pub fn routes() -> Router<AppState> {
             get(projects).post(create_project),
         )
         .route("/workspaces/{id}/labels", get(labels).post(create_label))
-        .route("/labels/{id}", patch(update_label))
+        .route("/labels/{id}", patch(update_label).delete(delete_label))
+        .route("/labels/{id}/restore", post(restore_label))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -217,7 +219,8 @@ async fn labels(
     let ws = id(&ws)?;
     require(&s.db, ws, &user.id, any_member).await?;
     let rows = sqlx::query_as(
-        "SELECT id, workspace_id, name, color FROM labels WHERE workspace_id = $1 ORDER BY name",
+        "SELECT id, workspace_id, name, color FROM labels
+         WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY name",
     )
     .bind(ws)
     .fetch_all(&s.db)
@@ -274,11 +277,7 @@ async fn update_label(
     Json(input): Json<LabelInput>,
 ) -> Result<Json<Label>, ApiError> {
     let label = id(&label)?;
-    let ws: Option<(Uuid,)> = sqlx::query_as("SELECT workspace_id FROM labels WHERE id = $1")
-        .bind(label)
-        .fetch_optional(&s.db)
-        .await?;
-    let (ws,) = ws.ok_or_else(|| ApiError::not_found("Label not found"))?;
+    let ws = label_workspace(&s, label, false).await?;
     require(&s.db, ws, &user.id, Role::edit_tasks).await?;
     let name = input.name.as_deref().map(str::trim);
     if name == Some("") {
@@ -297,4 +296,72 @@ async fn update_label(
     let body = json!({ "type": "label.updated", "label": &label });
     announce(&s, &workspace_topic(ws), &user, origin, body);
     Ok(Json(label))
+}
+
+/// The workspace of a label; a deleted one counts only when `deleted` says so.
+async fn label_workspace(s: &AppState, label: Uuid, deleted: bool) -> Result<Uuid, ApiError> {
+    let ws: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT workspace_id FROM labels WHERE id = $1 AND (deleted_at IS NULL OR $2)",
+    )
+    .bind(label)
+    .bind(deleted)
+    .fetch_optional(&s.db)
+    .await?;
+    ws.map(|(ws,)| ws)
+        .ok_or_else(|| ApiError::not_found("Label not found"))
+}
+
+async fn delete_label(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    origin: Origin,
+    Path(label): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let label = id(&label)?;
+    let ws = label_workspace(&s, label, true).await?;
+    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    // two tabs may both press Delete: the second changes nothing
+    let deleted =
+        sqlx::query("UPDATE labels SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL")
+            .bind(label)
+            .execute(&s.db)
+            .await?
+            .rows_affected()
+            > 0;
+    if deleted {
+        let body = json!({ "type": "label.deleted", "labelId": label, "workspaceId": ws });
+        announce(&s, &workspace_topic(ws), &user, origin, body);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restore_label(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    origin: Origin,
+    Path(label): Path<String>,
+) -> Result<Json<Label>, ApiError> {
+    let label = id(&label)?;
+    let ws = label_workspace(&s, label, true).await?;
+    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    let restored: Option<Label> = sqlx::query_as(
+        "UPDATE labels SET deleted_at = NULL WHERE id = $1 AND deleted_at IS NOT NULL
+         RETURNING id, workspace_id, name, color",
+    )
+    .bind(label)
+    .fetch_optional(&s.db)
+    .await?;
+    let Some(restored) = restored else {
+        // restoring a live label changes nothing; answer with it as it is
+        let live = sqlx::query_as("SELECT id, workspace_id, name, color FROM labels WHERE id = $1")
+            .bind(label)
+            .fetch_one(&s.db)
+            .await?;
+        return Ok(Json(live));
+    };
+    // clients dropped it on delete, so it comes back as a new label, with the
+    // task links it kept
+    let body = json!({ "type": "label.created", "label": &restored });
+    announce(&s, &workspace_topic(ws), &user, origin, body);
+    Ok(Json(restored))
 }

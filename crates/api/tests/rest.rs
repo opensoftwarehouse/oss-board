@@ -451,3 +451,73 @@ async fn tokens_show_their_secret_once_and_belong_to_their_owner(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
+
+#[sqlx::test]
+async fn a_deleted_label_hides_and_undo_brings_back_its_tasks(db: PgPool) {
+    let w = world(db).await;
+    let base = format!("/workspaces/{}/labels", w.ws);
+    let (_, label) = call(
+        &w.app,
+        "POST",
+        &base,
+        Some(&w.owner),
+        Some(json!({ "name": "Bug", "color": "red" })),
+    )
+    .await;
+    let label_id = label["id"].as_str().unwrap().to_owned();
+    let (_, created) = task(
+        &w,
+        &w.owner,
+        json!({ "title": "Crash", "labelIds": [label_id] }),
+    )
+    .await;
+    let task_path = format!("/tasks/{}", created["id"].as_str().unwrap());
+    let path = format!("/labels/{label_id}");
+
+    let (status, _) = call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // a second delete, from another tab, changes nothing
+    let (status, _) = call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, list) = call(&w.app, "GET", &base, Some(&w.owner), None).await;
+    assert_eq!(list, json!([]));
+    let (_, card) = call(&w.app, "GET", &task_path, Some(&w.owner), None).await;
+    assert_eq!(card["labelIds"], json!([]));
+    let (status, _) = call(
+        &w.app,
+        "PATCH",
+        &path,
+        Some(&w.owner),
+        Some(json!({ "name": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // an edit to the task's labels meanwhile keeps the hidden link
+    let (status, _) = call(
+        &w.app,
+        "PATCH",
+        &task_path,
+        Some(&w.owner),
+        Some(json!({ "labelIds": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, restored) = call(
+        &w.app,
+        "POST",
+        &format!("{path}/restore"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["name"], "Bug");
+    let (_, card) = call(&w.app, "GET", &task_path, Some(&w.owner), None).await;
+    assert_eq!(card["labelIds"], json!([label_id]));
+
+    let viewer = join(&w, "lu", "viewer").await;
+    let (status, _) = call(&w.app, "DELETE", &path, Some(&viewer), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
