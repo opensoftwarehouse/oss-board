@@ -9,7 +9,14 @@ import { setLocale, t } from "@/i18n/generated";
  * The frame for pages outside a workspace (/start, /new, /invite): the login
  * page's header over one centred column, since there is no sidebar to show yet.
  */
-export async function BarePage({ children }: { children: ReactNode }) {
+export async function BarePage({
+  children,
+  wide = false,
+}: {
+  children: ReactNode;
+  /** room for a form and its preview side by side */
+  wide?: boolean;
+}) {
   const locale = await setLocale();
   return (
     <main className="flex min-h-full flex-1 flex-col">
@@ -23,7 +30,9 @@ export async function BarePage({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div className="grid flex-1 place-items-center px-4 py-12">
-        <div className="w-full max-w-md">{children}</div>
+        <div className={wide ? "w-full max-w-5xl" : "w-full max-w-md"}>
+          {children}
+        </div>
       </div>
     </main>
   );

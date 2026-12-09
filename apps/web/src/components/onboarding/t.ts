@@ -11,7 +11,12 @@ export default {
       pt: "Um workspace reúne seus projetos, etiquetas e pessoas.",
     },
     name: { en: "Name", pt: "Nome" },
+    namePlaceholder: { en: "Acme Studio", pt: "Estúdio Acme" },
     slug: { en: "URL", pt: "URL" },
+    slugPlaceholder: { en: "acme-studio", pt: "estudio-acme" },
+    preview: { en: "Preview", pt: "Prévia" },
+    previewName: { en: "Your workspace", pt: "Seu workspace" },
+    previewProjects: { en: "Projects", pt: "Projetos" },
     slugHint: {
       en: "Lowercase letters, digits and -, up to 40.",
       pt: "Letras minúsculas, números e -, até 40.",

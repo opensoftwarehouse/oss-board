@@ -1,0 +1,73 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { DitherScene } from "@/components/scene/dither-scene";
+import { useT } from "@/i18n/use-t";
+
+const noSubscribe = () => () => {};
+
+/**
+ * The new workspace as the sidebar will show it, redrawn on every keystroke,
+ * over the landing's living field. Decorative: the form says the same thing.
+ */
+export function WorkspacePreview({
+  name,
+  slug,
+}: {
+  name: string;
+  slug: string;
+}) {
+  const t = useT();
+  const L = t.components.onboarding.newWorkspace;
+  // the host only exists in the browser; the server renders without it
+  const host = useSyncExternalStore(
+    noSubscribe,
+    () => window.location.host,
+    () => "",
+  );
+  const shownName = name.trim() || L.previewName;
+
+  return (
+    <div
+      aria-hidden
+      className="bg-card relative hidden aspect-[5/4] overflow-hidden rounded-2xl border lg:block"
+    >
+      <DitherScene
+        className="absolute inset-0 size-full opacity-60"
+        scenes={["topo", "orbit"]}
+        cell={3}
+        fps={10}
+      />
+      <div className="bg-background absolute top-10 bottom-10 left-10 flex w-64 flex-col gap-5 rounded-xl border p-3">
+        <div className="flex items-center gap-2.5 px-1">
+          <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">
+            {shownName.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="grid min-w-0 leading-tight">
+            <span className="truncate text-[0.8125rem] font-medium">
+              {shownName}
+            </span>
+            <span className="num text-muted-foreground truncate text-[0.6875rem]">
+              {host}/{slug || "…"}
+            </span>
+          </span>
+        </div>
+        <div className="flex flex-col gap-2.5 px-1">
+          <span className="tag text-muted-foreground">{L.previewProjects}</span>
+          {[28, 20, 24].map((w) => (
+            <span key={w} className="flex items-center gap-2">
+              <span className="bg-foreground/10 size-4 rounded-[4px]" />
+              <span
+                className="bg-foreground/8 h-2.5 rounded-full"
+                style={{ width: `${w * 4}px` }}
+              />
+            </span>
+          ))}
+        </div>
+      </div>
+      <span className="tag text-muted-foreground absolute right-4 bottom-3">
+        {L.preview}
+      </span>
+    </div>
+  );
+}

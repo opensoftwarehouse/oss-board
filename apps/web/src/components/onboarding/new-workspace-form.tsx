@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api/client";
 import { useCreateWorkspace } from "@/lib/api/hooks";
 import { isSlug, SLUG_MAX, SLUG_PATTERN, slugify } from "@/lib/slug";
+import { WorkspacePreview } from "./workspace-preview";
 
 export function NewWorkspaceForm() {
   const t = useT();
@@ -51,58 +53,80 @@ export function NewWorkspaceForm() {
   };
 
   return (
-    <Form errors={errors} onFormSubmit={submit}>
-      <Field name="name">
-        <FieldLabel>{L.name}</FieldLabel>
-        <Input
-          required
-          autoFocus
-          autoComplete="organization"
-          enterKeyHint="next"
-          maxLength={80}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <FieldError />
-      </Field>
+    <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-16">
+      <div>
+        <div className="mb-10">
+          <h1 className="display text-5xl">{L.title}</h1>
+          <p className="text-muted-foreground mt-4 max-w-[44ch] text-[1.0625rem] leading-relaxed">
+            {L.lead}
+          </p>
+        </div>
+        <Form errors={errors} onFormSubmit={submit} className="gap-6">
+          <Field name="name">
+            <FieldLabel className="tag text-muted-foreground">{L.name}</FieldLabel>
+            <Input
+              required
+              autoFocus
+              size="lg"
+              autoComplete="organization"
+              enterKeyHint="next"
+              maxLength={80}
+              placeholder={L.namePlaceholder}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <FieldError />
+          </Field>
 
-      <Field
-        name="slug"
-        validate={(value) =>
-          typeof value === "string" && value && !isSlug(value)
-            ? L.slugInvalid
-            : null
-        }
-      >
-        <FieldLabel>{L.slug}</FieldLabel>
-        <Input
-          required
-          pattern={SLUG_PATTERN}
-          maxLength={SLUG_MAX}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          value={shownSlug}
-          onChange={(e) => setSlug(e.target.value)}
-        />
-        <FieldDescription>{L.slugHint}</FieldDescription>
-        <FieldError />
-      </Field>
+          <Field
+            name="slug"
+            validate={(value) =>
+              typeof value === "string" && value && !isSlug(value)
+                ? L.slugInvalid
+                : null
+            }
+          >
+            <FieldLabel className="tag text-muted-foreground">{L.slug}</FieldLabel>
+            <Input
+              required
+              size="lg"
+              className="font-mono"
+              pattern={SLUG_PATTERN}
+              maxLength={SLUG_MAX}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              placeholder={L.slugPlaceholder}
+              value={shownSlug}
+              onChange={(e) => setSlug(e.target.value)}
+            />
+            <FieldDescription>{L.slugHint}</FieldDescription>
+            <FieldError />
+          </Field>
 
-      {formError && (
-        <p
-          role="alert"
-          className="text-destructive-foreground text-[0.8125rem]"
-        >
-          {formError}
-        </p>
-      )}
+          {formError && (
+            <p
+              role="alert"
+              className="text-destructive-foreground text-[0.8125rem]"
+            >
+              {formError}
+            </p>
+          )}
 
-      <Button type="submit" loading={create.isPending} className="self-start">
-        {L.create}
-      </Button>
-    </Form>
+          <Button
+            type="submit"
+            size="lg"
+            loading={create.isPending}
+            className="mt-2 self-start"
+          >
+            {L.create}
+            <ArrowRight />
+          </Button>
+        </Form>
+      </div>
+      <WorkspacePreview name={name} slug={shownSlug} />
+    </div>
   );
 }
