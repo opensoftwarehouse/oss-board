@@ -31,6 +31,7 @@ pub fn routes() -> Router<AppState> {
         .route("/tasks/{id}", get(detail).patch(update).delete(remove))
         .route("/tasks/{id}/move", post(move_task))
         .route("/tasks/{id}/restore", post(restore))
+        .route("/labels/{id}/tasks", get(label_tasks))
 }
 
 const STATUSES: [&str; 5] = ["backlog", "todo", "in_progress", "review", "done"];
@@ -148,6 +149,32 @@ async fn list(
          GROUP BY t.id, p.key ORDER BY t.rank, t.id"
     )))
     .bind(project)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows.into_iter().map(finish).collect()))
+}
+
+/// The live tasks that carry a label, across the workspace's projects, most
+/// recently changed first: the labels page shows where a label is used.
+async fn label_tasks(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(label): Path<String>,
+) -> Result<Json<Vec<Card>>, ApiError> {
+    let label = id(&label)?;
+    let ws: Option<(Uuid,)> =
+        sqlx::query_as("SELECT workspace_id FROM labels WHERE id = $1 AND deleted_at IS NULL")
+            .bind(label)
+            .fetch_optional(&s.db)
+            .await?;
+    let (ws,) = ws.ok_or_else(|| ApiError::not_found("Label not found"))?;
+    require(&s.db, ws, &user.id, any_member).await?;
+    let rows: Vec<Card> = sqlx::query_as(AssertSqlSafe(format!(
+        "{CARD} WHERE t.deleted_at IS NULL
+           AND t.id IN (SELECT task_id FROM task_labels WHERE label_id = $1)
+         GROUP BY t.id, p.key ORDER BY t.updated_at DESC, t.id"
+    )))
+    .bind(label)
     .fetch_all(&s.db)
     .await?;
     Ok(Json(rows.into_iter().map(finish).collect()))

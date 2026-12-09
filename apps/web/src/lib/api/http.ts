@@ -219,6 +219,15 @@ export class HttpApi implements ApiClient {
   restoreLabel(labelId: string) {
     return this.request<Label>("POST", `/labels/${enc(labelId)}/restore`);
   }
+  listLabelUsage(workspaceId: string) {
+    return this.request<Record<string, number>>(
+      "GET",
+      `/workspaces/${enc(workspaceId)}/labels/usage`,
+    );
+  }
+  listLabelTasks(labelId: string) {
+    return this.request<Task[]>("GET", `/labels/${enc(labelId)}/tasks`);
+  }
 
   listTasks(projectId: string) {
     return this.request<Task[]>("GET", `/projects/${enc(projectId)}/tasks`);

@@ -9,6 +9,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::{
@@ -27,6 +28,7 @@ pub fn routes() -> Router<AppState> {
             get(projects).post(create_project),
         )
         .route("/workspaces/{id}/labels", get(labels).post(create_label))
+        .route("/workspaces/{id}/labels/usage", get(label_usage))
         .route("/labels/{id}", patch(update_label).delete(delete_label))
         .route("/labels/{id}/restore", post(restore_label))
 }
@@ -226,6 +228,27 @@ async fn labels(
     .fetch_all(&s.db)
     .await?;
     Ok(Json(rows))
+}
+
+/// How many live tasks carry each label, for the labels page. Labels on no
+/// task are left out, so the client reads a missing id as zero.
+async fn label_usage(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(ws): Path<String>,
+) -> Result<Json<HashMap<Uuid, i64>>, ApiError> {
+    let ws = id(&ws)?;
+    require(&s.db, ws, &user.id, any_member).await?;
+    let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT tl.label_id, count(*) FROM task_labels tl
+         JOIN labels l ON l.id = tl.label_id AND l.workspace_id = $1 AND l.deleted_at IS NULL
+         JOIN tasks t ON t.id = tl.task_id AND t.deleted_at IS NULL
+         GROUP BY tl.label_id",
+    )
+    .bind(ws)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows.into_iter().collect()))
 }
 
 #[derive(Deserialize)]

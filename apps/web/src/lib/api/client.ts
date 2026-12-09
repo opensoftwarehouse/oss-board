@@ -59,6 +59,10 @@ export interface ApiClient {
   deleteLabel(labelId: string): Promise<void>;
   /** POST /labels/:id/restore, no body; undo for deleteLabel */
   restoreLabel(labelId: string): Promise<Label>;
+  /** GET /workspaces/:id/labels/usage: live tasks per label id; unused labels are absent */
+  listLabelUsage(workspaceId: string): Promise<Record<string, number>>;
+  /** GET /labels/:id/tasks: the live tasks carrying it, most recently changed first */
+  listLabelTasks(labelId: string): Promise<Task[]>;
 
   /** GET /projects/:id/tasks, ordered by rank within each status, without descriptions */
   listTasks(projectId: string): Promise<Task[]>;

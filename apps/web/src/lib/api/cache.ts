@@ -16,6 +16,9 @@ export const keys = {
   workspaces: ["workspaces"] as const,
   projects: (workspaceId: string) => ["projects", workspaceId] as const,
   labels: (workspaceId: string) => ["labels", workspaceId] as const,
+  /** Not under "labels": that key holds the list itself */
+  labelUsage: (workspaceId: string) => ["labelUsage", workspaceId] as const,
+  labelTasks: (labelId: string) => ["labelTasks", labelId] as const,
   tasks: (projectId: string) => ["tasks", projectId] as const,
   /** One task with its description; not under "tasks", which holds lists */
   task: (taskId: string) => ["task", taskId] as const,

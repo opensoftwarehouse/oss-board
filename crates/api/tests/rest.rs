@@ -521,3 +521,65 @@ async fn a_deleted_label_hides_and_undo_brings_back_its_tasks(db: PgPool) {
     let (status, _) = call(&w.app, "DELETE", &path, Some(&viewer), None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[sqlx::test]
+async fn label_usage_counts_live_tasks_and_lists_them(db: PgPool) {
+    let w = world(db).await;
+    let base = format!("/workspaces/{}/labels", w.ws);
+    let (_, bug) = call(
+        &w.app,
+        "POST",
+        &base,
+        Some(&w.owner),
+        Some(json!({ "name": "Bug", "color": "red" })),
+    )
+    .await;
+    let bug = bug["id"].as_str().unwrap().to_owned();
+    for title in ["Crash", "Freeze"] {
+        task(&w, &w.owner, json!({ "title": title, "labelIds": [bug] })).await;
+    }
+    let (_, gone) = task(&w, &w.owner, json!({ "title": "Old", "labelIds": [bug] })).await;
+    let gone = gone["id"].as_str().unwrap();
+    call(
+        &w.app,
+        "DELETE",
+        &format!("/tasks/{gone}"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+
+    let viewer = join(&w, "lu", "viewer").await;
+    let (status, usage) = call(&w.app, "GET", &format!("{base}/usage"), Some(&viewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{usage}");
+    assert_eq!(usage, json!({ bug.clone(): 2 }));
+
+    let (status, tasks) = call(
+        &w.app,
+        "GET",
+        &format!("/labels/{bug}/tasks"),
+        Some(&viewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tasks}");
+    let titles: Vec<&str> = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles.len(), 2);
+    assert!(!titles.contains(&"Old"));
+
+    let stranger = who("nobody");
+    let (status, _) = call(
+        &w.app,
+        "GET",
+        &format!("/labels/{bug}/tasks"),
+        Some(&stranger),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

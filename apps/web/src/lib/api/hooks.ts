@@ -74,6 +74,27 @@ export function useLabels(workspaceId: string | undefined) {
   });
 }
 
+/** Live tasks per label id, for the labels page; refetched when it opens. */
+export function useLabelUsage(workspaceId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.labelUsage(workspaceId ?? ""),
+    queryFn: () => api.listLabelUsage(workspaceId as string),
+    enabled: !!workspaceId,
+    staleTime: 0,
+  });
+}
+
+export function useLabelTasks(labelId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.labelTasks(labelId ?? ""),
+    queryFn: () => api.listLabelTasks(labelId as string),
+    enabled: !!labelId,
+    staleTime: 0,
+  });
+}
+
 export function useTasks(projectId: string | undefined) {
   const { api } = useServices();
   return useQuery({

@@ -306,6 +306,34 @@ export class MockApi implements ApiClient, DemoControls {
     );
   }
 
+  listLabelUsage(workspaceId: string) {
+    return this.read("listLabelUsage", (db) => {
+      const live = new Set(
+        db.labels
+          .filter((l) => l.workspaceId === workspaceId && !l.deletedAt)
+          .map((l) => l.id),
+      );
+      const usage: Record<string, number> = {};
+      for (const task of db.tasks) {
+        if (task.deletedAt) continue;
+        for (const id of task.labelIds)
+          if (live.has(id)) usage[id] = (usage[id] ?? 0) + 1;
+      }
+      return usage;
+    });
+  }
+
+  listLabelTasks(labelId: string) {
+    return this.read("listLabelTasks", (db) => {
+      const label = db.labels.find((l) => l.id === labelId && !l.deletedAt);
+      if (!label) throw new ApiError(404, "not_found", "Label not found");
+      return db.tasks
+        .filter((t) => !t.deletedAt && t.labelIds.includes(labelId))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((t) => this.card(db, t));
+    });
+  }
+
   listTasks(projectId: string) {
     return this.read("listTasks", (db) =>
       this.liveTasks(db, projectId)
