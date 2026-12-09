@@ -14,6 +14,8 @@ export default {
     add: { en: "New task", pt: "Nova tarefa" },
     addIn: { en: "New task in {status}", pt: "Nova tarefa em {status}" },
     count: { en: "{count} tasks", pt: "{count} tarefas" },
+    collapse: { en: "Fold {status}", pt: "Recolher {status}" },
+    expand: { en: "Open {status}", pt: "Abrir {status}" },
   },
   composer: {
     placeholder: { en: "Task title", pt: "Título da tarefa" },
@@ -21,7 +23,6 @@ export default {
   },
   newTask: {
     title: { en: "New task", pt: "Nova tarefa" },
-    lands: { en: "Lands in {status}", pt: "Entra em {status}" },
     descriptionPlaceholder: {
       en: "Steps, what you expected, what happened. Markdown works.",
       pt: "Passos, o que esperava, o que aconteceu. Markdown funciona.",
@@ -55,6 +56,17 @@ export default {
     unavailable: {
       en: "Not available",
       pt: "Indisponível",
+    },
+  },
+  cardMenu: {
+    label: { en: "Actions for {id}", pt: "Ações de {id}" },
+    open: { en: "Open", pt: "Abrir" },
+    copyId: { en: "Copy ID", pt: "Copiar ID" },
+    copyLink: { en: "Copy link", pt: "Copiar link" },
+    copied: { en: "Copied", pt: "Copiado" },
+    copyFailed: {
+      en: "Could not copy. The clipboard may be blocked.",
+      pt: "Não foi possível copiar. A área de transferência pode estar bloqueada.",
     },
   },
   card: {

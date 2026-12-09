@@ -157,13 +157,10 @@ export function NewTaskDialog({
               <Kbd>Esc</Kbd>
             </Button>
           </header>
-          <span className="task-cover__caption" aria-hidden>
-            {N.lands({ status: t.components.status[landing] })}
-          </span>
         </div>
 
-        <div className="min-h-0 overflow-y-auto px-3 pb-3">
-          <div className="px-2 pt-1 pb-4">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4">
+          <div>
             <textarea
               ref={titleRef}
               value={draft.title}
@@ -242,7 +239,7 @@ export function NewTaskDialog({
             </Field>
           </section>
 
-          <div className="flex flex-col gap-3 px-2 pt-5">
+          <div className="flex flex-col gap-3">
             <textarea
               value={draft.description}
               rows={3}

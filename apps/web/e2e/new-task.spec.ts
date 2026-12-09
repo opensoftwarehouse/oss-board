@@ -13,7 +13,9 @@ test("the column + opens the dialog in that column, with fields", async ({
   await openBoard(page);
   await page.getByRole("button", { name: "New task in Review" }).click();
   const dialog = page.getByTestId("new-task");
-  await expect(dialog).toContainText("Lands in Review");
+  await expect(
+    dialog.getByRole("button", { name: "Status: Review" }),
+  ).toBeVisible();
 
   await page.getByPlaceholder("Task title").fill("Cursor stops mid-way");
   await dialog.getByRole("button", { name: /^Priority/ }).click();
