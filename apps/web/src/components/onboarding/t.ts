@@ -17,6 +17,7 @@ export default {
     preview: { en: "Preview", pt: "Prévia" },
     previewName: { en: "Your workspace", pt: "Seu workspace" },
     previewProjects: { en: "Projects", pt: "Projetos" },
+    previewPeople: { en: "Invited", pt: "Convidados" },
     slugHint: {
       en: "Lowercase letters, digits and -, up to 40.",
       pt: "Letras minúsculas, números e -, até 40.",
@@ -35,6 +36,44 @@ export default {
       pt: "Não foi possível criar o workspace. Tente de novo.",
     },
     create: { en: "Create workspace", pt: "Criar workspace" },
+  },
+  steps: {
+    label: { en: "Setup progress", pt: "Progresso da configuração" },
+    current: { en: "current step", pt: "etapa atual" },
+    done: { en: "done", pt: "concluída" },
+    workspace: { en: "Workspace", pt: "Workspace" },
+    project: { en: "Project", pt: "Projeto" },
+    people: { en: "People", pt: "Pessoas" },
+  },
+  firstProject: {
+    title: { en: "Start a project", pt: "Comece um projeto" },
+    lead: {
+      en: "Projects hold the board. Its key names every task.",
+      pt: "Projetos guardam o quadro. A chave dá nome a cada tarefa.",
+    },
+    next: { en: "Continue", pt: "Continuar" },
+  },
+  people: {
+    title: { en: "Bring your team", pt: "Traga seu time" },
+    lead: {
+      en: "Invite by GitHub username or share a link. You can do this later in Members.",
+      pt: "Convide pelo usuário do GitHub ou compartilhe um link. Dá para fazer depois em Membros.",
+    },
+    github: { en: "GitHub", pt: "GitHub" },
+    link: { en: "Link", pt: "Link" },
+    handle: { en: "GitHub username", pt: "Usuário do GitHub" },
+    handlePlaceholder: { en: "octocat", pt: "octocat" },
+    send: { en: "Invite", pt: "Convidar" },
+    sent: { en: "Invited", pt: "Convidados" },
+    makeLink: { en: "Create invite link", pt: "Criar link de convite" },
+    linkLabel: { en: "Invite link", pt: "Link de convite" },
+    linkHint: {
+      en: "Anyone with it joins as a member for 7 days.",
+      pt: "Quem tiver o link entra como membro por 7 dias.",
+    },
+    copy: { en: "Copy link", pt: "Copiar link" },
+    finish: { en: "Open the board", pt: "Abrir o quadro" },
+    skip: { en: "Skip for now", pt: "Pular por agora" },
   },
   invite: {
     meta: { title: { en: "Invite", pt: "Convite" } },

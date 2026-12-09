@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { ProjectGlyph } from "@/components/project-glyph";
 import { DitherScene } from "@/components/scene/dither-scene";
 import { useT } from "@/i18n/use-t";
 
@@ -19,9 +20,15 @@ const onWidth = (change: () => void) => {
 export function WorkspacePreview({
   name,
   slug,
+  project,
+  people = [],
 }: {
   name: string;
   slug: string;
+  /** the first project, once it has a name or a key */
+  project?: { name: string; key: string };
+  /** GitHub handles invited so far */
+  people?: string[];
 }) {
   const t = useT();
   const L = t.components.onboarding.newWorkspace;
@@ -69,7 +76,18 @@ export function WorkspacePreview({
         </div>
         <div className="flex flex-col gap-2.5 px-1">
           <span className="tag text-muted-foreground">{L.previewProjects}</span>
-          {[28, 20, 24, 16].map((w) => (
+          {project && (
+            <span className="flex items-center gap-2">
+              <ProjectGlyph projectKey={project.key || "?"} />
+              <span className="truncate text-[0.8125rem]">
+                {project.name.trim() || project.key}
+              </span>
+              <span className="num text-muted-foreground ms-auto text-[0.625rem]">
+                {project.key}
+              </span>
+            </span>
+          )}
+          {(project ? [20, 24, 16] : [28, 20, 24, 16]).map((w) => (
             <span key={w} className="flex items-center gap-2">
               <span className="bg-foreground/10 size-4 rounded-[4px]" />
               <span
@@ -79,6 +97,21 @@ export function WorkspacePreview({
             </span>
           ))}
         </div>
+        {people.length > 0 && (
+          <div className="flex flex-col gap-2 px-1">
+            <span className="tag text-muted-foreground">{L.previewPeople}</span>
+            <span className="flex flex-wrap gap-1.5">
+              {people.map((handle) => (
+                <span
+                  key={handle}
+                  className="num bg-foreground/8 rounded-md px-1.5 py-0.5 text-[0.6875rem]"
+                >
+                  @{handle}
+                </span>
+              ))}
+            </span>
+          </div>
+        )}
       </div>
       <span className="tag text-muted-foreground absolute right-4 bottom-3">
         {L.preview}
