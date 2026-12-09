@@ -650,6 +650,11 @@ async fn attachments_are_images_members_can_see(db: PgPool) {
 
     let (status, _, _) = call_raw(&w.app, "POST", &base, &viewer, png.clone()).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    // refused before the body is read: a viewer cannot make the API take in 5 MB
+    let mut huge = png.clone();
+    huge.resize(6 * 1024 * 1024, 0);
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &viewer, huge).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _, _) = call_raw(&w.app, "DELETE", &file, &viewer, vec![]).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let stranger = token_for("u_nobody", "nobody");

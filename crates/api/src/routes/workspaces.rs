@@ -383,8 +383,8 @@ async fn restore_label(
         return Ok(Json(live));
     };
     // clients dropped it on delete, so it comes back as a new label, with the
-    // task links it kept
-    let body = json!({ "type": "label.created", "label": &restored });
+    // task links it kept; `restored` tells them boards fetched meanwhile lack it
+    let body = json!({ "type": "label.created", "label": &restored, "restored": true });
     announce(&s, &workspace_topic(ws), &user, origin, body);
     Ok(Json(restored))
 }

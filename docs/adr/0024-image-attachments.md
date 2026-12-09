@@ -13,7 +13,8 @@ People paste screenshots when they report a bug. The board had nowhere to put th
 - **Stored in Postgres** in an `attachments` table, one row per image, the bytes in a `bytea` column sealed with the same AES-256-GCM keyring as descriptions (ADR 0019). The AAD is the attachment id. Name, type and size stay plain.
 - **Routes:** `POST /tasks/{id}/attachments?name=…` with the raw image as the body (members and up), `GET /attachments/{id}` (any member) and `DELETE /attachments/{id}` (members and up). `GET /tasks/{id}` lists them. The download answers `Cache-Control: private, immutable` and `nosniff`.
 - **The web app** fetches an image with the same bearer token as every call and shows it through a blob URL, since `<img>` cannot send that header. In the new task dialog, images stay in the browser until the task exists, then upload; a failed upload says so in a toast and the task panel offers it again.
-- **No realtime event.** Whoever uploads sees it at once; others see it when they open the task, which refetches (ADR 0005).
+- **A small realtime event.** An upload or a removal publishes `task.attachments` (task and project ids, no list) on the board's topic after the write; a tab showing that task fetches it again, like a changed description. Amended 2026-12-09: the first version sent nothing, and a teammate with the task open kept a removed image that then failed to load.
+- **The cap holds under parallel uploads.** The count and the insert run in one transaction that locks the task row, so a paste of several images cannot pass 20. The body is read only after the role check, so a viewer cannot make the API take in 5 MB first. The web app checks the cap too and names the images left out.
 - **The demo** keeps images in memory only. A reload drops them.
 
 ## Alternatives

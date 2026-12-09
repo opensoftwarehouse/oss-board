@@ -4,14 +4,16 @@
 
 use axum::{
     Json, Router,
-    body::Bytes,
-    extract::{DefaultBodyLimit, Path, Query, State},
+    body::Body,
+    extract::{Path, Query, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
 use super::tasks::locate;
@@ -20,6 +22,7 @@ use crate::{
     access::{Role, any_member, id, require},
     auth::CurrentUser,
     error::ApiError,
+    realtime::{self, Origin, project_topic},
 };
 
 /// Screenshots fit easily; anything bigger is better linked than stored.
@@ -30,11 +33,7 @@ const MAX_PER_TASK: i64 = 20;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/tasks/{id}/attachments",
-            // axum's default 2 MB cap would refuse a large screenshot first
-            post(upload).layer(DefaultBodyLimit::max(MAX_BYTES + 1024)),
-        )
+        .route("/tasks/{id}/attachments", post(upload))
         .route("/attachments/{id}", get(download).delete(remove))
 }
 
@@ -112,23 +111,59 @@ fn clean_name(name: Option<&str>) -> String {
     }
 }
 
+/// Tells the task's viewers its images changed; they fetch the list again.
+fn announce(s: &AppState, project: Uuid, task: Uuid, user: &CurrentUser, origin: Origin) {
+    let body = json!({ "type": "task.attachments", "taskId": task, "projectId": project });
+    realtime::announce(s, &project_topic(project), user, origin, body);
+}
+
+/// The body up to `MAX_BYTES`. Read only after the role check, so someone
+/// who may not upload cannot make the server take in 5 MB first.
+async fn read_image(body: Body) -> Result<Vec<u8>, ApiError> {
+    match Limited::new(body, MAX_BYTES).collect().await {
+        Ok(collected) => Ok(collected.to_bytes().to_vec()),
+        Err(e) if e.is::<LengthLimitError>() => {
+            Err(ApiError::too_large("Images can be up to 5 MB"))
+        }
+        Err(_) => Err(ApiError::invalid("The upload broke off")),
+    }
+}
+
 /// POST /tasks/{id}/attachments?name=…, the raw image as the body.
 async fn upload(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(task): Path<String>,
     Query(q): Query<UploadQuery>,
-    body: Bytes,
+    body: Body,
 ) -> Result<Json<Attachment>, ApiError> {
     let task = id(&task)?;
-    let (ws, _, deleted) = locate(&s.db, task).await?;
+    let (ws, project, deleted) = locate(&s.db, task).await?;
     require(&s.db, ws, &user.id, Role::edit_tasks).await?;
     if deleted {
         return Err(ApiError::not_found("Task not found"));
     }
+    let body = read_image(body).await?;
+    let content_type =
+        sniff(&body).ok_or_else(|| ApiError::invalid("Only PNG, JPEG, WebP and GIF images"))?;
+    // the id is the AAD, so it is chosen before sealing
+    let attachment = Uuid::new_v4();
+    let sealed = s.keys.encrypt(&body, &aad(attachment));
+    // the task row lock makes parallel uploads count one after another, so
+    // the cap holds; it also refuses a task deleted since the check above
+    let mut tx = s.db.begin().await?;
+    let live: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM tasks WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+            .bind(task)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if live.is_none() {
+        return Err(ApiError::not_found("Task not found"));
+    }
     let (stored,): (i64,) = sqlx::query_as("SELECT count(*) FROM attachments WHERE task_id = $1")
         .bind(task)
-        .fetch_one(&s.db)
+        .fetch_one(&mut *tx)
         .await?;
     if stored >= MAX_PER_TASK {
         return Err(ApiError::conflict(
@@ -136,14 +171,6 @@ async fn upload(
             "A task holds up to 20 images; remove one first",
         ));
     }
-    if body.len() > MAX_BYTES {
-        return Err(ApiError::too_large("Images can be up to 5 MB"));
-    }
-    let content_type =
-        sniff(&body).ok_or_else(|| ApiError::invalid("Only PNG, JPEG, WebP and GIF images"))?;
-    // the id is the AAD, so it is chosen before sealing
-    let attachment = Uuid::new_v4();
-    let sealed = s.keys.encrypt(&body, &aad(attachment));
     let row: Attachment = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO attachments (id, task_id, name, content_type, size, data, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {COLUMNS}"
@@ -155,15 +182,17 @@ async fn upload(
     .bind(body.len() as i32)
     .bind(sealed)
     .bind(&user.id)
-    .fetch_one(&s.db)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
+    announce(&s, project, task, &user, origin);
     Ok(Json(row))
 }
 
-/// The task and workspace an attachment lives in, if its task is live.
-async fn owner(s: &AppState, attachment: Uuid) -> Result<(Uuid, Uuid), ApiError> {
-    let row: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT a.task_id, p.workspace_id FROM attachments a
+/// The task, project and workspace an attachment lives in, if its task is live.
+async fn owner(s: &AppState, attachment: Uuid) -> Result<(Uuid, Uuid, Uuid), ApiError> {
+    let row: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT a.task_id, t.project_id, p.workspace_id FROM attachments a
          JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
          JOIN projects p ON p.id = t.project_id WHERE a.id = $1",
     )
@@ -180,7 +209,7 @@ async fn download(
     Path(attachment): Path<String>,
 ) -> Result<Response, ApiError> {
     let attachment = id(&attachment)?;
-    let (_, ws) = owner(&s, attachment).await?;
+    let (_, _, ws) = owner(&s, attachment).await?;
     require(&s.db, ws, &user.id, any_member).await?;
     let (content_type, sealed): (String, Vec<u8>) =
         sqlx::query_as("SELECT content_type, data FROM attachments WHERE id = $1")
@@ -214,15 +243,17 @@ async fn download(
 async fn remove(
     State(s): State<AppState>,
     user: CurrentUser,
+    origin: Origin,
     Path(attachment): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let attachment = id(&attachment)?;
-    let (_, ws) = owner(&s, attachment).await?;
+    let (task, project, ws) = owner(&s, attachment).await?;
     require(&s.db, ws, &user.id, Role::edit_tasks).await?;
     sqlx::query("DELETE FROM attachments WHERE id = $1")
         .bind(attachment)
         .execute(&s.db)
         .await?;
+    announce(&s, project, task, &user, origin);
     Ok(StatusCode::NO_CONTENT)
 }
 
