@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Search, Tags, Users } from "lucide-react";
+import {
+  ChevronsUpDown,
+  LogOut,
+  Plus,
+  Search,
+  Tags,
+  Users,
+} from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -27,6 +34,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
@@ -43,12 +51,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Locale } from "@/i18n/generated";
 import { useT } from "@/i18n/use-t";
-import { useMe, useProjects, useWorkspaces } from "@/lib/api/hooks";
+import { useMe, useMembers, useProjects, useWorkspaces } from "@/lib/api/hooks";
+import { can } from "@/lib/api/permissions";
 import { resolveShortcut } from "@/lib/board/shortcuts";
 import { whenIdle } from "@/lib/idle";
 import { useRealtimeSync } from "@/lib/realtime/sync";
 import { topics } from "@/lib/realtime/types";
 import { cn } from "@/lib/utils";
+import { NewProjectDialog } from "./new-project-dialog";
 
 // The palette and the shortcut sheet open from the keyboard, where any wait
 // shows, so their code loads when the browser is idle after the first paint
@@ -86,8 +96,12 @@ export function AppShell({
   const workspaces = useWorkspaces();
   const workspace = workspaces.data?.find((w) => w.slug === workspaceSlug);
   const projects = useProjects(workspace?.id);
+  const members = useMembers(workspace?.id);
+  const myRole = members.data?.find((m) => m.userId === me.data?.id)?.role;
+  const canCreateProject = !!myRole && can.manageProjects(myRole);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const segments = pathname.split("/").filter(Boolean);
@@ -229,6 +243,15 @@ export function AppShell({
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupLabel>{t.components.shell.projects}</SidebarGroupLabel>
+            {canCreateProject && (
+              <SidebarGroupAction
+                aria-label={t.components.shell.newProject.open}
+                title={t.components.shell.newProject.open}
+                onClick={() => setNewProjectOpen(true)}
+              >
+                <Plus />
+              </SidebarGroupAction>
+            )}
             <SidebarGroupContent>
               <SidebarMenu>
                 {projects.isPending
@@ -358,6 +381,14 @@ export function AppShell({
         onShowHelp={() => setHelpOpen(true)}
       />
       <ShortcutsSheet open={helpOpen} onOpenChange={setHelpOpen} />
+      {workspace && canCreateProject && (
+        <NewProjectDialog
+          workspaceId={workspace.id}
+          workspaceSlug={workspaceSlug}
+          open={newProjectOpen}
+          onOpenChange={setNewProjectOpen}
+        />
+      )}
     </SidebarProvider>
   );
 }

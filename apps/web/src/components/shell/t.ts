@@ -17,6 +17,27 @@ export default {
     },
     back: { en: "Back to sign in", pt: "Voltar ao login" },
   },
+  newProject: {
+    open: { en: "New project", pt: "Novo projeto" },
+    title: { en: "New project", pt: "Novo projeto" },
+    lead: {
+      en: "Its key prefixes every task, like OSS-12.",
+      pt: "A chave vem antes de cada tarefa, como OSS-12.",
+    },
+    name: { en: "Name", pt: "Nome" },
+    key: { en: "Key", pt: "Chave" },
+    keyHint: {
+      en: "2 to 10 letters or digits, starting with a letter.",
+      pt: "2 a 10 letras ou números, começando com letra.",
+    },
+    taken: { en: "That key is taken.", pt: "Essa chave já está em uso." },
+    failed: {
+      en: "Could not create the project. Try again.",
+      pt: "Não foi possível criar o projeto. Tente de novo.",
+    },
+    cancel: { en: "Cancel", pt: "Cancelar" },
+    create: { en: "Create project", pt: "Criar projeto" },
+  },
   error: {
     title: { en: "Could not load", pt: "Não foi possível carregar" },
     retry: { en: "Try again", pt: "Tentar de novo" },
