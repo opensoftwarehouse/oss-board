@@ -87,6 +87,14 @@ describe("PresenceLayer", () => {
     expect(screen.queryByText("Luan")).toBeNull();
   });
 
+  it("ignores a malformed pointer instead of breaking everyone's cursors", () => {
+    const { receive } = mount();
+    receive("tab-bad", pointer(1, { anchor: "x" }));
+    receive("tab-luan", pointer(1));
+    expect(screen.getAllByText("Luan")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-peer]")).toHaveLength(1);
+  });
+
   it("hides a cursor whose pointer left the board", () => {
     const { receive } = mount();
     receive("tab-luan", pointer(1));

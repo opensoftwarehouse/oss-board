@@ -41,7 +41,7 @@ function defaultBackoff(attempt: number) {
 }
 
 type ServerMessage =
-  | { type: "ready" }
+  | { type: "ready"; clientId?: string | null }
   | { type: "subscribed"; topic: string }
   | { type: "event"; topic: string; event: RealtimeEvent }
   | { type: "refused"; topic: string }
@@ -111,9 +111,12 @@ export class WebSocketRealtime implements Realtime, PresenceTransport {
     };
   }
 
+  /** The id peers address this tab by: the server scopes it under the user. */
   get clientId() {
-    return this.options.clientId;
+    return this.peerId ?? this.options.clientId;
   }
+
+  private peerId: string | null = null;
 
   sendPresence(topic: string, state: unknown) {
     if (this.ready)
@@ -245,6 +248,7 @@ export class WebSocketRealtime implements Realtime, PresenceTransport {
     switch (message.type) {
       case "ready": {
         this.ready = true;
+        this.peerId = message.clientId ?? null;
         this.attempt = 0;
         for (const topic of this.handlers.keys()) {
           this.send({ type: "subscribe", topic });

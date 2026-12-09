@@ -124,9 +124,9 @@ export class LanMesh {
         // not ours
       }
     };
-    channel.onclose = () => {
-      if (this.links.get(id) === link) this.links.delete(id);
-    };
+    // closed by either side: release the connection; the next update()
+    // offers again if the peer is still on the board
+    channel.onclose = () => this.drop(id, link);
   }
 
   private async offer(id: string) {
@@ -152,6 +152,11 @@ export class LanMesh {
     if (!this.allowed.has(id)) return;
     try {
       if (data.sdp?.type === "offer") {
+        // the lower id offers; an offer the other way round is glare, ignored
+        if (this.transport.clientId < id) return;
+        // a peer that restarted offers again on a link we think is up
+        const stale = this.links.get(id);
+        if (stale?.pc.remoteDescription) this.drop(id, stale);
         const link = this.link(id);
         await link.pc.setRemoteDescription(data.sdp);
         await this.flush(link);

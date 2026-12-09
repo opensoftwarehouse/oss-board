@@ -154,4 +154,20 @@ describe("LanMesh", () => {
     a.close();
     b.close();
   });
+
+  it("ignores an offer from the side that should answer (glare)", async () => {
+    const { transport, sent } = wire();
+    const create = fakePeers();
+    // b has the higher id, so b answers; here b wrongly offers too
+    const a = new LanMesh(transport("a"), "project:p", () => {}, create);
+    a.update(["b"]);
+    const b = transport("b");
+    b.sendSignal("a", "project:p", { sdp: { type: "offer", sdp: "v=0" } });
+    await settle();
+    // a only ever offered; it never answered b's offer
+    const answers = sent.filter((s) => s === "a>b").length;
+    expect(answers).toBeGreaterThan(0);
+    expect(a.send({})).toEqual(new Set());
+    a.close();
+  });
 });

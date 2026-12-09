@@ -52,14 +52,26 @@ type Seen = {
 
 type Shown = { clientId: string; name: string; skin: CursorSkin };
 
+/**
+ * A peer's state, checked field by field: anyone on the board can send one,
+ * and a malformed anchor would throw inside the frame loop that draws every
+ * cursor.
+ */
 function isPointer(value: unknown): value is Pointer {
-  const p = value as Pointer;
+  if (typeof value !== "object" || value === null) return false;
+  const p = value as Record<string, unknown>;
+  const a = p.anchor as Record<string, unknown> | null;
+  const anchorOk =
+    a === null ||
+    (typeof a === "object" &&
+      (typeof a.task === "string" || typeof a.column === "string"));
   return (
-    typeof p === "object" &&
-    p !== null &&
+    anchorOk &&
     typeof p.seq === "number" &&
     Number.isFinite(p.fx) &&
-    Number.isFinite(p.fy)
+    Number.isFinite(p.fy) &&
+    (p.away === undefined || typeof p.away === "boolean") &&
+    typeof p.lan === "boolean"
   );
 }
 
@@ -93,7 +105,8 @@ export function PresenceLayer({
     const topic = topics.project(projectId);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const seen = new Map<string, Seen>();
-    let seq = 0;
+    // not 0: after a re-run of this effect, peers still hold the old count
+    let seq = Date.now();
     let last: Omit<Pointer, "seq" | "skin" | "lan"> = {
       anchor: null,
       fx: 0,
@@ -264,7 +277,16 @@ export function PresenceLayer({
     host.addEventListener("pointermove", point);
     host.addEventListener("pointerleave", leave);
     send(true);
-    const keepalive = setInterval(() => send(true), KEEPALIVE_MS);
+    const keepalive = setInterval(() => {
+      // a dropped LAN link is offered again here
+      relinkLan();
+      send(true);
+    }, KEEPALIVE_MS);
+    // a hidden tab is not looking at the board: no cursor frozen on a card
+    const hidden = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    document.addEventListener("visibilitychange", hidden);
     const expire = setInterval(() => {
       const before = seen.size;
       for (const [id, s] of seen) {
@@ -279,6 +301,7 @@ export function PresenceLayer({
     return () => {
       host.removeEventListener("pointermove", point);
       host.removeEventListener("pointerleave", leave);
+      document.removeEventListener("visibilitychange", hidden);
       clearTimeout(throttle);
       clearInterval(keepalive);
       clearInterval(expire);

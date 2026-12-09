@@ -44,8 +44,8 @@ export function useRemoteMotion(
         later(() =>
           card(event.task.id)?.animate(
             [
-              { opacity: 0, transform: "scale(0.96)" },
-              { opacity: 1, transform: "none" },
+              { opacity: 0, scale: "0.96" },
+              { opacity: 1, scale: "1" },
             ],
             { duration: ENTER_MS, easing: EASE_OUT },
           ),
@@ -54,17 +54,21 @@ export function useRemoteMotion(
       }
       if (event.type !== "task.updated") return;
       if (!event.changes.status && !event.changes.rank) return;
-      const before = card(event.taskId)?.getBoundingClientRect();
-      if (!before) return;
+      const moved = card(event.taskId);
+      // someone dragging this card here owns its position
+      if (!moved || moved.hasAttribute("data-dragging")) return;
+      const before = moved.getBoundingClientRect();
       later(() => {
         const el = card(event.taskId);
-        if (!el) return;
+        if (!el || el.hasAttribute("data-dragging")) return;
         const after = el.getBoundingClientRect();
         const dx = before.left - after.left;
         const dy = before.top - after.top;
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
         el.animate(
-          [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+          // `translate`, not `transform`: it composes with the transform
+          // the drag-and-drop library sets on the same card
+          [{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }],
           {
             duration: MOVE_MS,
             easing: EASE_OUT,

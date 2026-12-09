@@ -69,7 +69,7 @@ describe("useRemoteMotion", () => {
     await frames();
     expect(animate).toHaveBeenCalledTimes(1);
     const [keyframes, options] = animate.mock.calls[0] ?? [];
-    expect(keyframes[0]).toEqual({ transform: "translate(-300px, -30px)" });
+    expect(keyframes[0]).toEqual({ translate: "-300px -30px" });
     expect(options.delay).toBe(0);
   });
 
@@ -78,6 +78,14 @@ describe("useRemoteMotion", () => {
     publish({ agent: { name: "Claude", color: "orange", owner: "di0rio" } });
     await frames();
     expect(animate.mock.calls[0]?.[1].delay).toBe(PICKUP_MS);
+  });
+
+  it("leaves a card alone while someone drags it here", async () => {
+    const { publish, animate } = mount();
+    document.querySelector("[data-task-id]")?.setAttribute("data-dragging", "");
+    publish({});
+    await frames();
+    expect(animate).not.toHaveBeenCalled();
   });
 
   it("leaves a card alone when only its title changed", async () => {
