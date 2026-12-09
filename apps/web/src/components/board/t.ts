@@ -36,6 +36,12 @@ export default {
       pt: "subindo a prioridade de {id}",
     },
   },
+  liveAgents: {
+    created: { en: "created {id}", pt: "criou {id}" },
+    moved: { en: "moved {id}", pt: "moveu {id}" },
+    edited: { en: "edited {id}", pt: "editou {id}" },
+    deleted: { en: "deleted {id}", pt: "apagou {id}" },
+  },
   error: {
     title: {
       en: "Could not load the board",

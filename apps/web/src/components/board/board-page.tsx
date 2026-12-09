@@ -59,6 +59,10 @@ const TaskPanel = dynamic(() => loadPanel().then((m) => m.TaskPanel), {
 const AgentLayer = dynamic(() => import("./agents").then((m) => m.AgentLayer), {
   ssr: false,
 });
+const LiveAgentLayer = dynamic(
+  () => import("./live-agents").then((m) => m.LiveAgentLayer),
+  { ssr: false },
+);
 
 /** Reads and writes ?task= without a server round trip. */
 function useTaskParam() {
@@ -631,6 +635,11 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             ))}
           </div>
         </DragDropProvider>
+      )}
+
+      {/* real agents, writing through the API with an access token (ADR 0022) */}
+      {!hasAgents && (
+        <LiveAgentLayer root={boardRef} projectId={project.id} tasks={tasks} />
       )}
 
       {agentsOn && canEdit && !empty && (

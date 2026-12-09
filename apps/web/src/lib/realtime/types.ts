@@ -1,6 +1,7 @@
 import type {
   Invite,
   Label,
+  LabelColor,
   Member,
   Project,
   Task,
@@ -40,6 +41,16 @@ export type RealtimeEvent = RealtimeEventBody & {
   id: string;
   /** The user who caused it. */
   actorId: string;
+  /**
+   * Set when the write came with an access token: the agent acting for
+   * `actorId`, as it named itself (ADR 0022).
+   */
+  agent?: {
+    name: string;
+    color: LabelColor;
+    /** The token owner's handle: the name is self-declared, this is not */
+    owner: string;
+  };
 };
 
 export type RealtimeHandler = (event: RealtimeEvent) => void;
