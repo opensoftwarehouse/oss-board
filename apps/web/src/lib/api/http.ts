@@ -30,6 +30,11 @@ export interface HttpApiOptions {
   getToken: () => Promise<string | null>;
   /** Called after a retried request still gets 401: the session is gone. */
   onUnauthorized: () => void;
+  /**
+   * Sent as `X-Client-Id`, so the realtime socket of this tab skips the echo
+   * of its own writes, which it already applied optimistically (ADR 0003).
+   */
+  clientId?: string;
   baseUrl?: string;
   fetch?: typeof fetch;
   now?: () => number;
@@ -83,6 +88,15 @@ export class HttpApi implements ApiClient {
     this.now = options.now ?? Date.now;
   }
 
+  /**
+   * The JWT, refreshed when close to expiry; the realtime socket signs in
+   * with it. `fresh` drops the cached copy first: the socket refused it.
+   */
+  currentToken({ fresh }: { fresh: boolean }): Promise<string | null> {
+    if (fresh) this.token = null;
+    return this.bearer();
+  }
+
   private async bearer(): Promise<string | null> {
     const cached = this.token;
     if (
@@ -112,6 +126,7 @@ export class HttpApi implements ApiClient {
       Authorization: `Bearer ${token}`,
     };
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (this.options.clientId) headers["X-Client-Id"] = this.options.clientId;
     const res = await this.fetch(`${this.baseUrl}${path}`, {
       method,
       headers,

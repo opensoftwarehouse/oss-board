@@ -45,8 +45,8 @@ export type RealtimeEvent = RealtimeEventBody & {
 export type RealtimeHandler = (event: RealtimeEvent) => void;
 
 /**
- * Topic-based pub/sub. The demo uses BroadcastChannel; the Rust API will use
- * a WebSocket implementation that must pass `realtime.contract.ts`.
+ * Topic-based pub/sub. The demo uses BroadcastChannel; the Rust API uses
+ * `WebSocketRealtime`. Each must pass `realtime.contract.ts`.
  */
 export interface Realtime {
   /** Fire and forget; delivery to other clients is asynchronous. */
@@ -55,6 +55,12 @@ export interface Realtime {
   subscribe(topic: string, handler: RealtimeHandler): () => void;
   /** Releases the underlying connection. */
   close(): void;
+  /**
+   * Transports that can miss events (a socket that dropped, a server that
+   * shed a slow client) call the listener then; the cache refetches. Returns
+   * an unsubscribe function.
+   */
+  onResync?(listener: () => void): () => void;
 }
 
 export const topics = {

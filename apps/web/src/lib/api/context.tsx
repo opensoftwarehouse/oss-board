@@ -7,6 +7,7 @@ import { DATA_SOURCE } from "@/lib/data-source";
 import { BroadcastRealtime } from "@/lib/realtime/broadcast";
 import { MemoryRealtime } from "@/lib/realtime/memory";
 import type { Realtime } from "@/lib/realtime/types";
+import { newClientId, WebSocketRealtime } from "@/lib/realtime/websocket";
 import { loginPathFor } from "@/lib/return-path";
 import type { ApiClient, DemoControls } from "./client";
 import { HttpApi } from "./http";
@@ -56,12 +57,14 @@ export function createDemoServices(): Services {
 }
 
 /**
- * The real backend: REST to the Rust API with a Better Auth JWT. Realtime is a
- * no-op until the WebSocket lands (phase 4): a lone MemoryRealtime has no
- * peers, so nothing is published or received.
+ * The real backend: REST to the Rust API with a Better Auth JWT, and realtime
+ * over its WebSocket. Both share one tab id, so the socket skips the echo of
+ * this tab's own writes.
  */
 export function createApiServices(): Services {
+  const clientId = newClientId();
   const api = new HttpApi({
+    clientId,
     getToken: async () => {
       const { data } = await authClient.token();
       return data?.token ?? null;
@@ -74,7 +77,14 @@ export function createApiServices(): Services {
       }
     },
   });
-  return { api, realtime: new MemoryRealtime() };
+  const realtime = new WebSocketRealtime({
+    // through Next's /api rewrite, like REST: one origin (ADR 0018)
+    url: () =>
+      `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/api/ws`,
+    getToken: (options) => api.currentToken(options),
+    clientId,
+  });
+  return { api, realtime };
 }
 
 export function makeQueryClient() {

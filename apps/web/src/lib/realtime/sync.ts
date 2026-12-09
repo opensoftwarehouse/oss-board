@@ -46,4 +46,10 @@ export function useRealtimeSync(topicList: readonly string[]) {
       for (const off of offs) off();
     };
   }, [joined, qc, realtime]);
+
+  // Missed events cannot be replayed, so refetch what is on screen
+  useEffect(
+    () => realtime.onResync?.(() => void qc.invalidateQueries()),
+    [qc, realtime],
+  );
 }

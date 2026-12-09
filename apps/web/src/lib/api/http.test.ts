@@ -59,6 +59,21 @@ describe("HttpApi", () => {
     expect(t.auth(0)).toMatch(/^Bearer /);
   });
 
+  it("names its tab in X-Client-Id, so the realtime socket skips the echo", async () => {
+    const fetch = vi.fn(async () => json(200, { id: "t1" }));
+    const api = new HttpApi({
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      getToken: async () => jwt(10_000),
+      onUnauthorized: vi.fn(),
+      clientId: "tab-1",
+    });
+    await api.moveTask("t1", "done", "a0");
+    const init = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>)["X-Client-Id"]).toBe(
+      "tab-1",
+    );
+  });
+
   it("caches the token until a minute before exp", async () => {
     // exp at 600 s; refresh window opens at 540 s
     const t = setup(
