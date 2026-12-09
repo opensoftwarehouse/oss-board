@@ -1,0 +1,100 @@
+export default {
+  meta: { title: { en: "Account", pt: "Conta" } },
+  title: { en: "Account", pt: "Conta" },
+  lead: {
+    en: "Your name, handle and avatar come from GitHub. Change them there.",
+    pt: "Seu nome, usuário e avatar vêm do GitHub. Altere por lá.",
+  },
+  cursor: {
+    title: { en: "Cursor", pt: "Cursor" },
+    lead: {
+      en: "How your pointer looks on other people's boards.",
+      pt: "Como seu ponteiro aparece no quadro dos outros.",
+    },
+    color: { en: "Colour", pt: "Cor" },
+    colors: {
+      gray: { en: "Gray", pt: "Cinza" },
+      red: { en: "Red", pt: "Vermelho" },
+      orange: { en: "Orange", pt: "Laranja" },
+      yellow: { en: "Yellow", pt: "Amarelo" },
+      green: { en: "Green", pt: "Verde" },
+      teal: { en: "Teal", pt: "Verde-azulado" },
+      blue: { en: "Blue", pt: "Azul" },
+      violet: { en: "Violet", pt: "Violeta" },
+      pink: { en: "Pink", pt: "Rosa" },
+    },
+    shape: { en: "Shape", pt: "Formato" },
+    shapes: {
+      arrow: { en: "Arrow", pt: "Seta" },
+      dot: { en: "Dot", pt: "Ponto" },
+      ring: { en: "Ring", pt: "Anel" },
+    },
+    size: { en: "Size", pt: "Tamanho" },
+    sizes: {
+      s: { en: "Small", pt: "Pequeno" },
+      m: { en: "Medium", pt: "Médio" },
+      l: { en: "Large", pt: "Grande" },
+    },
+    transport: {
+      en: "Connection on this device",
+      pt: "Conexão neste dispositivo",
+    },
+    transports: {
+      server: { en: "Server", pt: "Servidor" },
+      lan: { en: "Direct on LAN", pt: "Direto na LAN" },
+    },
+    transportHint: {
+      server: {
+        en: "Pointers go through the server. Works on any network.",
+        pt: "Os ponteiros passam pelo servidor. Funciona em qualquer rede.",
+      },
+      lan: {
+        en: "Pointers go straight to people on the same network who also chose this, and through the server to everyone else. Tasks always go through the server.",
+        pt: "Os ponteiros vão direto para quem está na mesma rede e também escolheu isto, e pelo servidor para os demais. As tarefas sempre passam pelo servidor.",
+      },
+    },
+    others: { en: "Other people's cursors", pt: "Cursores dos outros" },
+    othersOptions: {
+      show: { en: "Show", pt: "Mostrar" },
+      hide: { en: "Hide", pt: "Esconder" },
+    },
+  },
+  tokens: {
+    title: { en: "Access tokens", pt: "Tokens de acesso" },
+    lead: {
+      en: "For scripts and agents that use the API as you.",
+      pt: "Para scripts e agentes que usam a API em seu nome.",
+    },
+    name: { en: "Token name", pt: "Nome do token" },
+    namePlaceholder: { en: "CI deploy", pt: "Deploy do CI" },
+    scope: { en: "Scope", pt: "Escopo" },
+    read: { en: "Read", pt: "Leitura" },
+    write: { en: "Read and write", pt: "Leitura e escrita" },
+    expiry: { en: "Expires", pt: "Validade" },
+    days: { en: "{n} days", pt: "{n} dias" },
+    never: { en: "Never expires", pt: "Sem validade" },
+    create: { en: "Create token", pt: "Criar token" },
+    failed: {
+      en: "Could not create the token. Try again.",
+      pt: "Não foi possível criar o token. Tente de novo.",
+    },
+    secretTitle: { en: "Copy your new token", pt: "Copie seu novo token" },
+    secretLead: {
+      en: "It will not be shown again. Store it like a password.",
+      pt: "Ele não será mostrado de novo. Guarde como uma senha.",
+    },
+    copy: { en: "Copy token", pt: "Copiar token" },
+    copied: { en: "Token copied", pt: "Token copiado" },
+    copyFailed: {
+      en: "Could not copy. Select the token and copy it.",
+      pt: "Não foi possível copiar. Selecione o token e copie.",
+    },
+    done: { en: "Done", pt: "Pronto" },
+    none: { en: "No access tokens", pt: "Nenhum token de acesso" },
+    created: { en: "Created {date}", pt: "Criado em {date}" },
+    until: { en: "until {date}", pt: "até {date}" },
+    lastUsed: { en: "last used {date}", pt: "último uso em {date}" },
+    neverUsed: { en: "never used", pt: "nunca usado" },
+    revoke: { en: "Revoke {name}", pt: "Revogar {name}" },
+  },
+};

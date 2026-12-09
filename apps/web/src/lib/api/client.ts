@@ -7,6 +7,7 @@ import type {
   CreateProjectInput,
   CreateTaskInput,
   CreateWorkspaceInput,
+  CursorSkin,
   Invite,
   Label,
   Member,
@@ -28,6 +29,8 @@ import type {
 export interface ApiClient {
   /** GET /me */
   getMe(): Promise<User>;
+  /** PATCH /me/cursor: how the caller's pointer looks to others (ADR 0023) */
+  updateCursor(skin: CursorSkin): Promise<CursorSkin>;
 
   /** GET /workspaces */
   listWorkspaces(): Promise<Workspace[]>;

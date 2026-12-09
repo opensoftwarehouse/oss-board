@@ -12,6 +12,41 @@ use serde::Serialize;
 pub enum ApiError {
     #[error(transparent)]
     Db(#[from] sqlx::Error),
+    /// A failure we chose to report: the caller did something we refuse.
+    #[error("{code}: {message}")]
+    Refused {
+        status: StatusCode,
+        code: &'static str,
+        message: String,
+    },
+}
+
+impl ApiError {
+    fn refused(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        ApiError::Refused {
+            status,
+            code,
+            message: message.into(),
+        }
+    }
+    pub fn unauthorized() -> Self {
+        Self::refused(StatusCode::UNAUTHORIZED, "unauthorized", "Sign in first")
+    }
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::FORBIDDEN, "forbidden", message)
+    }
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::NOT_FOUND, "not_found", message)
+    }
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::UNPROCESSABLE_ENTITY, "invalid", message)
+    }
+    pub fn conflict(code: &'static str, message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::CONFLICT, code, message)
+    }
+    pub fn gone(code: &'static str, message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::GONE, code, message)
+    }
 }
 
 #[derive(Serialize)]
@@ -23,7 +58,7 @@ struct Body<'a> {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let (status, code, message) = match &self {
+        let (status, code, message) = match self {
             // database errors can carry table names and values: log them, never send them
             ApiError::Db(e) => {
                 tracing::error!(error = %e, "database error");
@@ -33,6 +68,11 @@ impl IntoResponse for ApiError {
                     "Something went wrong on our side".to_owned(),
                 )
             }
+            ApiError::Refused {
+                status,
+                code,
+                message,
+            } => (status, code, message),
         };
         let body = Body {
             status: status.as_u16(),

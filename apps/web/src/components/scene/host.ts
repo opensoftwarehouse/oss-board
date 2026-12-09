@@ -3,7 +3,8 @@
 // The page side of scene.worker.ts: one worker for every dither canvas on
 // the page, created on first use. A canvas can hand its control to the
 // worker only once, so a remount of the same element (React StrictMode,
-// a fast re-render) keeps its worker entry instead of transferring again.
+// a fast re-render, a page Next kept hidden in an <Activity>) keeps its worker
+// entry instead of transferring again.
 
 import type { SceneSpec, ToWorker } from "./protocol";
 
@@ -104,11 +105,22 @@ export function mountScene(
       send({ type: "run", id, on: false });
       live.delete(id);
       const current = byCanvas.get(canvas);
-      if (current)
-        current.drop = setTimeout(() => {
-          byCanvas.delete(canvas);
-          send({ type: "remove", id });
-        }, 1000);
+      if (!current) return;
+      const dropWhenGone = () => {
+        // Still in the document: a hidden page that can come back, and its
+        // canvas cannot be transferred twice. Check again later. The cost:
+        // the worker keeps one paused canvas per page Next keeps hidden,
+        // which Next itself bounds.
+        if (canvas.isConnected) {
+          current.drop = setTimeout(dropWhenGone, 5000);
+          return;
+        }
+        byCanvas.delete(canvas);
+        send({ type: "remove", id });
+      };
+      // a second dispose without a mount must not leave the first timer running
+      clearTimeout(current.drop);
+      current.drop = setTimeout(dropWhenGone, 1000);
     },
   };
 }

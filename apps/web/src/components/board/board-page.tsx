@@ -12,6 +12,7 @@ import { Bot, Plus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PresenceLayer } from "@/components/presence/presence-layer";
 import { DitherScene } from "@/components/scene/dither-scene";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useT } from "@/i18n/use-t";
+import { useServices } from "@/lib/api/context";
 import {
   groupByStatus,
   isPending,
@@ -47,6 +49,7 @@ import { BoardColumn } from "./board-column";
 import { BoardSkeleton } from "./board-skeleton";
 import { TaskCard } from "./task-card";
 import { useAgentsToggle } from "./use-agents-toggle";
+import { useRemoteMotion } from "./use-remote-motion";
 
 // Off the first load: the panel opens on a click, so its code (menus,
 // markdown, the landscape) is fetched when the browser is idle; the demo
@@ -58,6 +61,10 @@ const TaskPanel = dynamic(() => loadPanel().then((m) => m.TaskPanel), {
 const AgentLayer = dynamic(() => import("./agents").then((m) => m.AgentLayer), {
   ssr: false,
 });
+const LiveAgentLayer = dynamic(
+  () => import("./live-agents").then((m) => m.LiveAgentLayer),
+  { ssr: false },
+);
 
 /** Reads and writes ?task= without a server round trip. */
 function useTaskParam() {
@@ -199,7 +206,12 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const layoutRef = useRef<Record<Status, string[]> | null>(null);
   const lastDragEnd = useRef(0);
   const boardRef = useRef<HTMLDivElement>(null);
-  const [agentsOn, toggleAgents] = useAgentsToggle();
+  useRemoteMotion(boardRef, project.id);
+  const [agentsToggled, toggleAgents] = useAgentsToggle();
+  // The simulated agents write with the signed-in account; on the real API
+  // they would move real tasks, so they exist in the demo only.
+  const hasAgents = Boolean(useServices().demo);
+  const agentsOn = hasAgents && agentsToggled;
   useEffect(
     () =>
       whenIdle(() => {
@@ -461,21 +473,23 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         </div>
         {canEdit && (
           <div className="flex items-center gap-1.5">
-            <Tip label={t.components.board.agents.hint}>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-pressed={agentsOn}
-                onClick={toggleAgents}
-                className="aria-pressed:bg-foreground/8"
-              >
-                <Bot />
-                <span className="text-[0.8125rem]">
-                  {t.components.board.agents.toggle}
-                </span>
-                {agentsOn && <span className="agents-live" aria-hidden />}
-              </Button>
-            </Tip>
+            {hasAgents && (
+              <Tip label={t.components.board.agents.hint}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={agentsOn}
+                  onClick={toggleAgents}
+                  className="aria-pressed:bg-foreground/8"
+                >
+                  <Bot />
+                  <span className="text-[0.8125rem]">
+                    {t.components.board.agents.toggle}
+                  </span>
+                  {agentsOn && <span className="agents-live" aria-hidden />}
+                </Button>
+              </Tip>
+            )}
             <Button
               size="sm"
               variant="outline"
@@ -624,6 +638,14 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             ))}
           </div>
         </DragDropProvider>
+      )}
+
+      {/* people on this board, through the API's socket or a LAN link (ADR 0023) */}
+      <PresenceLayer root={boardRef} projectId={project.id} />
+
+      {/* real agents, writing through the API with an access token (ADR 0022) */}
+      {!hasAgents && (
+        <LiveAgentLayer root={boardRef} projectId={project.id} tasks={tasks} />
       )}
 
       {agentsOn && canEdit && !empty && (

@@ -11,6 +11,10 @@ export type InputProps = Omit<
   size?: "sm" | "default" | "lg" | number;
   unstyled?: boolean;
   nativeInput?: boolean;
+  /** An icon or prefix inside the field, before the text (decorative) */
+  start?: React.ReactNode;
+  /** A suffix inside the field, after the text (decorative) */
+  end?: React.ReactNode;
 };
 
 export function Input({
@@ -19,6 +23,8 @@ export function Input({
   unstyled = false,
   nativeInput = false,
   style,
+  start,
+  end,
   ...props
 }: InputProps): React.ReactElement {
   const inputClassName = cn(
@@ -30,7 +36,12 @@ export function Input({
       "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none [&::-webkit-search-results-button]:appearance-none [&::-webkit-search-results-decoration]:appearance-none",
     props.type === "file" &&
       "text-muted-foreground file:text-foreground file:me-3 file:bg-transparent file:text-sm file:font-medium",
+    // the adornment carries the gutter on its side
+    start != null && "ps-1.5",
+    end != null && "pe-1",
   );
+  const adornment =
+    "text-muted-foreground pointer-events-none flex shrink-0 items-center select-none [&_svg]:size-4";
 
   return (
     <span
@@ -44,6 +55,11 @@ export function Input({
       data-size={size}
       data-slot="input-control"
     >
+      {start != null && (
+        <span aria-hidden className={cn(adornment, "ps-3")}>
+          {start}
+        </span>
+      )}
       {nativeInput ? (
         <input
           className={inputClassName}
@@ -60,6 +76,11 @@ export function Input({
           style={style}
           {...props}
         />
+      )}
+      {end != null && (
+        <span aria-hidden className={cn(adornment, "pe-3")}>
+          {end}
+        </span>
       )}
     </span>
   );

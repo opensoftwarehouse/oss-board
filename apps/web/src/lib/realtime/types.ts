@@ -1,6 +1,7 @@
 import type {
   Invite,
   Label,
+  LabelColor,
   Member,
   Project,
   Task,
@@ -40,13 +41,23 @@ export type RealtimeEvent = RealtimeEventBody & {
   id: string;
   /** The user who caused it. */
   actorId: string;
+  /**
+   * Set when the write came with an access token: the agent acting for
+   * `actorId`, as it named itself (ADR 0022).
+   */
+  agent?: {
+    name: string;
+    color: LabelColor;
+    /** The token owner's handle: the name is self-declared, this is not */
+    owner: string;
+  };
 };
 
 export type RealtimeHandler = (event: RealtimeEvent) => void;
 
 /**
- * Topic-based pub/sub. The demo uses BroadcastChannel; the Rust API will use
- * a WebSocket implementation that must pass `realtime.contract.ts`.
+ * Topic-based pub/sub. The demo uses BroadcastChannel; the Rust API uses
+ * `WebSocketRealtime`. Each must pass `realtime.contract.ts`.
  */
 export interface Realtime {
   /** Fire and forget; delivery to other clients is asynchronous. */
@@ -55,6 +66,12 @@ export interface Realtime {
   subscribe(topic: string, handler: RealtimeHandler): () => void;
   /** Releases the underlying connection. */
   close(): void;
+  /**
+   * Transports that can miss events (a socket that dropped, a server that
+   * shed a slow client) call the listener then; the cache refetches. Returns
+   * an unsubscribe function.
+   */
+  onResync?(listener: () => void): () => void;
 }
 
 export const topics = {

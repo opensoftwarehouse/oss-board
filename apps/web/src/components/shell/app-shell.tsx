@@ -1,14 +1,12 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, Search, Tags, Users } from "lucide-react";
+import { ChevronsUpDown, Plus, Search, Tags, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { LocaleToggle } from "@/components/locale-toggle";
 import { Logo } from "@/components/logo";
 import { ProjectGlyph } from "@/components/project-glyph";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -27,6 +25,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
@@ -40,15 +39,17 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { UserAvatar } from "@/components/user-avatar";
 import type { Locale } from "@/i18n/generated";
 import { useT } from "@/i18n/use-t";
-import { useMe, useProjects, useWorkspaces } from "@/lib/api/hooks";
+import { useMe, useMembers, useProjects, useWorkspaces } from "@/lib/api/hooks";
+import { can } from "@/lib/api/permissions";
 import { resolveShortcut } from "@/lib/board/shortcuts";
 import { whenIdle } from "@/lib/idle";
 import { useRealtimeSync } from "@/lib/realtime/sync";
 import { topics } from "@/lib/realtime/types";
 import { cn } from "@/lib/utils";
+import { NewProjectDialog } from "./new-project-dialog";
+import { UserMenu } from "./user-menu";
 
 // The palette and the shortcut sheet open from the keyboard, where any wait
 // shows, so their code loads when the browser is idle after the first paint
@@ -86,8 +87,12 @@ export function AppShell({
   const workspaces = useWorkspaces();
   const workspace = workspaces.data?.find((w) => w.slug === workspaceSlug);
   const projects = useProjects(workspace?.id);
+  const members = useMembers(workspace?.id);
+  const myRole = members.data?.find((m) => m.userId === me.data?.id)?.role;
+  const canCreateProject = !!myRole && can.manageProjects(myRole);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
   const segments = pathname.split("/").filter(Boolean);
@@ -179,7 +184,7 @@ export function AppShell({
                 >
                   {workspace ? (
                     <>
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--brand)] font-mono text-[0.8125rem] font-medium text-[var(--brand-foreground)]">
+                      <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">
                         {workspace.name.slice(0, 1)}
                       </span>
                       <span className="grid min-w-0 flex-1 leading-tight">
@@ -229,6 +234,15 @@ export function AppShell({
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupLabel>{t.components.shell.projects}</SidebarGroupLabel>
+            {canCreateProject && (
+              <SidebarGroupAction
+                aria-label={t.components.shell.newProject.open}
+                title={t.components.shell.newProject.open}
+                onClick={() => setNewProjectOpen(true)}
+              >
+                <Plus />
+              </SidebarGroupAction>
+            )}
             <SidebarGroupContent>
               <SidebarMenu>
                 {projects.isPending
@@ -299,38 +313,9 @@ export function AppShell({
         </SidebarContent>
 
         <SidebarFooter>
-          <div className="flex items-center justify-between gap-1">
-            <LocaleToggle locale={locale} labels={t.components.language} />
-            <ThemeToggle labels={t.components.theme} className="size-8" />
-          </div>
           <SidebarMenu>
             <SidebarMenuItem>
-              <DropdownMenu>
-                <MenuTrigger render={<SidebarMenuButton size="lg" />}>
-                  {me.data ? (
-                    <>
-                      <UserAvatar user={me.data} className="size-8" />
-                      <span className="grid min-w-0 flex-1 leading-tight">
-                        <span className="text-foreground truncate text-[0.8125rem] font-medium">
-                          {me.data.name}
-                        </span>
-                        <span className="num text-muted-foreground truncate text-[0.6875rem]">
-                          @{me.data.handle}
-                        </span>
-                      </span>
-                    </>
-                  ) : (
-                    <Skeleton className="h-4 w-20" />
-                  )}
-                  <ChevronsUpDown className="text-muted-foreground size-3.5" />
-                </MenuTrigger>
-                <MenuPopup align="start" side="top" className="min-w-56">
-                  <MenuItem render={<Link href="/login" />}>
-                    <LogOut />
-                    {t.components.shell.signOut}
-                  </MenuItem>
-                </MenuPopup>
-              </DropdownMenu>
+              <UserMenu workspaceSlug={workspaceSlug} locale={locale} />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -358,6 +343,14 @@ export function AppShell({
         onShowHelp={() => setHelpOpen(true)}
       />
       <ShortcutsSheet open={helpOpen} onOpenChange={setHelpOpen} />
+      {workspace && canCreateProject && (
+        <NewProjectDialog
+          workspaceId={workspace.id}
+          workspaceSlug={workspaceSlug}
+          open={newProjectOpen}
+          onOpenChange={setNewProjectOpen}
+        />
+      )}
     </SidebarProvider>
   );
 }

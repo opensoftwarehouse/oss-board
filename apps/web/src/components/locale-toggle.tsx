@@ -8,10 +8,26 @@ import { cn } from "@/lib/utils";
 
 type Labels = { [K in keyof typeof t.language]: string };
 
-const locales = ["en", "pt"] as const satisfies readonly Locale[];
+export const LOCALES = ["en", "pt"] as const satisfies readonly Locale[];
 
-// The cookie is set by a Server Action, which sends the page back in the new
-// language in the same round trip; the transition type cross-fades it.
+/**
+ * The locale on screen and a switch to another. The cookie is set by a Server
+ * Action, which sends the page back in the new language in the same round
+ * trip; the transition type cross-fades it.
+ */
+export function useLocaleSwitch(locale: Locale) {
+  const [shown, setShown] = useState(locale);
+  const speak = (next: Locale) => {
+    if (next === shown) return;
+    startTransition(async () => {
+      addTransitionType("locale");
+      setShown(next);
+      await changeLocale(next);
+    });
+  };
+  return { shown, speak };
+}
+
 export function LocaleToggle({
   locale,
   labels,
@@ -21,16 +37,7 @@ export function LocaleToggle({
   labels: Labels;
   className?: string;
 }) {
-  const [shown, setShown] = useState(locale);
-
-  const speak = (next: Locale) => {
-    if (next === shown) return;
-    startTransition(async () => {
-      addTransitionType("locale");
-      setShown(next);
-      await changeLocale(next);
-    });
-  };
+  const { shown, speak } = useLocaleSwitch(locale);
 
   return (
     // a segmented control, the same shape as Write / Preview in the panel
@@ -41,7 +48,7 @@ export function LocaleToggle({
       )}
     >
       <legend className="sr-only">{labels.label}</legend>
-      {locales.map((code) => (
+      {LOCALES.map((code) => (
         <button
           key={code}
           type="button"

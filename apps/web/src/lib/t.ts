@@ -39,6 +39,14 @@ export default {
       en: "Could not revoke the invite",
       pt: "Não foi possível revogar o convite",
     },
+    tokenRevokeFailed: {
+      en: "Could not revoke the token",
+      pt: "Não foi possível revogar o token",
+    },
+    cursorFailed: {
+      en: "Could not save your cursor",
+      pt: "Não foi possível salvar seu cursor",
+    },
     demoReset: { en: "Demo reset", pt: "Demo restaurada" },
     linkCopied: { en: "Invite link copied", pt: "Link do convite copiado" },
   },

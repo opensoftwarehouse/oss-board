@@ -1,24 +1,16 @@
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-use api::{AppState, crypto::Keyring, pool, router};
+mod common;
+
+use api::{pool, router};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use common::state;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;
-
-fn state(db: PgPool) -> AppState {
-    let keys = Keyring::parse("test:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
-    AppState {
-        db,
-        keys: Arc::new(keys),
-    }
-}
 
 #[sqlx::test]
 async fn health_is_ok_when_the_database_answers(db: PgPool) {

@@ -8,8 +8,12 @@ Rust API: Axum + sqlx on Postgres. Plan and phases: `docs/backend-plan.md`. Deci
 docker compose up -d                      # Postgres 18 on 127.0.0.1:55432
 cp crates/api/.env.example crates/api/.env
 # fill DATA_KEYS: echo "dev:$(openssl rand -base64 32)"
+cp apps/web/.env.example apps/web/.env.local   # NEXT_PUBLIC_DATA_SOURCE=api, a GitHub OAuth app
+bun run --filter=@oss/web auth:migrate    # Better Auth's own tables
 bun run dev:all                           # web :3000 + api :3001
 ```
+
+Signed-in requests carry a Better Auth JWT; `src/auth.rs` verifies it against the web app's `/api/auth/jwks` (plain HTTP on the same host). Tests sign their own tokens with a fixed key (`tests/common/mod.rs`).
 
 Debug builds read `crates/api/.env` themselves (dotenvy), from any working directory; variables already set win. Release builds ignore the file.
 
@@ -22,6 +26,8 @@ Debug builds read `crates/api/.env` themselves (dotenvy), from any working direc
 | `src/config.rs` | every env var, read once at startup |
 | `src/error.rs` | `ApiError` → `{ status, code, message }` |
 | `src/crypto.rs` | AES-256-GCM column encryption with key rotation (ADR 0019) |
+| `src/auth.rs` | JWT verification against the JWKS, `CurrentUser` extractor |
+| `migrations/` | sqlx migrations, applied at boot and in every `#[sqlx::test]` |
 | `tests/` | HTTP tests through `router()`; `#[sqlx::test]` gives each test its own database |
 
 ## Rules

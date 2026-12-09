@@ -20,9 +20,14 @@ import {
 } from "./cache";
 import { useServices } from "./context";
 import type {
+  AccessToken,
+  CreateAccessTokenInput,
   CreateInviteInput,
   CreateLabelInput,
+  CreateProjectInput,
   CreateTaskInput,
+  CreateWorkspaceInput,
+  CursorSkin,
   Label,
   Project,
   Role,
@@ -32,6 +37,8 @@ import type {
   TaskDetail,
   UpdateLabelInput,
   UpdateTaskInput,
+  User,
+  Workspace,
 } from "./types";
 
 // ---- reads ---------------------------------------------------------------
@@ -104,6 +111,14 @@ export function useInvites(workspaceId: string | undefined) {
     queryKey: keys.invites(workspaceId ?? ""),
     queryFn: () => api.listInvites(workspaceId as string),
     enabled: !!workspaceId,
+  });
+}
+
+export function useAccessTokens() {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.tokens,
+    queryFn: () => api.listAccessTokens(),
   });
 }
 
@@ -500,6 +515,108 @@ export function useRevokeInvite(workspaceId: string) {
     onError: (_error, _vars, ctx) => {
       qc.setQueryData(keys.invites(workspaceId), ctx?.previous);
       fail(t.lib.toast.revokeFailed);
+    },
+  });
+}
+
+// ---- workspaces, projects, invites, tokens ----------------------------------
+// Not optimistic: each answer carries what the next screen needs (a slug, a
+// secret), and their forms show the server's refusal (taken, forbidden)
+// inline, so callers handle errors rather than a toast.
+
+/** Adds `workspace` to the cached list unless it is there already. */
+function addWorkspace(qc: QueryClient, workspace: Workspace) {
+  qc.setQueryData<Workspace[]>(keys.workspaces, (list) =>
+    list?.some((w) => w.id === workspace.id)
+      ? list
+      : [...(list ?? []), workspace],
+  );
+}
+
+export function useCreateWorkspace() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: (input: CreateWorkspaceInput) => api.createWorkspace(input),
+    onSuccess: (workspace) => addWorkspace(qc, workspace),
+  });
+}
+
+export function useCreateProject(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: (input: CreateProjectInput) =>
+      api.createProject(workspaceId, input),
+    onSuccess: (project) =>
+      qc.setQueryData<Project[]>(keys.projects(workspaceId), (list) =>
+        list?.some((p) => p.id === project.id)
+          ? list
+          : [...(list ?? []), project],
+      ),
+  });
+}
+
+export function useAcceptInvite() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: (token: string) => api.acceptInvite(token),
+    onSuccess: (workspace) => addWorkspace(qc, workspace),
+  });
+}
+
+export function useCreateAccessToken() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: (input: CreateAccessTokenInput) => api.createAccessToken(input),
+    onSuccess: ({ token }) =>
+      qc.setQueryData<AccessToken[]>(keys.tokens, (list) =>
+        list?.some((t) => t.id === token.id) ? list : [...(list ?? []), token],
+      ),
+  });
+}
+
+export function useRevokeAccessToken() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  return useMutation({
+    mutationFn: (id: string) => api.revokeAccessToken(id),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: keys.tokens });
+      const previous = qc.getQueryData<AccessToken[]>(keys.tokens);
+      qc.setQueryData<AccessToken[]>(keys.tokens, (list) =>
+        list?.filter((t) => t.id !== id),
+      );
+      return { previous };
+    },
+    onError: (_error, _vars, ctx) => {
+      qc.setQueryData(keys.tokens, ctx?.previous);
+      fail(t.lib.toast.tokenRevokeFailed);
+    },
+  });
+}
+
+/** Saves the cursor skin; the account page's preview follows at once. */
+export function useUpdateCursor() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  return useMutation({
+    mutationFn: (skin: CursorSkin) => api.updateCursor(skin),
+    onMutate: async (skin) => {
+      await qc.cancelQueries({ queryKey: keys.me });
+      const previous = qc.getQueryData<User>(keys.me);
+      if (previous) {
+        qc.setQueryData<User>(keys.me, { ...previous, cursor: skin });
+      }
+      return { previous };
+    },
+    onError: (_error, _skin, ctx) => {
+      if (ctx?.previous) qc.setQueryData(keys.me, ctx.previous);
+      fail(t.lib.toast.cursorFailed);
     },
   });
 }

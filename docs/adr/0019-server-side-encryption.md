@@ -13,6 +13,7 @@ Everything is server side, in three layers:
 
 1. **Always on:** TLS in transit and Neon's disk encryption.
 2. **Secrets are hashed, never encrypted:** session tokens, PATs and invite tokens are stored as hashes. Nobody needs to read them back.
+   - Amendment (2026-12-08): an invite keeps an encrypted copy of its token next to the hash, so an admin can copy a pending link again. Lookups still go through the hash, and the copy uses the same column encryption as private fields.
 3. **Private fields are encrypted per column** by the Rust API before they reach Postgres:
    - AES-256-GCM from a vetted crate (RustCrypto `aes-gcm`), never hand-rolled.
    - Fresh random 96-bit nonce per value. NIST caps that at 2^32 encryptions per key; rotating the key (a new active id in `DATA_KEYS`) resets the count long before a team our size gets near it.
@@ -48,3 +49,8 @@ Rule for new fields: personal data or free text a user writes gets encrypted; an
 | **E2EE on everything** | Same costs on every field. Agents would see nothing. |
 | **Disk encryption only** | A leaked dump or backup is readable. |
 | **Postgres `pgcrypto`** | The key would travel with every query and can end up in the database's logs. Encrypting in the API keeps the key out of Postgres. |
+
+## Amendment · 2026-12-09: what Better Auth keeps
+
+Decided by Diório: keep nothing nobody uses. `apps/web/src/lib/auth-privacy.ts` clears GitHub's access, refresh and id tokens on every account write, and the IP address and user agent on every session write, through Better Auth's `databaseHooks`. `updateAccountOnSignIn` is off. IP tracking itself stays on, because Better Auth's rate limiter reads the IP in memory. Migration `0002_scrub_auth_secrets.sql` clears what earlier sign-ins stored. The email stays in Better Auth's `user` table, which requires it; the Rust tables never copy it.
+

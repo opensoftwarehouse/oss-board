@@ -9,27 +9,24 @@ import { Button } from "@/components/ui/button";
 
 type Labels = typeof t.theme;
 
-// The new theme grows from the button as a blurred circle (globals.css), so
-// the swap reads as coming from the control rather than from nowhere.
-export function ThemeToggle({
-  labels,
-  className,
-}: {
-  labels: { [K in keyof Labels]: string };
-  className?: string;
-}) {
+/**
+ * Whether the dark theme is on, and a switch that grows the new theme from
+ * `origin` (the control that was pressed) as a blurred circle (globals.css),
+ * so the swap reads as coming from the control rather than from nowhere.
+ */
+export function useThemeSwitch() {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const dark = mounted && resolvedTheme === "dark";
 
-  const toggle = (e: MouseEvent<HTMLButtonElement>) => {
+  const toggle = (origin: Element) => {
     const next = dark ? "light" : "dark";
     const html = document.documentElement;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (still || !document.startViewTransition) return setTheme(next);
 
-    const box = e.currentTarget.getBoundingClientRect();
+    const box = origin.getBoundingClientRect();
     html.style.setProperty(
       "--reveal-origin",
       `${box.left + box.width / 2}px ${box.top + box.height / 2}px`,
@@ -42,13 +39,25 @@ export function ThemeToggle({
     );
     transition.finished.finally(() => delete html.dataset.reveal);
   };
+  return { mounted, dark, toggle };
+}
+
+export function ThemeToggle({
+  labels,
+  className,
+}: {
+  labels: { [K in keyof Labels]: string };
+  className?: string;
+}) {
+  const { mounted, dark, toggle } = useThemeSwitch();
+  const onClick = (e: MouseEvent<HTMLButtonElement>) => toggle(e.currentTarget);
 
   // The kit's ghost icon button, like every other icon control
   return (
     <Button
       variant="ghost"
       size="icon"
-      onClick={toggle}
+      onClick={onClick}
       aria-label={dark ? labels.toLight : labels.toDark}
       className={className}
     >

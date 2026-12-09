@@ -25,7 +25,9 @@ Status: done except migrations, which start with the schema in phase 1.
 
 ## Phase 1 — Schema
 
-`workspaces`, `memberships`, `invites`, `projects`, `tasks`, `labels`, `task_labels`, `access_tokens`. Users come from Better Auth (ADR 0018); our tables reference its user id.
+Status: done (`crates/api/migrations/0001_schema.sql`, applied at boot).
+
+`users`, `workspaces`, `memberships`, `invites`, `projects`, `tasks`, `labels`, `task_labels`, `access_tokens`. Users come from Better Auth (ADR 0018). `users` mirrors the name, handle and avatar from the verified token's claims, so member lists never read Better Auth's tables. It keeps no email.
 
 - `tasks.rank` uses `COLLATE "C"`: fractional-index keys compare byte by byte, and the default collation would reorder cards (ADR 0006).
 - `tasks.number` comes from a counter on the project, bumped with `UPDATE … RETURNING` in the same transaction as the insert. `max() + 1` hands out duplicates under concurrent creates.
@@ -33,6 +35,8 @@ Status: done except migrations, which start with the schema in phase 1.
 - Tokens (PATs, invite tokens) are stored hashed, never in plain text.
 
 ## Phase 2 — Sign-in (ADR 0018)
+
+Status: done. `apps/web/src/lib/auth.ts` (GitHub, JWT with name, handle and avatar; `/update-user` disabled so nobody can rename their GitHub login), `crates/api/src/auth.rs` (JWKS cache, `CurrentUser` extractor). `NEXT_PUBLIC_DATA_SOURCE=api` switches the app to it; the demo stays the default.
 
 - Better Auth in Next at `/api/auth/*`: GitHub provider, Postgres for its tables, JWT + JWKS.
 - Next proxies the rest of `/api/*` and the WebSocket to Rust.
@@ -42,11 +46,15 @@ Status: done except migrations, which start with the schema in phase 1.
 
 ## Phase 3 — REST
 
+Status: done. Rust: `crates/api/src/routes/`, `src/rank.rs`, `tests/rest.rs`. Web: `HttpApi` (`apps/web/src/lib/api/http.ts`) picked when `NEXT_PUBLIC_DATA_SOURCE=api`, plus the screens the real backend needs: `/start`, `/new`, `/invite/[token]`, create project, account with access tokens, sign out. Workspace slugs that name an app route are refused as taken.
+
 - Every route of `ApiClient`, through one `require_role(workspace, min_role)` guard (ADR 0008), mirroring `permissions.ts`.
 - Creating a task without a rank: the server needs the same algorithm as the `fractional-indexing` package. Port it or find a compatible crate, and cross-test both sides on the same inputs.
 - In web: an `HttpApiClient` next to the mock, picked by env. No screen changes.
 
 ## Phase 4 — Realtime (ADR 0003)
+
+Status: done. Rust: `crates/api/src/realtime.rs` (trait, in-memory hub, contract tests), `src/routes/ws.rs` (protocol in its header comment), task routes publish after commit, `tests/realtime.rs`. Web: `WebSocketRealtime` (`apps/web/src/lib/realtime/websocket.ts`), wired in `createApiServices()`. Task events go to `project:<id>`; project, label, member and invite events to `workspace:<id>`.
 
 - `GET /api/ws`, auth on connect, permission check on every topic subscribe.
 - In-memory `tokio::sync::broadcast` behind the `Realtime` trait.
@@ -56,6 +64,8 @@ Status: done except migrations, which start with the schema in phase 1.
 - Known gap, healed by the reconnect refetch: a `task.created` delivered after a later `task.deleted` for the same task brings a deleted card back, because a client keeps no record of deleted ids.
 
 ## Phase 5 — PATs and MCP (ADR 0007)
+
+Status: done except deleting the demo agents, which stay as the demo's showcase until the owner says otherwise. `/mcp` in `crates/api/src/mcp.rs`, tested end to end in `tests/mcp.rs`.
 
 - Settings → Access tokens.
 - `/mcp` with `rmcp`, Bearer PAT, the v0 tools calling the same services as REST.
@@ -67,8 +77,8 @@ Not a phase of its own; it lands with the tables it protects.
 
 - Phase 0: the `crypto` module (AES-256-GCM, key ids, `DATA_KEYS`) with tests, and hashing for tokens.
 - Phase 1: encrypted columns for the private fields in ADR 0019, as `bytea`.
-- Phase 2: check what Better Auth stores (email, GitHub tokens, IP, user agent) and drop or encrypt it.
+- Phase 2, done: GitHub tokens, IP and user agent are never stored (`apps/web/src/lib/auth-privacy.ts`, ADR 0019 amendment); the email stays in Better Auth only.
 
 ## Later
 
-Presence and cursors (open question 3), Postgres `LISTEN/NOTIFY` for more than one instance, deploy (open question 1), OAuth 2.1 for claude.ai connectors (ADR 0018), desktop (ADR 0010).
+Postgres `LISTEN/NOTIFY` for more than one instance, deploy (open question 1), OAuth 2.1 for claude.ai connectors (ADR 0018), desktop (ADR 0010).

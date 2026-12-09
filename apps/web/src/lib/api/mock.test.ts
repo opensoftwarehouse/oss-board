@@ -411,6 +411,13 @@ describe("MockApi workspaces and projects", () => {
     ).rejects.toMatchObject({ status: 422 });
   });
 
+  it("treats slugs of app routes as taken, like the API", async () => {
+    const { api } = make();
+    await expect(
+      api.createWorkspace({ name: "x", slug: "new" }),
+    ).rejects.toMatchObject({ status: 409, code: "taken" });
+  });
+
   it("creates a project numbered from 1 and publishes project.created", async () => {
     const { api, events, listen } = make();
     listen(topics.workspace("w_oss"));
