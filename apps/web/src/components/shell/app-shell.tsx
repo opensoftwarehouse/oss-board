@@ -196,7 +196,7 @@ export function AppShell({
                 >
                   {workspace ? (
                     <>
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--brand)] font-mono text-[0.8125rem] font-medium text-[var(--brand-foreground)]">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground text-background font-mono text-[0.8125rem] font-medium">
                         {workspace.name.slice(0, 1)}
                       </span>
                       <span className="grid min-w-0 flex-1 leading-tight">

@@ -202,7 +202,9 @@
   --background: oklch(0.145 0.003 285);
   --foreground: oklch(0.965 0.003 85);
   --muted-foreground: oklch(0.72 0.006 285);
-  --ring: oklch(0.88 0.18 94);
+  /* ink, not the signal yellow: a yellow ring on every focused field read as
+     an alert. Yellow stays for the logo, the caret and selection. */
+  --ring: oklch(0.82 0.004 85);
   --brand: oklch(0.88 0.18 94);
   --brand-foreground: oklch(0.18 0.02 90);
   --spark: oklch(0.78 0.16 55);
