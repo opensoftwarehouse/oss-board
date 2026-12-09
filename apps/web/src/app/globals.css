@@ -1276,6 +1276,14 @@ html[data-reveal]::view-transition-new(root) {
     color: color-mix(in oklab, var(--c) 72%, var(--foreground));
   }
   /* settings-header.tsx: the field on the right half, fading toward the title */
+  /* the account's cursor preview: the board's field behind a sample pointer */
+  .cursor-preview__field {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.35;
+  }
   .settings-head__field {
     position: absolute;
     inset: 0 0 0 auto;

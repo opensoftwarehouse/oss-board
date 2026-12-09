@@ -3,6 +3,7 @@
 import { Copy, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { LimitMenu } from "@/components/limit-menu";
+import { Segmented } from "@/components/segmented";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -112,13 +113,13 @@ function AccessTokens() {
   return (
     <section className="border-t px-4 py-8 sm:px-8">
       <h2 className="text-[0.9375rem] font-medium">{L.title}</h2>
-      <p className="text-muted-foreground mt-1 mb-5 text-[0.8125rem]">
+      <p className="text-muted-foreground mt-1 mb-6 text-[0.8125rem]">
         {L.lead}
       </p>
 
       {secret ? (
         <div
-          className="bg-foreground/4 mb-6 flex flex-col gap-3 p-4"
+          className="bg-foreground/4 mb-6 flex flex-col gap-3 rounded-xl border p-4"
           data-testid="new-token"
         >
           <div>
@@ -162,7 +163,7 @@ function AccessTokens() {
           className="mb-6 flex-row flex-wrap items-end gap-2"
         >
           <Field name="name" className="w-56">
-            <FieldLabel className="tag text-muted-foreground">
+            <FieldLabel className="text-muted-foreground text-[0.8125rem] font-normal">
               {L.name}
             </FieldLabel>
             <Input
@@ -175,20 +176,14 @@ function AccessTokens() {
             />
             <FieldError />
           </Field>
-          <fieldset className="flex w-fit rounded-lg p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
-            <legend className="sr-only">{L.scope}</legend>
-            {TOKEN_SCOPES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={scope === s}
-                onClick={() => setScope(s)}
-                className="label text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground h-8 rounded-md px-3"
-              >
-                {L[s]}
-              </button>
-            ))}
-          </fieldset>
+          <Segmented
+            legend={L.scope}
+            options={TOKEN_SCOPES}
+            value={scope}
+            label={(s) => L[s]}
+            onChange={setScope}
+            className="h-9"
+          />
           <LimitMenu
             label={L.expiry}
             value={days}
@@ -220,7 +215,10 @@ function AccessTokens() {
       ) : (
         <ul className="divide-y border-y" data-testid="tokens">
           {tokens.data?.map((token) => (
-            <li key={token.id} className="flex items-center gap-3 py-2">
+            <li
+              key={token.id}
+              className="flex min-h-11 items-center gap-3 py-1.5"
+            >
               <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
                 {token.name}
               </span>
