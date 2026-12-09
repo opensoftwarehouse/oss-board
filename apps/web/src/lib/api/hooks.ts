@@ -592,7 +592,7 @@ export function useRevokeAccessToken() {
     },
     onError: (_error, _vars, ctx) => {
       qc.setQueryData(keys.tokens, ctx?.previous);
-      fail(t.lib.toast.revokeFailed);
+      fail(t.lib.toast.tokenRevokeFailed);
     },
   });
 }
