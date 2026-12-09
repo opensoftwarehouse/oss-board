@@ -157,7 +157,11 @@ function AccessTokens() {
           <Button
             variant="ghost"
             className="self-start"
-            onClick={() => setSecret(null)}
+            onClick={() => {
+              setSecret(null);
+              // the mutation keeps its last result; drop the secret there too
+              create.reset();
+            }}
           >
             {L.done}
           </Button>

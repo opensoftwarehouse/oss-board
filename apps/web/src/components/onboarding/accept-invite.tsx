@@ -36,9 +36,17 @@ export function AcceptInvite({ token }: { token: string }) {
   if (me.isPending) return <Skeleton className="h-10 w-40" />;
   if (me.isError) {
     return (
-      <p role="alert" className="text-destructive-foreground text-[0.8125rem]">
-        {L.failed}
-      </p>
+      <div className="flex flex-col items-start gap-4">
+        <p
+          role="alert"
+          className="text-destructive-foreground text-[0.8125rem]"
+        >
+          {t.components.shell.error.title}
+        </p>
+        <Button onClick={() => me.refetch()}>
+          {t.components.shell.error.retry}
+        </Button>
+      </div>
     );
   }
 
