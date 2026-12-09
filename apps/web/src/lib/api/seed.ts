@@ -45,20 +45,20 @@ const users: User[] = [
     id: "u_diorio",
     name: "Diório",
     handle: "di0rio",
-    email: "dioriocaua@gmail.com",
+    avatarUrl: null,
   },
-  { id: "u_luan", name: "Luan", handle: "luan", email: "luan@example.dev" },
+  { id: "u_luan", name: "Luan", handle: "luan", avatarUrl: null },
   {
     id: "u_marina",
     name: "Marina Costa",
     handle: "marinacosta",
-    email: "marina@example.dev",
+    avatarUrl: null,
   },
   {
     id: "u_caio",
     name: "Caio Mendes",
     handle: "caiom",
-    email: "caio@example.dev",
+    avatarUrl: null,
   },
 ];
 

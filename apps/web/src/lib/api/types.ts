@@ -22,7 +22,8 @@ export type User = {
   name: string;
   /** GitHub login, without the @ */
   handle: string;
-  email: string;
+  /** GitHub avatar; null when GitHub sent none. No email: the API never stores it (ADR 0019) */
+  avatarUrl: string | null;
 };
 
 export type Workspace = {
