@@ -12,6 +12,7 @@ export default {
       pt: "Para scripts e agentes que usam a API em seu nome.",
     },
     name: { en: "Token name", pt: "Nome do token" },
+    namePlaceholder: { en: "CI deploy", pt: "Deploy do CI" },
     scope: { en: "Scope", pt: "Escopo" },
     read: { en: "Read", pt: "Leitura" },
     write: { en: "Read and write", pt: "Leitura e escrita" },

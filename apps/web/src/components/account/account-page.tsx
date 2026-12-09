@@ -160,11 +160,14 @@ function AccessTokens() {
           className="mb-6 flex-row flex-wrap items-end gap-2"
         >
           <Field name="name" className="w-56">
-            <FieldLabel>{L.name}</FieldLabel>
+            <FieldLabel className="tag text-muted-foreground">
+              {L.name}
+            </FieldLabel>
             <Input
               required
               maxLength={80}
               autoComplete="off"
+              placeholder={L.namePlaceholder}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
