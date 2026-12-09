@@ -155,6 +155,13 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       }
       return;
     }
+    case "label.deleted": {
+      // Tasks keep the id; cards skip labels they cannot find
+      qc.setQueryData<Label[]>(keys.labels(event.workspaceId), (list) =>
+        list?.filter((l) => l.id !== event.labelId),
+      );
+      return;
+    }
     case "project.created": {
       const key = keys.projects(event.project.workspaceId);
       const list = qc.getQueryData<Project[]>(key);

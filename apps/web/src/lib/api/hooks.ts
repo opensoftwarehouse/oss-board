@@ -430,6 +430,63 @@ export function useUpdateLabel(workspaceId: string) {
   });
 }
 
+export function useRestoreLabel(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+
+  return useMutation({
+    mutationFn: (label: Label) => api.restoreLabel(label.id),
+    onMutate: async (label) => {
+      await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        upsertLabel(list, label),
+      );
+    },
+    onError: (_error, label) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.filter((l) => l.id !== label.id),
+      );
+      fail(t.lib.toast.labelFailed);
+    },
+  });
+}
+
+/** Like tasks: no confirmation, an Undo toast instead. */
+export function useDeleteLabel(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  const restore = useRestoreLabel(workspaceId);
+
+  return useMutation({
+    mutationFn: (label: Label) => api.deleteLabel(label.id),
+    onMutate: async (label) => {
+      await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.filter((l) => l.id !== label.id),
+      );
+    },
+    onSuccess: (_void, label) => {
+      toastManager.add({
+        title: t.lib.toast.labelDeleted,
+        description: label.name,
+        timeout: 8000,
+        actionProps: {
+          children: t.lib.toast.undo,
+          onClick: () => restore.mutate(label),
+        },
+      });
+    },
+    onError: (_error, label) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        upsertLabel(list, label),
+      );
+      fail(t.lib.toast.labelDeleteFailed);
+    },
+  });
+}
+
 export function useUpdateMemberRole(workspaceId: string) {
   const qc = useQueryClient();
   const { api } = useServices();

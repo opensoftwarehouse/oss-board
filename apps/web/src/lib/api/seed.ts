@@ -27,7 +27,8 @@ export type DbState = {
   workspaces: Workspace[];
   memberships: Membership[];
   projects: Project[];
-  labels: Label[];
+  /** Deleting sets `deletedAt`, as for tasks, so Undo keeps the task links */
+  labels: (Label & { deletedAt?: string })[];
   tasks: StoredTask[];
   invites: Invite[];
   /** Tokens with their owner; the mock keeps no secret, the API keeps a hash */

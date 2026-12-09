@@ -52,6 +52,13 @@ export interface ApiClient {
   createLabel(workspaceId: string, input: CreateLabelInput): Promise<Label>;
   /** PATCH /labels/:id */
   updateLabel(labelId: string, patch: UpdateLabelInput): Promise<Label>;
+  /**
+   * DELETE /labels/:id. Tasks stop showing it; their links are kept, so
+   * restoreLabel brings it back on every task it was on.
+   */
+  deleteLabel(labelId: string): Promise<void>;
+  /** POST /labels/:id/restore, no body; undo for deleteLabel */
+  restoreLabel(labelId: string): Promise<Label>;
 
   /** GET /projects/:id/tasks, ordered by rank within each status, without descriptions */
   listTasks(projectId: string): Promise<Task[]>;

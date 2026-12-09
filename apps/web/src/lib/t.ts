@@ -1,6 +1,11 @@
 export default {
   toast: {
     taskDeleted: { en: "Task deleted", pt: "Tarefa excluída" },
+    labelDeleted: { en: "Label deleted", pt: "Etiqueta excluída" },
+    labelDeleteFailed: {
+      en: "Could not delete the label",
+      pt: "Não foi possível excluir a etiqueta",
+    },
     undo: { en: "Undo", pt: "Desfazer" },
     taskRestored: { en: "Task restored", pt: "Tarefa restaurada" },
     createFailed: {

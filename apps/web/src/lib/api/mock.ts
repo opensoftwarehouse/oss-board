@@ -228,14 +228,24 @@ export class MockApi implements ApiClient, DemoControls {
     return task;
   }
 
-  /** The task as GET /tasks/:id returns it, without storage-only fields. */
-  private detail({ deletedAt: _, ...task }: StoredTask): TaskDetail {
-    return task;
+  /**
+   * The task as GET /tasks/:id returns it, without storage-only fields. Links
+   * to deleted labels stay stored, for Undo, but are not shown.
+   */
+  private detail(
+    db: DbState,
+    { deletedAt: _, ...task }: StoredTask,
+  ): TaskDetail {
+    const hidden = new Set(
+      db.labels.filter((l) => l.deletedAt).map((l) => l.id),
+    );
+    return { ...task, labelIds: task.labelIds.filter((id) => !hidden.has(id)) };
   }
 
   /** The task as lists and write responses return it: no description. */
-  private card({ deletedAt: _, description: __, ...task }: StoredTask): Task {
-    return task;
+  private card(db: DbState, task: StoredTask): Task {
+    const { description: _, ...card } = this.detail(db, task);
+    return card;
   }
 
   private liveTasks(db: DbState, projectId: string): StoredTask[] {
@@ -290,21 +300,23 @@ export class MockApi implements ApiClient, DemoControls {
 
   listLabels(workspaceId: string) {
     return this.read("listLabels", (db) =>
-      db.labels.filter((l) => l.workspaceId === workspaceId),
+      db.labels
+        .filter((l) => l.workspaceId === workspaceId && !l.deletedAt)
+        .map(({ deletedAt: _, ...label }) => label),
     );
   }
 
   listTasks(projectId: string) {
     return this.read("listTasks", (db) =>
       this.liveTasks(db, projectId)
-        .map((t) => this.card(t))
+        .map((t) => this.card(db, t))
         .sort(byRank),
     );
   }
 
   getTask(taskId: string) {
     return this.read("getTask", (db) =>
-      this.detail(this.taskOrThrow(db, taskId)),
+      this.detail(db, this.taskOrThrow(db, taskId)),
     );
   }
 
@@ -431,7 +443,7 @@ export class MockApi implements ApiClient, DemoControls {
         updatedAt: stamp,
       };
       db.tasks.push(task);
-      const card = this.card(task);
+      const card = this.card(db, task);
       return {
         value: card,
         events: [
@@ -467,7 +479,14 @@ export class MockApi implements ApiClient, DemoControls {
       // The description goes to storage only; the event just flags it
       const descriptionChanged = patch.description !== undefined;
       if (descriptionChanged) task.description = patch.description as string;
-      return this.changed(task, changes, descriptionChanged);
+      // links to deleted labels survive a label edit, as on the API
+      const hidden = task.labelIds.filter(
+        (id) => db.labels.find((l) => l.id === id)?.deletedAt,
+      );
+      const result = this.changed(db, task, changes, descriptionChanged);
+      if (changes.labelIds)
+        task.labelIds = [...new Set([...changes.labelIds, ...hidden])];
+      return result;
     });
   }
 
@@ -478,7 +497,7 @@ export class MockApi implements ApiClient, DemoControls {
       if (!STATUSES.includes(status)) {
         throw new ApiError(422, "invalid", "Unknown status");
       }
-      return this.changed(task, {
+      return this.changed(db, task, {
         status,
         rank,
         updatedAt: this.now().toISOString(),
@@ -488,6 +507,7 @@ export class MockApi implements ApiClient, DemoControls {
 
   /** Applies a write to a task and announces only the fields it changed. */
   private changed(
+    db: DbState,
     task: StoredTask,
     changes: TaskChanges,
     descriptionChanged = false,
@@ -495,7 +515,7 @@ export class MockApi implements ApiClient, DemoControls {
     Object.assign(task, changes);
     task.version += 1;
     return {
-      value: this.card(task),
+      value: this.card(db, task),
       events: [
         [
           topics.project(task.projectId),
@@ -551,11 +571,11 @@ export class MockApi implements ApiClient, DemoControls {
         throw new ApiError(404, "not_found", `Task ${taskId} not found`);
       this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
       // Restoring twice (two tabs pressing Undo) is not an error
-      if (!task.deletedAt) return { value: this.card(task), events: [] };
+      if (!task.deletedAt) return { value: this.card(db, task), events: [] };
       delete task.deletedAt;
       task.version += 1;
       task.updatedAt = this.now().toISOString();
-      const card = this.card(task);
+      const card = this.card(db, task);
       return {
         value: card,
         events: [
@@ -593,7 +613,7 @@ export class MockApi implements ApiClient, DemoControls {
 
   updateLabel(labelId: string, patch: UpdateLabelInput) {
     return this.write("updateLabel", (db) => {
-      const label = db.labels.find((l) => l.id === labelId);
+      const label = db.labels.find((l) => l.id === labelId && !l.deletedAt);
       if (!label) throw new ApiError(404, "not_found", "Label not found");
       this.requireRole(db, label.workspaceId, can.editTasks);
       if (patch.name !== undefined) {
@@ -610,6 +630,50 @@ export class MockApi implements ApiClient, DemoControls {
             { type: "label.updated", label },
           ],
         ],
+      };
+    });
+  }
+
+  deleteLabel(labelId: string) {
+    return this.write("deleteLabel", (db) => {
+      const label = db.labels.find((l) => l.id === labelId);
+      if (!label) throw new ApiError(404, "not_found", "Label not found");
+      this.requireRole(db, label.workspaceId, can.editTasks);
+      // Two tabs deleting the same label both succeed; the second changes nothing
+      if (label.deletedAt) return { value: undefined, events: [] };
+      label.deletedAt = this.now().toISOString();
+      const { workspaceId } = label;
+      return {
+        value: undefined,
+        events: [
+          [
+            topics.workspace(workspaceId),
+            { type: "label.deleted", labelId, workspaceId },
+          ],
+        ],
+      };
+    });
+  }
+
+  restoreLabel(labelId: string) {
+    return this.write("restoreLabel", (db) => {
+      const stored = db.labels.find((l) => l.id === labelId);
+      if (!stored) throw new ApiError(404, "not_found", "Label not found");
+      this.requireRole(db, stored.workspaceId, can.editTasks);
+      const wasDeleted = Boolean(stored.deletedAt);
+      delete stored.deletedAt;
+      const label: Label = { ...stored };
+      return {
+        value: label,
+        // clients dropped it on delete, so it comes back as a new label
+        events: wasDeleted
+          ? [
+              [
+                topics.workspace(label.workspaceId),
+                { type: "label.created", label },
+              ],
+            ]
+          : [],
       };
     });
   }

@@ -26,6 +26,7 @@ export type RealtimeEventBody =
   | { type: "task.deleted"; version: number; taskId: string; projectId: string }
   | { type: "label.created"; label: Label }
   | { type: "label.updated"; label: Label }
+  | { type: "label.deleted"; labelId: string; workspaceId: string }
   | { type: "project.created"; project: Project }
   | { type: "member.added"; member: Member }
   | { type: "member.updated"; member: Member }

@@ -213,6 +213,12 @@ export class HttpApi implements ApiClient {
   updateLabel(labelId: string, patch: UpdateLabelInput) {
     return this.request<Label>("PATCH", `/labels/${enc(labelId)}`, patch);
   }
+  deleteLabel(labelId: string) {
+    return this.request<void>("DELETE", `/labels/${enc(labelId)}`);
+  }
+  restoreLabel(labelId: string) {
+    return this.request<Label>("POST", `/labels/${enc(labelId)}/restore`);
+  }
 
   listTasks(projectId: string) {
     return this.request<Task[]>("GET", `/projects/${enc(projectId)}/tasks`);
