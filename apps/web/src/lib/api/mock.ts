@@ -44,7 +44,7 @@ const EDITABLE = [
 ] as const satisfies (keyof UpdateTaskInput)[];
 
 /** Top-level app routes; mirrors RESERVED_SLUGS in crates/api/src/routes/workspaces.rs. */
-const RESERVED_SLUGS = ["api", "invite", "login", "new", "start"];
+export const RESERVED_SLUGS = ["api", "invite", "login", "new", "start"];
 
 const isWhole = (n: number, min: number, max: number) =>
   Number.isInteger(n) && n >= min && n <= max;
