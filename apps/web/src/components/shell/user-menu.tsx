@@ -12,7 +12,7 @@ import {
   MenuItem,
   MenuPopup,
   MenuRadioGroup,
-  MenuRadioItem,
+  MenuRadioSegment,
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
@@ -97,18 +97,25 @@ export function UserMenu({
           {t.components.theme.dark}
         </MenuCheckboxItem>
         <MenuSeparator />
-        <MenuGroup>
-          <MenuGroupLabel className="tag">
+        <MenuGroup className="flex items-center justify-between gap-3 py-1 pe-1">
+          <MenuGroupLabel className="py-0 text-[0.8125rem] font-normal">
             {t.components.language.label}
           </MenuGroupLabel>
           <MenuRadioGroup
             value={shown}
             onValueChange={(next) => speak(next as Locale)}
+            className="bg-foreground/5 flex gap-0.5 rounded-lg p-0.5"
           >
             {LOCALES.map((code) => (
-              <MenuRadioItem key={code} value={code} lang={code}>
-                {t.components.language[code]}
-              </MenuRadioItem>
+              <MenuRadioSegment
+                key={code}
+                value={code}
+                lang={code}
+                aria-label={t.components.language[code]}
+                closeOnClick={false}
+              >
+                {code}
+              </MenuRadioSegment>
             ))}
           </MenuRadioGroup>
         </MenuGroup>

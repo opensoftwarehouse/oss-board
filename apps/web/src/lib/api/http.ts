@@ -1,6 +1,7 @@
 import { type ApiClient, ApiError } from "./client";
 import type {
   AccessToken,
+  Attachment,
   CreateAccessTokenInput,
   CreatedAccessToken,
   CreateInviteInput,
@@ -126,12 +127,15 @@ export class HttpApi implements ApiClient {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
     };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    // a file goes as it is; anything else as JSON
+    const raw = body instanceof Blob;
+    if (raw) headers["Content-Type"] = body.type || "application/octet-stream";
+    else if (body !== undefined) headers["Content-Type"] = "application/json";
     if (this.options.clientId) headers["X-Client-Id"] = this.options.clientId;
     const res = await this.fetch(`${this.baseUrl}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: raw || body === undefined ? body : JSON.stringify(body),
     });
     return { res, token };
   }
@@ -140,6 +144,7 @@ export class HttpApi implements ApiClient {
     method: string,
     path: string,
     body?: unknown,
+    as: "json" | "blob" = "json",
   ): Promise<T> {
     let sent = await this.send(method, path, body);
     if (sent?.res.status === 401) {
@@ -158,6 +163,7 @@ export class HttpApi implements ApiClient {
     const { res } = sent;
     if (!res.ok) throw await toError(res);
     if (res.status === 204) return undefined as T;
+    if (as === "blob") return (await res.blob()) as T;
     try {
       return (await res.json()) as T;
     } catch {
@@ -212,6 +218,39 @@ export class HttpApi implements ApiClient {
   }
   updateLabel(labelId: string, patch: UpdateLabelInput) {
     return this.request<Label>("PATCH", `/labels/${enc(labelId)}`, patch);
+  }
+  deleteLabel(labelId: string) {
+    return this.request<void>("DELETE", `/labels/${enc(labelId)}`);
+  }
+  restoreLabel(labelId: string) {
+    return this.request<Label>("POST", `/labels/${enc(labelId)}/restore`);
+  }
+  uploadAttachment(taskId: string, file: File) {
+    return this.request<Attachment>(
+      "POST",
+      `/tasks/${enc(taskId)}/attachments?name=${enc(file.name)}`,
+      file,
+    );
+  }
+  getAttachment(attachmentId: string) {
+    return this.request<Blob>(
+      "GET",
+      `/attachments/${enc(attachmentId)}`,
+      undefined,
+      "blob",
+    );
+  }
+  deleteAttachment(attachmentId: string) {
+    return this.request<void>("DELETE", `/attachments/${enc(attachmentId)}`);
+  }
+  listLabelUsage(workspaceId: string) {
+    return this.request<Record<string, number>>(
+      "GET",
+      `/workspaces/${enc(workspaceId)}/labels/usage`,
+    );
+  }
+  listLabelTasks(labelId: string) {
+    return this.request<Task[]>("GET", `/labels/${enc(labelId)}/tasks`);
   }
 
   listTasks(projectId: string) {

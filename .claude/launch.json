@@ -4,9 +4,21 @@
     {
       "name": "web",
       "runtimeExecutable": "bun",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "web-demo",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd apps/web && NEXT_PUBLIC_DATA_SOURCE=demo bun run start --port 3100"
+      ],
+      "port": 3100
     }
   ]
 }

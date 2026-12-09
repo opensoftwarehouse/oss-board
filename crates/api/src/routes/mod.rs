@@ -4,6 +4,7 @@ use axum::Router;
 
 use crate::AppState;
 
+pub(crate) mod attachments;
 mod cursor;
 mod members;
 mod tasks;

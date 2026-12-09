@@ -2,7 +2,9 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{call, jwks_server, state_with, token_for};
+use common::{call, call_raw, jwks_server, state_with, token_for};
+use futures_util::future::join_all;
+use serde_json::json;
 use sqlx::PgPool;
 
 // Handle taken by a stale row. GitHub user A renames, user B takes A's old
@@ -49,4 +51,48 @@ async fn a_row_that_lost_a_handle_does_not_take_it_back(db: PgPool) {
         assert_eq!(status, StatusCode::OK, "{a}");
         assert_eq!(a["handle"], "~u_a");
     }
+}
+
+// Parallel uploads passed the 20-image cap. Each upload counted the task's
+// images and then inserted, with nothing between the two, so a paste of
+// several images (the web uploads them at once) could all see 19 and all
+// insert. Found in review on 2026-12-09.
+#[sqlx::test]
+async fn parallel_uploads_stop_at_twenty_images(db: PgPool) {
+    let app = state_with(db, jwks_server().await, None);
+    let owner = token_for("u_owner", "owner");
+    let (_, ws) = call(
+        &app,
+        "POST",
+        "/workspaces",
+        Some(&owner),
+        Some(json!({ "name": "OSS House", "slug": "oss-house" })),
+    )
+    .await;
+    let (_, project) = call(
+        &app,
+        "POST",
+        &format!("/workspaces/{}/projects", ws["id"].as_str().unwrap()),
+        Some(&owner),
+        Some(json!({ "name": "OSS", "key": "oss" })),
+    )
+    .await;
+    let (_, task) = call(
+        &app,
+        "POST",
+        &format!("/projects/{}/tasks", project["id"].as_str().unwrap()),
+        Some(&owner),
+        Some(json!({ "title": "Screenshots" })),
+    )
+    .await;
+    let path = format!("/tasks/{}/attachments", task["id"].as_str().unwrap());
+    let png = b"\x89PNG\r\n\x1a\nnot really pixels".to_vec();
+
+    let uploads = (0..30).map(|_| call_raw(&app, "POST", &path, &owner, png.clone()));
+    let ok = join_all(uploads)
+        .await
+        .into_iter()
+        .filter(|(status, _, _)| *status == StatusCode::OK)
+        .count();
+    assert_eq!(ok, 20);
 }

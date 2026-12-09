@@ -23,6 +23,8 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { Kbd } from "@/components/ui/kbd";
+import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
 import { useServices } from "@/lib/api/context";
 import {
@@ -37,18 +39,26 @@ import {
   useProjects,
   useTasks,
   useUpdateTask,
+  useUploadAttachment,
   useWorkspaces,
 } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
-import { STATUSES, type Status, type Task } from "@/lib/api/types";
+import {
+  type CreateTaskInput,
+  STATUSES,
+  type Status,
+  type Task,
+} from "@/lib/api/types";
 import { resolveShortcut } from "@/lib/board/shortcuts";
 import { whenIdle } from "@/lib/idle";
 import { viaKeyboard } from "@/lib/input-modality";
 import { rankAtEnd, rankForMove } from "@/lib/rank";
 import { BoardColumn } from "./board-column";
 import { BoardSkeleton } from "./board-skeleton";
+import { CardMenu } from "./card-menu";
 import { TaskCard } from "./task-card";
 import { useAgentsToggle } from "./use-agents-toggle";
+import { useCollapsedColumns } from "./use-collapsed-columns";
 import { useRemoteMotion } from "./use-remote-motion";
 
 // Off the first load: the panel opens on a click, so its code (menus,
@@ -58,6 +68,14 @@ const loadPanel = () => import("./task-panel");
 const TaskPanel = dynamic(() => loadPanel().then((m) => m.TaskPanel), {
   ssr: false,
 });
+// off the critical path like the panel, but mounted (closed) once the browser
+// is idle: C then opens it at once and the first keys land in the title. Kept
+// mounted so a closed dialog keeps its draft.
+const loadNewTask = () => import("./new-task-dialog");
+const NewTaskDialog = dynamic(
+  () => loadNewTask().then((m) => m.NewTaskDialog),
+  { ssr: false },
+);
 const AgentLayer = dynamic(() => import("./agents").then((m) => m.AgentLayer), {
   ssr: false,
 });
@@ -186,6 +204,7 @@ type BoardProps = {
 function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const t = useT();
   const create = useCreateTask(project);
+  const upload = useUploadAttachment();
   const update = useUpdateTask(project.id);
   const move = useMoveTask(project.id);
   const remove = useDeleteTask(project.id);
@@ -193,7 +212,11 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
 
   const columns = useMemo(() => groupByStatus(tasks), [tasks]);
   const [composer, setComposer] = useState<Status | null>(null);
+  const [dialogReady, setDialogReady] = useState(false);
+  const { collapsed, toggle: toggleColumn } = useCollapsedColumns(project.id);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  // The column pressed last: C creates there when no card has focus
+  const pickedColumn = useRef<Status | null>(null);
   // How the live drag started; the board's data-drag-input lets CSS skip the
   // lift for keyboard drags, and a key pressed mid-drag does not change it
   const [dragInput, setDragInput] = useState<"pointer" | "keyboard" | null>(
@@ -216,6 +239,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     () =>
       whenIdle(() => {
         void loadPanel();
+        void loadNewTask().then(() => setDialogReady(true));
       }),
     [],
   );
@@ -292,6 +316,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     dragging,
     canEdit,
     openLive,
+    collapsed,
   });
   stateRef.current = {
     columns,
@@ -300,6 +325,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     dragging,
     canEdit,
     openLive,
+    collapsed,
   };
 
   useEffect(() => {
@@ -318,7 +344,9 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         case "newTask":
           if (!s.canEdit) return;
           e.preventDefault();
-          setComposer(s.focusedTask?.status ?? "backlog");
+          setComposer(
+            s.focusedTask?.status ?? pickedColumn.current ?? "backlog",
+          );
           return;
         case "escape":
           if (s.composer) setComposer(null);
@@ -326,7 +354,10 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           return;
         case "move": {
           e.preventDefault();
-          const order = STATUSES.map((st) => s.columns[st]);
+          // a folded column's cards are not on screen to focus
+          const order = STATUSES.map((st) =>
+            s.collapsed.has(st) ? [] : s.columns[st],
+          );
           let col = order.findIndex((c) =>
             c.some((task) => task.id === s.focusedTask?.id),
           );
@@ -443,10 +474,36 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         })
       : columns[status];
 
-  const createIn = (status: Status) => (title: string) =>
-    create.mutate({ title, status });
+  // images wait for the task's real id, then upload one by one (ADR 0024)
+  // a promise per call: mutate's own callbacks fire only for the latest call,
+  // so with "Create more" an earlier task's images would never upload
+  const uploadAll = async (saved: Task, files: File[]) => {
+    let failed = 0;
+    for (const file of files) {
+      await upload
+        .mutateAsync({ taskId: saved.id, file })
+        .catch(() => failed++);
+    }
+    if (failed > 0)
+      toastManager.add({
+        type: "error",
+        title: t.lib.toast.attachmentsFailed,
+        description: t.lib.toast.attachmentsFailedHint({
+          id: saved.identifier,
+        }),
+      });
+  };
+  // resolves once the task exists, so the dialog can keep a failed draft;
+  // the images upload after that, in the background
+  const createTask = async (input: CreateTaskInput, files: File[]) => {
+    // a failed create already says so in a toast (useCreateTask)
+    const saved = await create.mutateAsync(input).catch(() => null);
+    if (!saved) return false;
+    void uploadAll(saved, files);
+    return true;
+  };
 
-  const empty = tasks.length === 0 && composer === null;
+  const empty = tasks.length === 0;
   const labelById = new Map(labels.map((l) => [l.id, l]));
   const userById = new Map(members.map((m) => [m.userId, m.user]));
 
@@ -499,9 +556,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
               <span className="text-[0.8125rem]">
                 {t.components.board.column.add}
               </span>
-              <kbd className="num text-muted-foreground text-[0.6875rem]">
-                C
-              </kbd>
+              <Kbd>C</Kbd>
             </Button>
           </div>
         )}
@@ -531,6 +586,9 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
               <EmptyContent>
                 <Button onClick={() => setComposer("backlog")}>
                   {t.components.board.column.add}
+                  <Kbd className="bg-primary-foreground/15 text-primary-foreground">
+                    C
+                  </Kbd>
                 </Button>
               </EmptyContent>
             )}
@@ -595,44 +653,68 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             setLayout(null);
           }}
         >
-          <div className="relative grid min-h-0 flex-1 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
+          <div
+            className="relative grid min-h-0 flex-1 gap-2 overflow-x-auto p-2"
+            style={{
+              gridTemplateColumns: STATUSES.map((st) =>
+                collapsed.has(st) ? "2.5rem" : "minmax(13.5rem,1fr)",
+              ).join(" "),
+            }}
+          >
             {STATUSES.map((status) => (
               <BoardColumn
                 key={status}
                 status={status}
                 count={view(status).length}
                 canEdit={canEdit}
-                composing={composer === status}
+                collapsed={collapsed.has(status)}
+                onToggle={() => toggleColumn(status)}
                 onCompose={() => setComposer(status)}
-                onCloseComposer={() => setComposer(null)}
-                onCreate={createIn(status)}
+                onPick={() => {
+                  // a card focused earlier no longer says where the person is
+                  setFocusedId(null);
+                  pickedColumn.current = status;
+                }}
               >
                 {view(status).map((task, index) => (
-                  <TaskCard
+                  <CardMenu
                     key={task.id}
                     task={task}
-                    index={index}
-                    group={status}
-                    labels={task.labelIds.flatMap((id) => {
-                      const label = labelById.get(id);
-                      return label ? [label] : [];
-                    })}
-                    assignee={
-                      task.assigneeId
-                        ? userById.get(task.assigneeId)
-                        : undefined
-                    }
-                    selected={openLive?.id === task.id}
-                    landed={landedId === task.id}
-                    draggable={canEdit}
-                    onOpen={(clicked) => {
-                      // a drop should not also count as a click
-                      if (Date.now() - lastDragEnd.current < 200) return;
-                      setFocusedId(clicked.id);
-                      openTask(clicked);
+                    labels={labels}
+                    members={members}
+                    canEdit={canEdit && !isPending(task)}
+                    onOpen={() => {
+                      setFocusedId(task.id);
+                      openTask(task);
                     }}
-                    onFocus={(focused) => setFocusedId(focused.id)}
-                  />
+                    onUpdate={(patch) => update.mutate({ id: task.id, patch })}
+                    onDelete={() => remove.mutate(task)}
+                  >
+                    <TaskCard
+                      task={task}
+                      index={index}
+                      group={status}
+                      labels={task.labelIds.flatMap((id) => {
+                        const label = labelById.get(id);
+                        return label ? [label] : [];
+                      })}
+                      assignee={
+                        task.assigneeId
+                          ? userById.get(task.assigneeId)
+                          : undefined
+                      }
+                      selected={openLive?.id === task.id}
+                      landed={landedId === task.id}
+                      draggable={canEdit}
+                      onOpen={(clicked) => {
+                        // a drop should not also count as a click
+                        if (Date.now() - lastDragEnd.current < 200) return;
+                        setFocusedId(clicked.id);
+                        openTask(clicked);
+                      }}
+                      onFocus={(focused) => setFocusedId(focused.id)}
+                    />
+                  </CardMenu>
                 ))}
               </BoardColumn>
             ))}
@@ -663,6 +745,18 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             })
           }
           onUpdate={(task, patch) => update.mutate({ id: task.id, patch })}
+        />
+      )}
+
+      {canEdit && (dialogReady || composer !== null) && (
+        <NewTaskDialog
+          project={project}
+          labels={labels}
+          members={members}
+          status={composer}
+          onStatus={setComposer}
+          onClose={() => setComposer(null)}
+          onCreate={createTask}
         />
       )}
 

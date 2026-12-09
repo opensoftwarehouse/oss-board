@@ -6,7 +6,7 @@ mod common;
 use std::{net::SocketAddr, time::Duration};
 
 use api::{AppState, router};
-use common::{call, call_from, call_with, jwks_server, state_with, token_for};
+use common::{call, call_from, call_raw, call_with, jwks_server, state_with, token_for};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -234,6 +234,33 @@ async fn delivers_task_writes_to_other_tabs_but_not_the_writer(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn image_uploads_and_removals_reach_the_board(db: PgPool) {
+    let w = world(db).await;
+    let topic = format!("project:{}", w.project);
+    let task = create_task(&w, "Screenshots").await;
+    let (mut socket, _) = listen(&w, &w.owner, "tab", &topic).await;
+
+    let (_, _, body) = call_raw(
+        &w.app,
+        "POST",
+        &format!("/tasks/{task}/attachments"),
+        &w.owner,
+        b"\x89PNG\r\n\x1a\n".to_vec(),
+    )
+    .await;
+    let image: Value = serde_json::from_slice(&body).unwrap();
+    let added = next(&mut socket).await.expect("task.attachments")["event"].clone();
+    assert_eq!(added["type"], "task.attachments");
+    assert_eq!(added["taskId"], task.as_str());
+    assert_eq!(added["projectId"], w.project.as_str());
+
+    let path = format!("/attachments/{}", image["id"].as_str().unwrap());
+    call_raw(&w.app, "DELETE", &path, &w.owner, vec![]).await;
+    let removed = next(&mut socket).await.expect("task.attachments")["event"].clone();
+    assert_eq!(removed["type"], "task.attachments");
+}
+
+#[sqlx::test]
 async fn accepts_any_spelling_of_a_topic_id_but_delivers_on_the_canonical_one(db: PgPool) {
     let w = world(db).await;
     let shouted = format!("project:{}", w.project.to_uppercase());
@@ -330,6 +357,35 @@ async fn a_write_with_an_access_token_shows_as_the_agent_it_names(db: PgPool) {
     .await;
     let event = next(&mut socket).await.expect("task.created")["event"].clone();
     assert!(event.get("agent").is_none());
+}
+
+#[sqlx::test]
+async fn a_restored_label_says_so(db: PgPool) {
+    let w = world(db).await;
+    let topic = format!("workspace:{}", w.workspace);
+    let (_, label) = call(
+        &w.app,
+        "POST",
+        &format!("/workspaces/{}/labels", w.workspace),
+        Some(&w.owner),
+        Some(json!({ "name": "bug", "color": "red" })),
+    )
+    .await;
+    let path = format!("/labels/{}", label["id"].as_str().unwrap());
+    call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    let (mut socket, _) = listen(&w, &w.owner, "tab", &topic).await;
+
+    call(
+        &w.app,
+        "POST",
+        &format!("{path}/restore"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    let event = next(&mut socket).await.expect("label.created")["event"].clone();
+    assert_eq!(event["type"], "label.created");
+    assert_eq!(event["restored"], true);
 }
 
 #[sqlx::test]

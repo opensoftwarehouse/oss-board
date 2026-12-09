@@ -1,5 +1,6 @@
 import type {
   AccessToken,
+  Attachment,
   CreateAccessTokenInput,
   CreatedAccessToken,
   CreateInviteInput,
@@ -52,6 +53,24 @@ export interface ApiClient {
   createLabel(workspaceId: string, input: CreateLabelInput): Promise<Label>;
   /** PATCH /labels/:id */
   updateLabel(labelId: string, patch: UpdateLabelInput): Promise<Label>;
+  /**
+   * DELETE /labels/:id. Tasks stop showing it; their links are kept, so
+   * restoreLabel brings it back on every task it was on.
+   */
+  deleteLabel(labelId: string): Promise<void>;
+  /** POST /labels/:id/restore, no body; undo for deleteLabel */
+  restoreLabel(labelId: string): Promise<Label>;
+  /** GET /workspaces/:id/labels/usage: live tasks per label id; unused labels are absent */
+  listLabelUsage(workspaceId: string): Promise<Record<string, number>>;
+  /** GET /labels/:id/tasks: the live tasks carrying it, most recently changed first */
+  listLabelTasks(labelId: string): Promise<Task[]>;
+
+  /** POST /tasks/:id/attachments?name=…, the image as the raw body */
+  uploadAttachment(taskId: string, file: File): Promise<Attachment>;
+  /** GET /attachments/:id: the image bytes */
+  getAttachment(attachmentId: string): Promise<Blob>;
+  /** DELETE /attachments/:id */
+  deleteAttachment(attachmentId: string): Promise<void>;
 
   /** GET /projects/:id/tasks, ordered by rank within each status, without descriptions */
   listTasks(projectId: string): Promise<Task[]>;

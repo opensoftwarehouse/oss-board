@@ -126,7 +126,31 @@ export type Task = {
 export type TaskDetail = Task & {
   /** Markdown */
   description: string;
+  /** Images on the task, oldest first (ADR 0024) */
+  attachments: Attachment[];
 };
+
+/** An image on a task. The bytes come from GET /attachments/:id. */
+export type Attachment = {
+  id: string;
+  taskId: string;
+  name: string;
+  contentType: string;
+  /** Bytes */
+  size: number;
+  createdAt: string;
+};
+
+/** What the API accepts (it reads the type from the bytes, ADR 0024). */
+export const ATTACHMENT_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;
+export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+/** Per task; the API answers 409 `too_many` past it */
+export const ATTACHMENT_MAX_COUNT = 20;
 
 /**
  * The card fields a write can change, as task.updated events carry them. The

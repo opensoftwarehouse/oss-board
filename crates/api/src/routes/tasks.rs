@@ -31,6 +31,7 @@ pub fn routes() -> Router<AppState> {
         .route("/tasks/{id}", get(detail).patch(update).delete(remove))
         .route("/tasks/{id}/move", post(move_task))
         .route("/tasks/{id}/restore", post(restore))
+        .route("/labels/{id}/tasks", get(label_tasks))
 }
 
 const STATUSES: [&str; 5] = ["backlog", "todo", "in_progress", "review", "done"];
@@ -63,6 +64,7 @@ pub struct Detail {
     #[serde(flatten)]
     card: Card,
     description: String,
+    attachments: Vec<super::attachments::Attachment>,
 }
 
 /// Card columns; the caller adds WHERE and keeps the GROUP BY.
@@ -70,7 +72,8 @@ const CARD: &str = "SELECT t.id, t.project_id, t.number, p.key, t.title, t.statu
         coalesce(array_agg(tl.label_id ORDER BY tl.label_id) FILTER (WHERE tl.label_id IS NOT NULL), '{}') AS label_ids,
         t.assignee_id, t.rank, t.version, t.created_at, t.updated_at
     FROM tasks t JOIN projects p ON p.id = t.project_id
-    LEFT JOIN task_labels tl ON tl.task_id = t.id";
+    LEFT JOIN (task_labels tl JOIN labels l ON l.id = tl.label_id AND l.deleted_at IS NULL)
+        ON tl.task_id = t.id";
 
 fn finish(mut card: Card) -> Card {
     card.identifier = format!("{}-{}", card.project_key, card.number);
@@ -89,7 +92,7 @@ async fn card(db: impl sqlx::PgExecutor<'_>, task: Uuid) -> Result<Card, ApiErro
 }
 
 /// The workspace a task lives in, and whether it is deleted.
-async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError> {
+pub(super) async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError> {
     let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
         "SELECT p.workspace_id, t.project_id, t.deleted_at IS NOT NULL
          FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1",
@@ -152,6 +155,32 @@ async fn list(
     Ok(Json(rows.into_iter().map(finish).collect()))
 }
 
+/// The live tasks that carry a label, across the workspace's projects, most
+/// recently changed first: the labels page shows where a label is used.
+async fn label_tasks(
+    State(s): State<AppState>,
+    user: CurrentUser,
+    Path(label): Path<String>,
+) -> Result<Json<Vec<Card>>, ApiError> {
+    let label = id(&label)?;
+    let ws: Option<(Uuid,)> =
+        sqlx::query_as("SELECT workspace_id FROM labels WHERE id = $1 AND deleted_at IS NULL")
+            .bind(label)
+            .fetch_optional(&s.db)
+            .await?;
+    let (ws,) = ws.ok_or_else(|| ApiError::not_found("Label not found"))?;
+    require(&s.db, ws, &user.id, any_member).await?;
+    let rows: Vec<Card> = sqlx::query_as(AssertSqlSafe(format!(
+        "{CARD} WHERE t.deleted_at IS NULL
+           AND t.id IN (SELECT task_id FROM task_labels WHERE label_id = $1)
+         GROUP BY t.id, p.key ORDER BY t.updated_at DESC, t.id"
+    )))
+    .bind(label)
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows.into_iter().map(finish).collect()))
+}
+
 async fn project_workspace(db: &PgPool, project: Uuid) -> Result<Uuid, ApiError> {
     let row: Option<(Uuid,)> = sqlx::query_as("SELECT workspace_id FROM projects WHERE id = $1")
         .bind(project)
@@ -187,7 +216,12 @@ async fn detail(
             String::from_utf8_lossy(&plain).into_owned()
         }
     };
-    Ok(Json(Detail { card, description }))
+    let attachments = super::attachments::list(&s.db, task).await?;
+    Ok(Json(Detail {
+        card,
+        description,
+        attachments,
+    }))
 }
 
 /// Checks that every label belongs to the workspace and the assignee is a member.
@@ -199,7 +233,7 @@ async fn check_refs(
 ) -> Result<(), ApiError> {
     if let Some(labels) = labels.filter(|l| !l.is_empty()) {
         let (n,): (i64,) =
-            sqlx::query_as("SELECT count(*) FROM labels WHERE workspace_id = $1 AND id = ANY($2)")
+            sqlx::query_as("SELECT count(*) FROM labels WHERE workspace_id = $1 AND id = ANY($2) AND deleted_at IS NULL")
                 .bind(ws)
                 .bind(labels)
                 .fetch_one(&mut **tx)
@@ -227,15 +261,23 @@ async fn set_labels(
     task: Uuid,
     labels: &[Uuid],
 ) -> Result<(), ApiError> {
-    sqlx::query("DELETE FROM task_labels WHERE task_id = $1")
-        .bind(task)
-        .execute(&mut **tx)
-        .await?;
-    sqlx::query("INSERT INTO task_labels (task_id, label_id) SELECT $1, unnest($2::uuid[])")
-        .bind(task)
-        .bind(labels)
-        .execute(&mut **tx)
-        .await?;
+    // links to deleted labels stay: the client never sees them, and Undo on
+    // the label must bring them back
+    sqlx::query(
+        "DELETE FROM task_labels WHERE task_id = $1
+         AND label_id IN (SELECT id FROM labels WHERE deleted_at IS NULL)",
+    )
+    .bind(task)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO task_labels (task_id, label_id) SELECT $1, unnest($2::uuid[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(task)
+    .bind(labels)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

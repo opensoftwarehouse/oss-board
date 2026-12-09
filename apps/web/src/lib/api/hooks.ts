@@ -13,6 +13,7 @@ import { byRank, rankAtEnd } from "@/lib/rank";
 import {
   keys,
   patchTask,
+  refreshLabelUse,
   removeTask,
   upsertFresh,
   upsertLabel,
@@ -71,6 +72,39 @@ export function useLabels(workspaceId: string | undefined) {
     queryKey: keys.labels(workspaceId ?? ""),
     queryFn: () => api.listLabels(workspaceId as string),
     enabled: !!workspaceId,
+  });
+}
+
+/** Live tasks per label id, for the labels page; refetched when it opens. */
+export function useLabelUsage(workspaceId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.labelUsage(workspaceId ?? ""),
+    queryFn: () => api.listLabelUsage(workspaceId as string),
+    enabled: !!workspaceId,
+    staleTime: 0,
+  });
+}
+
+export function useLabelTasks(labelId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.labelTasks(labelId ?? ""),
+    queryFn: () => api.listLabelTasks(labelId as string),
+    enabled: !!labelId,
+    staleTime: 0,
+  });
+}
+
+/** An image's bytes, fetched with the session's token (ADR 0024). */
+export function useAttachment(attachmentId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.attachment(attachmentId ?? ""),
+    queryFn: () => api.getAttachment(attachmentId as string),
+    enabled: !!attachmentId,
+    // an id never changes its bytes
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 
@@ -426,6 +460,102 @@ export function useUpdateLabel(workspaceId: string) {
     onError: (_error, _vars, ctx) => {
       qc.setQueryData(keys.labels(workspaceId), ctx?.previous);
       fail(t.lib.toast.labelFailed);
+    },
+  });
+}
+
+/** Cards and usage counts that show a label, after it left or came back. */
+export function useRestoreLabel(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+
+  return useMutation({
+    mutationFn: (label: Label) => api.restoreLabel(label.id),
+    // boards fetched while it was gone came without it; counts moved too
+    onSuccess: () => refreshLabelUse(qc, workspaceId),
+    onMutate: async (label) => {
+      await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        upsertLabel(list, label),
+      );
+    },
+    onError: (_error, label) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.filter((l) => l.id !== label.id),
+      );
+      fail(t.lib.toast.labelFailed);
+    },
+  });
+}
+
+/** Like tasks: no confirmation, an Undo toast instead. */
+export function useDeleteLabel(workspaceId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  const restore = useRestoreLabel(workspaceId);
+
+  return useMutation({
+    mutationFn: (label: Label) => api.deleteLabel(label.id),
+    onSettled: () => refreshLabelUse(qc, workspaceId),
+    onMutate: async (label) => {
+      await qc.cancelQueries({ queryKey: keys.labels(workspaceId) });
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        list?.filter((l) => l.id !== label.id),
+      );
+    },
+    onSuccess: (_void, label) => {
+      toastManager.add({
+        title: t.lib.toast.labelDeleted,
+        description: label.name,
+        timeout: 8000,
+        actionProps: {
+          children: t.lib.toast.undo,
+          onClick: () => restore.mutate(label),
+        },
+      });
+    },
+    onError: (_error, label) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        upsertLabel(list, label),
+      );
+      fail(t.lib.toast.labelDeleteFailed);
+    },
+  });
+}
+
+/** Uploads one image; the task's detail refetches to list it. Callers report failures. */
+export function useUploadAttachment() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: ({ taskId, file }: { taskId: string; file: File }) =>
+      api.uploadAttachment(taskId, file),
+    onSuccess: (_saved, { taskId }) =>
+      qc.invalidateQueries({ queryKey: keys.task(taskId) }),
+  });
+}
+
+export function useDeleteAttachment(taskId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  return useMutation({
+    mutationFn: (attachmentId: string) => api.deleteAttachment(attachmentId),
+    onMutate: async (attachmentId) => {
+      await qc.cancelQueries({ queryKey: keys.task(taskId) });
+      const before = qc.getQueryData<TaskDetail>(keys.task(taskId));
+      if (before)
+        qc.setQueryData<TaskDetail>(keys.task(taskId), {
+          ...before,
+          attachments: before.attachments.filter((a) => a.id !== attachmentId),
+        });
+      return { before };
+    },
+    onError: (_error, _id, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.task(taskId), ctx.before);
+      fail(t.lib.toast.attachmentDeleteFailed);
     },
   });
 }

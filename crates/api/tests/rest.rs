@@ -3,7 +3,7 @@ mod common;
 
 use api::AppState;
 use axum::http::StatusCode;
-use common::{call, jwks_server, state_with, token_for};
+use common::{call, call_raw, jwks_server, state_with, token_for};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -450,4 +450,227 @@ async fn tokens_show_their_secret_once_and_belong_to_their_owner(db: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test]
+async fn a_deleted_label_hides_and_undo_brings_back_its_tasks(db: PgPool) {
+    let w = world(db).await;
+    let base = format!("/workspaces/{}/labels", w.ws);
+    let (_, label) = call(
+        &w.app,
+        "POST",
+        &base,
+        Some(&w.owner),
+        Some(json!({ "name": "Bug", "color": "red" })),
+    )
+    .await;
+    let label_id = label["id"].as_str().unwrap().to_owned();
+    let (_, created) = task(
+        &w,
+        &w.owner,
+        json!({ "title": "Crash", "labelIds": [label_id] }),
+    )
+    .await;
+    let task_path = format!("/tasks/{}", created["id"].as_str().unwrap());
+    let path = format!("/labels/{label_id}");
+
+    let (status, _) = call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // a second delete, from another tab, changes nothing
+    let (status, _) = call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, list) = call(&w.app, "GET", &base, Some(&w.owner), None).await;
+    assert_eq!(list, json!([]));
+    let (_, card) = call(&w.app, "GET", &task_path, Some(&w.owner), None).await;
+    assert_eq!(card["labelIds"], json!([]));
+    let (status, _) = call(
+        &w.app,
+        "PATCH",
+        &path,
+        Some(&w.owner),
+        Some(json!({ "name": "x" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // an edit to the task's labels meanwhile keeps the hidden link
+    let (status, _) = call(
+        &w.app,
+        "PATCH",
+        &task_path,
+        Some(&w.owner),
+        Some(json!({ "labelIds": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, restored) = call(
+        &w.app,
+        "POST",
+        &format!("{path}/restore"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{restored}");
+    assert_eq!(restored["name"], "Bug");
+    let (_, card) = call(&w.app, "GET", &task_path, Some(&w.owner), None).await;
+    assert_eq!(card["labelIds"], json!([label_id]));
+
+    let viewer = join(&w, "lu", "viewer").await;
+    let (status, _) = call(&w.app, "DELETE", &path, Some(&viewer), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // a deleted label cannot be put on a task, where it would hide until Undo
+    call(&w.app, "DELETE", &path, Some(&w.owner), None).await;
+    let (status, _) = task(
+        &w,
+        &w.owner,
+        json!({ "title": "x", "labelIds": [label_id] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test]
+async fn label_usage_counts_live_tasks_and_lists_them(db: PgPool) {
+    let w = world(db).await;
+    let base = format!("/workspaces/{}/labels", w.ws);
+    let (_, bug) = call(
+        &w.app,
+        "POST",
+        &base,
+        Some(&w.owner),
+        Some(json!({ "name": "Bug", "color": "red" })),
+    )
+    .await;
+    let bug = bug["id"].as_str().unwrap().to_owned();
+    for title in ["Crash", "Freeze"] {
+        task(&w, &w.owner, json!({ "title": title, "labelIds": [bug] })).await;
+    }
+    let (_, gone) = task(&w, &w.owner, json!({ "title": "Old", "labelIds": [bug] })).await;
+    let gone = gone["id"].as_str().unwrap();
+    call(
+        &w.app,
+        "DELETE",
+        &format!("/tasks/{gone}"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+
+    let viewer = join(&w, "lu", "viewer").await;
+    let (status, usage) = call(&w.app, "GET", &format!("{base}/usage"), Some(&viewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{usage}");
+    assert_eq!(usage, json!({ bug.clone(): 2 }));
+
+    let (status, tasks) = call(
+        &w.app,
+        "GET",
+        &format!("/labels/{bug}/tasks"),
+        Some(&viewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{tasks}");
+    let titles: Vec<&str> = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles.len(), 2);
+    assert!(!titles.contains(&"Old"));
+
+    let stranger = who("nobody");
+    let (status, _) = call(
+        &w.app,
+        "GET",
+        &format!("/labels/{bug}/tasks"),
+        Some(&stranger),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn attachments_are_images_members_can_see(db: PgPool) {
+    let w = world(db).await;
+    let (_, created) = task(&w, &w.owner, json!({ "title": "Layout breaks" })).await;
+    let task_id = created["id"].as_str().unwrap().to_owned();
+    let base = format!("/tasks/{task_id}/attachments");
+    let png = b"\x89PNG\r\n\x1a\nnot really pixels".to_vec();
+
+    let (status, _, body) = call_raw(
+        &w.app,
+        "POST",
+        &format!("{base}?name=print.png"),
+        &w.owner,
+        png.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let meta: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(meta["contentType"], "image/png");
+    assert_eq!(meta["name"], "print.png");
+    let id = meta["id"].as_str().unwrap().to_owned();
+
+    let (_, detail) = call(
+        &w.app,
+        "GET",
+        &format!("/tasks/{task_id}"),
+        Some(&w.owner),
+        None,
+    )
+    .await;
+    assert_eq!(detail["attachments"][0]["id"], id.as_str());
+
+    let viewer = join(&w, "lu", "viewer").await;
+    let file = format!("/attachments/{id}");
+    let (status, kind, bytes) = call_raw(&w.app, "GET", &file, &viewer, vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(kind.as_deref(), Some("image/png"));
+    assert_eq!(bytes, png);
+
+    // the type comes from the bytes: an SVG named .png is still refused
+    let (status, _, _) = call_raw(
+        &w.app,
+        "POST",
+        &format!("{base}?name=x.png"),
+        &w.owner,
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut big = png.clone();
+    big.resize(5 * 1024 * 1024 + 1, 0);
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &w.owner, big).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &viewer, png.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // refused before the body is read: a viewer cannot make the API take in 5 MB
+    let mut huge = png.clone();
+    huge.resize(6 * 1024 * 1024, 0);
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &viewer, huge).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = call_raw(&w.app, "DELETE", &file, &viewer, vec![]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let stranger = token_for("u_nobody", "nobody");
+    let (status, _, _) = call_raw(&w.app, "GET", &file, &stranger, vec![]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _, _) = call_raw(&w.app, "DELETE", &file, &w.owner, vec![]).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = call_raw(&w.app, "GET", &file, &w.owner, vec![]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // twenty per task, then the API says no
+    for _ in 0..20 {
+        let (status, _, _) = call_raw(&w.app, "POST", &base, &w.owner, png.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let (status, _, _) = call_raw(&w.app, "POST", &base, &w.owner, png.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
 }

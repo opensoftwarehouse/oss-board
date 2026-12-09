@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactElement } from "react";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
@@ -21,11 +22,7 @@ export function Tip({
       <TooltipTrigger render={children} />
       <TooltipPopup>
         {label}
-        {shortcut && (
-          <kbd className="num text-muted-foreground ml-2 text-[0.6875rem]">
-            {shortcut}
-          </kbd>
-        )}
+        {shortcut && <Kbd className="ml-2">{shortcut}</Kbd>}
       </TooltipPopup>
     </Tooltip>
   );

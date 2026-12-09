@@ -1,8 +1,12 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { type CSSProperties, type ReactNode, useRef } from "react";
 import { CursorGlyph, safeSkin } from "@/components/presence/cursor-glyph";
 import { useCursorPrefs } from "@/components/presence/use-cursor-prefs";
+import { DitherScene } from "@/components/scene/dither-scene";
+import { Segmented } from "@/components/segmented";
+import { Tip } from "@/components/tip";
 import { useT } from "@/i18n/use-t";
 import { useMe, useUpdateCursor } from "@/lib/api/hooks";
 import {
@@ -13,35 +17,24 @@ import {
   LABEL_COLORS,
 } from "@/lib/api/types";
 
-/** A row of toggle buttons, the same control as the token scope picker. */
-function Choice<T extends string>({
-  legend,
-  options,
-  value,
+/** A control with its name above it, the spacing every group here shares. */
+function Group({
   label,
-  onChange,
+  aside,
+  children,
 }: {
-  legend: string;
-  options: readonly T[];
-  value: T;
-  label: (option: T) => ReactNode;
-  onChange: (option: T) => void;
+  label: string;
+  aside?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <fieldset className="flex w-fit rounded-lg p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
-      <legend className="sr-only">{legend}</legend>
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={value === option}
-          onClick={() => onChange(option)}
-          className="label text-muted-foreground aria-pressed:bg-foreground/10 aria-pressed:text-foreground flex h-8 items-center gap-1.5 rounded-md px-3"
-        >
-          {label(option)}
-        </button>
-      ))}
-    </fieldset>
+    <div className="grid gap-2">
+      <span className="text-muted-foreground flex items-center gap-1.5 text-[0.8125rem]">
+        {label}
+        {aside}
+      </span>
+      {children}
+    </div>
   );
 }
 
@@ -68,31 +61,32 @@ export function CursorSettings() {
   return (
     <section className="border-t px-4 py-8 sm:px-8">
       <h2 className="text-[0.9375rem] font-medium">{L.title}</h2>
-      <p className="text-muted-foreground mt-1 mb-5 text-[0.8125rem]">
-        {L.lead}
-      </p>
+      <p className="text-muted-foreground mt-1 text-[0.8125rem]">{L.lead}</p>
 
-      <div className="flex flex-wrap items-start gap-8">
-        <div className="grid gap-4">
-          <fieldset className="flex flex-wrap gap-1.5">
-            <legend className="tag text-muted-foreground mb-2">
+      <div className="mt-6 grid gap-8 md:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="grid content-start gap-6">
+          <fieldset className="grid gap-2">
+            <legend className="text-muted-foreground mb-2 text-[0.8125rem]">
               {L.color}
             </legend>
-            {LABEL_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-pressed={skin.color === color}
-                aria-label={t.components.account.cursor.colors[color]}
-                onClick={() => change({ color })}
-                className="aria-pressed:ring-foreground size-7 rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-(--background)"
-                style={{ background: `var(--label-${color})` } as CSSProperties}
-              />
-            ))}
+            <div className="flex flex-wrap gap-1.5">
+              {LABEL_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-pressed={skin.color === color}
+                  aria-label={t.components.account.cursor.colors[color]}
+                  onClick={() => change({ color })}
+                  className="aria-pressed:ring-foreground focus-visible:ring-ring size-7 rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-(--background) outline-none"
+                  style={
+                    { background: `var(--label-${color})` } as CSSProperties
+                  }
+                />
+              ))}
+            </div>
           </fieldset>
-          <div className="grid gap-2">
-            <span className="tag text-muted-foreground">{L.shape}</span>
-            <Choice
+          <Group label={L.shape}>
+            <Segmented
               legend={L.shape}
               options={CURSOR_SHAPES}
               value={skin.shape}
@@ -104,24 +98,31 @@ export function CursorSettings() {
               )}
               onChange={(shape) => change({ shape })}
             />
-          </div>
-          <div className="grid gap-2">
-            <span className="tag text-muted-foreground">{L.size}</span>
-            <Choice
+          </Group>
+          <Group label={L.size}>
+            <Segmented
               legend={L.size}
               options={CURSOR_SIZES}
               value={skin.size}
               label={(size) => L.sizes[size]}
               onChange={(size) => change({ size })}
             />
-          </div>
+          </Group>
         </div>
 
-        {/* what others see, on a card-coloured patch like the board */}
+        {/* what others see, over the board's own field */}
         <div
-          className="bg-foreground/4 relative grid h-36 w-56 place-items-center"
+          className="relative grid h-44 place-items-center overflow-hidden rounded-xl border"
           data-testid="cursor-preview"
         >
+          <DitherScene
+            className="cursor-preview__field"
+            scenes={["topo", "mesh"]}
+            cell={3}
+            fps={8}
+            mask="none"
+            interactive={false}
+          />
           <div
             className="agent-cursor static!"
             style={{ "--c": `var(--label-${skin.color})` } as CSSProperties}
@@ -136,30 +137,38 @@ export function CursorSettings() {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-4">
-        <div className="grid gap-2">
-          <span className="tag text-muted-foreground">{L.transport}</span>
-          <Choice
+      <div className="mt-8 grid gap-6 border-t pt-6">
+        <Group
+          label={L.transport}
+          aside={
+            <Tip label={L.transportHint[prefs.transport]}>
+              <button
+                type="button"
+                aria-label={L.transportHint[prefs.transport]}
+                className="text-muted-foreground hover:text-foreground grid size-5 place-items-center rounded-full"
+              >
+                <Info className="size-3.5" />
+              </button>
+            </Tip>
+          }
+        >
+          <Segmented
             legend={L.transport}
             options={["server", "lan"] as const}
             value={prefs.transport}
             label={(mode) => L.transports[mode]}
             onChange={(transport) => setPrefs({ transport })}
           />
-          <p className="text-muted-foreground max-w-prose text-[0.8125rem]">
-            {L.transportHint[prefs.transport]}
-          </p>
-        </div>
-        <div className="grid gap-2">
-          <span className="tag text-muted-foreground">{L.others}</span>
-          <Choice
+        </Group>
+        <Group label={L.others}>
+          <Segmented
             legend={L.others}
             options={["show", "hide"] as const}
             value={prefs.showOthers ? "show" : "hide"}
             label={(v) => L.othersOptions[v]}
             onChange={(v) => setPrefs({ showOthers: v === "show" })}
           />
-        </div>
+        </Group>
       </div>
     </section>
   );

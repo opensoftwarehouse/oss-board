@@ -161,3 +161,30 @@ pub async fn call_with(
     };
     (status, json)
 }
+
+/// Sends raw bytes and returns status, content type and the raw body: for
+/// routes that move files, not JSON.
+pub async fn call_raw(
+    state: &AppState,
+    method: &str,
+    path: &str,
+    token: &str,
+    body: Vec<u8>,
+) -> (StatusCode, Option<String>, Vec<u8>) {
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(body))
+        .unwrap();
+    let res = router(state.clone()).oneshot(req).await.unwrap();
+    let status = res.status();
+    let kind = res
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, kind, bytes.to_vec())
+}

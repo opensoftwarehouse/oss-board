@@ -63,6 +63,16 @@ pub fn router(state: AppState) -> Router {
     let rest = rest(state.clone());
     Router::new()
         .merge(rest.clone())
+        // an upload of up to 5 MB on a slow link outlasts the 10 s above; its
+        // own, longer limit still ends a stalled one (ADR 0024)
+        .merge(
+            routes::attachments::routes()
+                .layer(TimeoutLayer::with_status_code(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Duration::from_secs(60),
+                ))
+                .with_state(state.clone()),
+        )
         .merge(routes::ws::routes().with_state(state.clone()))
         .merge(mcp::routes(state, rest))
         // outermost, so it also logs the 503 the timeout answers with; inside the

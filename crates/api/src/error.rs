@@ -47,6 +47,9 @@ impl ApiError {
     pub fn gone(code: &'static str, message: impl Into<String>) -> Self {
         Self::refused(StatusCode::GONE, code, message)
     }
+    pub fn too_large(message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::PAYLOAD_TOO_LARGE, "too_large", message)
+    }
 }
 
 #[derive(Serialize)]

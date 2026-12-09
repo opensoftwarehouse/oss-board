@@ -14,10 +14,64 @@ export default {
     add: { en: "New task", pt: "Nova tarefa" },
     addIn: { en: "New task in {status}", pt: "Nova tarefa em {status}" },
     count: { en: "{count} tasks", pt: "{count} tarefas" },
+    collapse: { en: "Fold {status}", pt: "Recolher {status}" },
+    expand: { en: "Open {status}", pt: "Abrir {status}" },
   },
   composer: {
     placeholder: { en: "Task title", pt: "Título da tarefa" },
     hint: { en: "↵ add · esc close", pt: "↵ adicionar · esc fechar" },
+  },
+  newTask: {
+    title: { en: "New task", pt: "Nova tarefa" },
+    descriptionPlaceholder: {
+      en: "Steps, what you expected, what happened. Markdown works.",
+      pt: "Passos, o que esperava, o que aconteceu. Markdown funciona.",
+    },
+    imagesAfter: {
+      en: "Images upload once the task is created.",
+      pt: "As imagens sobem assim que a tarefa é criada.",
+    },
+    createMore: { en: "Create more", pt: "Criar mais" },
+    create: { en: "Create task", pt: "Criar tarefa" },
+    discard: { en: "Discard draft", pt: "Descartar rascunho" },
+    close: {
+      en: "Close, keeping the draft",
+      pt: "Fechar, guardando o rascunho",
+    },
+    closeShort: { en: "Close", pt: "Fechar" },
+  },
+  attachments: {
+    title: { en: "Images", pt: "Imagens" },
+    add: { en: "Add images", pt: "Adicionar imagens" },
+    hint: { en: "Paste or drop screenshots", pt: "Cole ou arraste prints" },
+    remove: { en: "Remove {name}", pt: "Remover {name}" },
+    tooBig: { en: "{name} is over 5 MB.", pt: "{name} passa de 5 MB." },
+    tooMany: {
+      en: "A task holds up to 20 images; {name} was left out.",
+      pt: "Uma tarefa guarda até 20 imagens; {name} ficou de fora.",
+    },
+    wrongType: {
+      en: "{name} is not a PNG, JPEG, WebP or GIF image.",
+      pt: "{name} não é uma imagem PNG, JPEG, WebP ou GIF.",
+    },
+    uploading: { en: "Uploading", pt: "Enviando" },
+    failed: { en: "Did not upload", pt: "Não subiu" },
+    retry: { en: "Try again", pt: "Tentar de novo" },
+    unavailable: {
+      en: "Not available",
+      pt: "Indisponível",
+    },
+  },
+  cardMenu: {
+    label: { en: "Actions for {id}", pt: "Ações de {id}" },
+    open: { en: "Open", pt: "Abrir" },
+    copyId: { en: "Copy ID", pt: "Copiar ID" },
+    copyLink: { en: "Copy link", pt: "Copiar link" },
+    copied: { en: "Copied", pt: "Copiado" },
+    copyFailed: {
+      en: "Could not copy. The clipboard may be blocked.",
+      pt: "Não foi possível copiar. A área de transferência pode estar bloqueada.",
+    },
   },
   card: {
     open: { en: "Open {id}", pt: "Abrir {id}" },

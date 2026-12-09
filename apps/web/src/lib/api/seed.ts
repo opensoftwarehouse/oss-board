@@ -16,7 +16,9 @@ import type {
  * A task row. Deleting sets `deletedAt` instead of removing it, so undo can
  * restore it by id without trusting anything the client sends back.
  */
-export type StoredTask = TaskDetail & { deletedAt?: string };
+export type StoredTask = Omit<TaskDetail, "attachments"> & {
+  deletedAt?: string;
+};
 
 /** Everything the mock API stores. The Rust API keeps the same shapes in Postgres. */
 export type DbState = {
@@ -27,7 +29,8 @@ export type DbState = {
   workspaces: Workspace[];
   memberships: Membership[];
   projects: Project[];
-  labels: Label[];
+  /** Deleting sets `deletedAt`, as for tasks, so Undo keeps the task links */
+  labels: (Label & { deletedAt?: string })[];
   tasks: StoredTask[];
   invites: Invite[];
   /** Tokens with their owner; the mock keeps no secret, the API keeps a hash */

@@ -24,8 +24,16 @@ export type RealtimeEventBody =
       descriptionChanged?: true;
     }
   | { type: "task.deleted"; version: number; taskId: string; projectId: string }
-  | { type: "label.created"; label: Label }
+  /** Images were added or removed; whoever shows the task fetches it again */
+  | { type: "task.attachments"; taskId: string; projectId: string }
+  | {
+      type: "label.created";
+      label: Label;
+      /** Undo of a delete: boards fetched meanwhile came without it */
+      restored?: true;
+    }
   | { type: "label.updated"; label: Label }
+  | { type: "label.deleted"; labelId: string; workspaceId: string }
   | { type: "project.created"; project: Project }
   | { type: "member.added"; member: Member }
   | { type: "member.updated"; member: Member }
