@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronsUpDown, CircleUser, LogOut, Moon, Sun } from "lucide-react";
+import { ChevronsUpDown, CircleUser, LogOut } from "lucide-react";
 import Link from "next/link";
 import { LOCALES, useLocaleSwitch } from "@/components/locale-toggle";
 import { useThemeSwitch } from "@/components/theme-toggle";
 import {
   Menu,
+  MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
@@ -87,14 +88,14 @@ export function UserMenu({
           <CircleUser />
           {t.components.shell.account}
         </MenuItem>
-        <MenuItem
-          // stays open: the new theme grows from this row
-          closeOnClick={false}
+        <MenuCheckboxItem
+          // a checkbox, so assistive tech hears the state, not just a new label
+          variant="switch"
+          checked={theme.dark}
           onClick={(e) => theme.toggle(e.currentTarget)}
         >
-          {theme.dark ? <Sun /> : <Moon />}
-          {theme.dark ? t.components.theme.toLight : t.components.theme.toDark}
-        </MenuItem>
+          {t.components.theme.dark}
+        </MenuCheckboxItem>
         <MenuSeparator />
         <MenuGroup>
           <MenuGroupLabel className="tag">

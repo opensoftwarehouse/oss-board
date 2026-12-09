@@ -108,7 +108,9 @@ export function mountScene(
       if (!current) return;
       const dropWhenGone = () => {
         // Still in the document: a hidden page that can come back, and its
-        // canvas cannot be transferred twice. Check again later.
+        // canvas cannot be transferred twice. Check again later. The cost:
+        // the worker keeps one paused canvas per page Next keeps hidden,
+        // which Next itself bounds.
         if (canvas.isConnected) {
           current.drop = setTimeout(dropWhenGone, 5000);
           return;
@@ -116,6 +118,8 @@ export function mountScene(
         byCanvas.delete(canvas);
         send({ type: "remove", id });
       };
+      // a second dispose without a mount must not leave the first timer running
+      clearTimeout(current.drop);
       current.drop = setTimeout(dropWhenGone, 1000);
     },
   };

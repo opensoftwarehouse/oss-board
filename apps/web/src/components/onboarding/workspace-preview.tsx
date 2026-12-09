@@ -5,6 +5,12 @@ import { DitherScene } from "@/components/scene/dither-scene";
 import { useT } from "@/i18n/use-t";
 
 const noSubscribe = () => () => {};
+const WIDE = "(min-width: 1024px)";
+const onWidth = (change: () => void) => {
+  const query = matchMedia(WIDE);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
 
 /**
  * The new workspace as the sidebar will show it, redrawn on every keystroke,
@@ -25,6 +31,13 @@ export function WorkspacePreview({
     () => window.location.host,
     () => "",
   );
+  // hidden below lg; mount the field only where it shows, or a worker draws
+  // a canvas nobody sees
+  const wide = useSyncExternalStore(
+    onWidth,
+    () => matchMedia(WIDE).matches,
+    () => false,
+  );
   const shownName = name.trim() || L.previewName;
 
   return (
@@ -32,12 +45,14 @@ export function WorkspacePreview({
       aria-hidden
       className="bg-card relative hidden aspect-[5/4] overflow-hidden rounded-2xl border lg:block"
     >
-      <DitherScene
-        className="absolute inset-0 size-full opacity-60"
-        scenes={["topo", "orbit"]}
-        cell={3}
-        fps={10}
-      />
+      {wide && (
+        <DitherScene
+          className="absolute inset-0 size-full opacity-60"
+          scenes={["topo", "orbit"]}
+          cell={3}
+          fps={10}
+        />
+      )}
       <div className="bg-background absolute top-10 bottom-10 left-10 flex w-64 flex-col gap-5 rounded-xl border p-3">
         <div className="flex items-center gap-2.5 px-1">
           <span className="bg-foreground text-background grid size-8 shrink-0 place-items-center rounded-lg font-mono text-[0.8125rem] font-medium">

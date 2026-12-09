@@ -4,6 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { setup } from "../../../tests/hooks-harness";
 import { NewWorkspaceForm } from "./new-workspace-form";
 
+// jsdom has no matchMedia; a narrow window keeps the preview's field unmounted
+vi.stubGlobal("matchMedia", () => ({
+  matches: false,
+  addEventListener() {},
+  removeEventListener() {},
+}));
+
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
