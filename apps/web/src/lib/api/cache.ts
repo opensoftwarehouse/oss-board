@@ -21,6 +21,8 @@ export const keys = {
   task: (taskId: string) => ["task", taskId] as const,
   members: (workspaceId: string) => ["members", workspaceId] as const,
   invites: (workspaceId: string) => ["invites", workspaceId] as const,
+  /** The signed-in user's access tokens */
+  tokens: ["tokens"] as const,
 };
 
 /**
