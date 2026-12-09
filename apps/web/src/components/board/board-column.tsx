@@ -1,7 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/react";
-import { Plus } from "lucide-react";
+import { FoldHorizontal, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { StatusIcon } from "@/components/icons";
 import { Tip } from "@/components/tip";
@@ -12,6 +12,8 @@ export function BoardColumn({
   status,
   count,
   canEdit,
+  collapsed,
+  onToggle,
   onCompose,
   onPick,
   children,
@@ -19,6 +21,9 @@ export function BoardColumn({
   status: Status;
   count: number;
   canEdit: boolean;
+  /** Folded to a narrow strip; its cards are not rendered */
+  collapsed: boolean;
+  onToggle: () => void;
   onCompose: () => void;
   /** A press on the column itself, not on one of its cards */
   onPick: () => void;
@@ -32,12 +37,44 @@ export function BoardColumn({
     type: "column",
     accept: "item",
     collisionPriority: 1,
+    // a folded column shows no cards, so a card dropped there would vanish
+    // mid-drag; open it to drop into it
+    disabled: collapsed,
   });
   const name = t.components.status[status];
+  const C = t.components.board.column;
+
+  if (collapsed) {
+    return (
+      <section
+        className="rounded-lane bg-foreground/[0.03] flex min-h-0 min-w-0 flex-col items-center"
+        aria-label={name}
+        data-column={status}
+        data-collapsed
+      >
+        <button
+          type="button"
+          aria-expanded={false}
+          aria-label={C.expand({ status: name })}
+          title={C.expand({ status: name })}
+          onClick={onToggle}
+          className="hover:bg-foreground/[0.04] flex w-full flex-1 flex-col items-center gap-3 rounded-[inherit] py-3"
+        >
+          <StatusIcon status={status} />
+          <span className="num text-muted-foreground text-[0.6875rem]">
+            {count}
+          </span>
+          <span className="text-[0.8125rem] font-medium [writing-mode:vertical-rl]">
+            {name}
+          </span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section
-      className="rounded-lane bg-foreground/[0.03] flex min-h-0 min-w-0 flex-col"
+      className="group/column rounded-lane bg-foreground/[0.03] flex min-h-0 min-w-0 flex-col"
       aria-label={name}
       data-column={status}
       onPointerDown={(e) => {
@@ -47,6 +84,16 @@ export function BoardColumn({
       <header className="flex h-10 shrink-0 items-center gap-2 px-3">
         <StatusIcon status={status} />
         <h2 className="flex-1 truncate text-[0.8125rem] font-medium">{name}</h2>
+        <button
+          type="button"
+          aria-expanded
+          aria-label={C.collapse({ status: name })}
+          title={C.collapse({ status: name })}
+          onClick={onToggle}
+          className="text-muted-foreground hover:bg-foreground/6 hover:text-foreground grid size-6 place-items-center rounded-full opacity-0 group-hover/column:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        >
+          <FoldHorizontal className="size-3.5" />
+        </button>
         <span
           className="num text-muted-foreground text-[0.6875rem]"
           role="img"

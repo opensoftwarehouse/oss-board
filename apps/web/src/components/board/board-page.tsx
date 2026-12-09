@@ -55,8 +55,10 @@ import { viaKeyboard } from "@/lib/input-modality";
 import { rankAtEnd, rankForMove } from "@/lib/rank";
 import { BoardColumn } from "./board-column";
 import { BoardSkeleton } from "./board-skeleton";
+import { CardMenu } from "./card-menu";
 import { TaskCard } from "./task-card";
 import { useAgentsToggle } from "./use-agents-toggle";
+import { useCollapsedColumns } from "./use-collapsed-columns";
 import { useRemoteMotion } from "./use-remote-motion";
 
 // Off the first load: the panel opens on a click, so its code (menus,
@@ -211,6 +213,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const columns = useMemo(() => groupByStatus(tasks), [tasks]);
   const [composer, setComposer] = useState<Status | null>(null);
   const [dialogReady, setDialogReady] = useState(false);
+  const { collapsed, toggle: toggleColumn } = useCollapsedColumns(project.id);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   // The column pressed last: C creates there when no card has focus
   const pickedColumn = useRef<Status | null>(null);
@@ -313,6 +316,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     dragging,
     canEdit,
     openLive,
+    collapsed,
   });
   stateRef.current = {
     columns,
@@ -321,6 +325,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     dragging,
     canEdit,
     openLive,
+    collapsed,
   };
 
   useEffect(() => {
@@ -349,7 +354,10 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           return;
         case "move": {
           e.preventDefault();
-          const order = STATUSES.map((st) => s.columns[st]);
+          // a folded column's cards are not on screen to focus
+          const order = STATUSES.map((st) =>
+            s.collapsed.has(st) ? [] : s.columns[st],
+          );
           let col = order.findIndex((c) =>
             c.some((task) => task.id === s.focusedTask?.id),
           );
@@ -637,13 +645,22 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             setLayout(null);
           }}
         >
-          <div className="relative grid min-h-0 flex-1 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-2">
+          <div
+            className="relative grid min-h-0 flex-1 gap-2 overflow-x-auto p-2"
+            style={{
+              gridTemplateColumns: STATUSES.map((st) =>
+                collapsed.has(st) ? "2.5rem" : "minmax(13.5rem,1fr)",
+              ).join(" "),
+            }}
+          >
             {STATUSES.map((status) => (
               <BoardColumn
                 key={status}
                 status={status}
                 count={view(status).length}
                 canEdit={canEdit}
+                collapsed={collapsed.has(status)}
+                onToggle={() => toggleColumn(status)}
                 onCompose={() => setComposer(status)}
                 onPick={() => {
                   // a card focused earlier no longer says where the person is
@@ -652,31 +669,44 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
                 }}
               >
                 {view(status).map((task, index) => (
-                  <TaskCard
+                  <CardMenu
                     key={task.id}
                     task={task}
-                    index={index}
-                    group={status}
-                    labels={task.labelIds.flatMap((id) => {
-                      const label = labelById.get(id);
-                      return label ? [label] : [];
-                    })}
-                    assignee={
-                      task.assigneeId
-                        ? userById.get(task.assigneeId)
-                        : undefined
-                    }
-                    selected={openLive?.id === task.id}
-                    landed={landedId === task.id}
-                    draggable={canEdit}
-                    onOpen={(clicked) => {
-                      // a drop should not also count as a click
-                      if (Date.now() - lastDragEnd.current < 200) return;
-                      setFocusedId(clicked.id);
-                      openTask(clicked);
+                    labels={labels}
+                    members={members}
+                    canEdit={canEdit && !isPending(task)}
+                    onOpen={() => {
+                      setFocusedId(task.id);
+                      openTask(task);
                     }}
-                    onFocus={(focused) => setFocusedId(focused.id)}
-                  />
+                    onUpdate={(patch) => update.mutate({ id: task.id, patch })}
+                    onDelete={() => remove.mutate(task)}
+                  >
+                    <TaskCard
+                      task={task}
+                      index={index}
+                      group={status}
+                      labels={task.labelIds.flatMap((id) => {
+                        const label = labelById.get(id);
+                        return label ? [label] : [];
+                      })}
+                      assignee={
+                        task.assigneeId
+                          ? userById.get(task.assigneeId)
+                          : undefined
+                      }
+                      selected={openLive?.id === task.id}
+                      landed={landedId === task.id}
+                      draggable={canEdit}
+                      onOpen={(clicked) => {
+                        // a drop should not also count as a click
+                        if (Date.now() - lastDragEnd.current < 200) return;
+                        setFocusedId(clicked.id);
+                        openTask(clicked);
+                      }}
+                      onFocus={(focused) => setFocusedId(focused.id)}
+                    />
+                  </CardMenu>
                 ))}
               </BoardColumn>
             ))}
