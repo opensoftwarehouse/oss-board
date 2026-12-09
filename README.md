@@ -110,6 +110,15 @@ bun run dev:all
 
 Sign-in lands on `/start`, which opens your first workspace or asks you to create one. Every change reaches every open board through the API's WebSocket (`/api/ws`, proxied by Next like the rest of `/api`).
 
+To let an agent work the board, create an access token on the account page and add the MCP server, for example in Claude Code:
+
+```bash
+claude mcp add --transport http oss http://localhost:3000/api/mcp \
+  --header "Authorization: Bearer oss_…"
+```
+
+Its changes show on every open board with a cursor named after the client.
+
 Before committing (CI runs the same):
 
 ```bash

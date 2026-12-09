@@ -3,6 +3,7 @@ pub mod auth;
 pub mod config;
 pub mod crypto;
 pub mod error;
+pub mod mcp;
 pub mod rank;
 pub mod realtime;
 mod routes;
@@ -41,19 +42,29 @@ pub fn pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
         .connect_lazy(database_url)
 }
 
-pub fn router(state: AppState) -> Router {
+/// The REST routes behind their timeout: what browsers call, and what the
+/// MCP tools call in process (`mcp.rs`).
+fn rest(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/me", get(me))
         .merge(routes::routes())
-        // a hung query must not hold a connection forever. Sockets are added
-        // below this layer, so it never applies to them.
+        // a hung query must not hold a connection forever. The socket and MCP
+        // routes are added outside this layer: their connections stay open.
         // 503, not 408: a 408 invites the client to resend, and a resent POST can create twice
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
             Duration::from_secs(10),
         ))
-        .merge(routes::ws::routes())
+        .with_state(state)
+}
+
+pub fn router(state: AppState) -> Router {
+    let rest = rest(state.clone());
+    Router::new()
+        .merge(rest.clone())
+        .merge(routes::ws::routes().with_state(state.clone()))
+        .merge(mcp::routes(state, rest))
         // outermost, so it also logs the 503 the timeout answers with; inside the
         // timeout it was dropped mid-request and logged nothing. tower-http logs
         // at DEBUG by default: one INFO line per request instead
@@ -62,7 +73,6 @@ pub fn router(state: AppState) -> Router {
                 .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
-        .with_state(state)
 }
 
 /// GET /me: the signed-in user, as the token and the users row describe them.

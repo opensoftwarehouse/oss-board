@@ -65,6 +65,8 @@ Status: done. Rust: `crates/api/src/realtime.rs` (trait, in-memory hub, contract
 
 ## Phase 5 — PATs and MCP (ADR 0007)
 
+Status: done except deleting the demo agents, which stay as the demo's showcase until the owner says otherwise. `/mcp` in `crates/api/src/mcp.rs`, tested end to end in `tests/mcp.rs`.
+
 - Settings → Access tokens.
 - `/mcp` with `rmcp`, Bearer PAT, the v0 tools calling the same services as REST.
 - Agents show up on the board through realtime events (what they are doing, on which task). The demo layer (ADR 0016) is deleted.

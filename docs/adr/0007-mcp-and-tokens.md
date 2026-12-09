@@ -37,3 +37,8 @@ Sources: [sources.md](../sources.md#mcp-and-connecting-clients-adr-0007).
 ## Amendment · 2026-12-09: tokens as credentials
 
 `CurrentUser` (`crates/api/src/auth.rs`) accepts a bearer starting with `oss_` as an access token: looked up by hash, refused once expired or revoked (a revoked token is a deleted row), `last_used_at` stamped on each use. A `read` token may only `GET`/`HEAD`. No token may call `/me/tokens`: a leaked token must not mint a longer-lived one or list the others, so tokens are managed only by a signed-in person. "Via token <name>" on writes waits for the activity log, which does not exist yet.
+
+## Amendment · 2026-12-09: the MCP server
+
+`crates/api/src/mcp.rs`, `rmcp` 3.13, Streamable HTTP at `/mcp` (`/api/mcp` through Next). A request without a valid bearer gets 401 before MCP sees it; any `Origin` is refused, since browsers have no reason to call it. The v0 tools above call this API's REST routes in process with the caller's token, so permissions, validation and realtime events are the REST ones and no query is written twice. Tasks are named by identifier (`OSS-12`) and projects by key (`OSS`, or `workspace/KEY` when keys repeat). The client's MCP `clientInfo` (title, else name) becomes the agent's name on the board, and its colour comes from that name; `X-Agent-Name` and `X-Agent-Color` on the MCP request override both (ADR 0022).
+

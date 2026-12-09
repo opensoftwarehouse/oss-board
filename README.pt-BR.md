@@ -110,6 +110,15 @@ bun run dev:all
 
 O login cai em `/start`, que abre seu primeiro workspace ou pede para criar um. Toda mudança chega a todo quadro aberto pelo WebSocket da API (`/api/ws`, repassado pelo Next como o resto de `/api`).
 
+Para um agente trabalhar no quadro, crie um token de acesso na página de conta e adicione o servidor MCP, por exemplo no Claude Code:
+
+```bash
+claude mcp add --transport http oss http://localhost:3000/api/mcp \
+  --header "Authorization: Bearer oss_…"
+```
+
+As mudanças dele aparecem em todo quadro aberto, com um cursor que leva o nome do cliente.
+
 Antes de commitar (o CI roda o mesmo):
 
 ```bash
