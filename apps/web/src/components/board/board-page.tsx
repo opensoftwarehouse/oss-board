@@ -23,6 +23,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
 import { useServices } from "@/lib/api/context";
 import {
@@ -37,10 +38,16 @@ import {
   useProjects,
   useTasks,
   useUpdateTask,
+  useUploadAttachment,
   useWorkspaces,
 } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
-import { STATUSES, type Status, type Task } from "@/lib/api/types";
+import {
+  type CreateTaskInput,
+  STATUSES,
+  type Status,
+  type Task,
+} from "@/lib/api/types";
 import { resolveShortcut } from "@/lib/board/shortcuts";
 import { whenIdle } from "@/lib/idle";
 import { viaKeyboard } from "@/lib/input-modality";
@@ -58,6 +65,14 @@ const loadPanel = () => import("./task-panel");
 const TaskPanel = dynamic(() => loadPanel().then((m) => m.TaskPanel), {
   ssr: false,
 });
+// off the critical path like the panel, but mounted (closed) once the browser
+// is idle: C then opens it at once and the first keys land in the title. Kept
+// mounted so a closed dialog keeps its draft.
+const loadNewTask = () => import("./new-task-dialog");
+const NewTaskDialog = dynamic(
+  () => loadNewTask().then((m) => m.NewTaskDialog),
+  { ssr: false },
+);
 const AgentLayer = dynamic(() => import("./agents").then((m) => m.AgentLayer), {
   ssr: false,
 });
@@ -186,6 +201,7 @@ type BoardProps = {
 function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const t = useT();
   const create = useCreateTask(project);
+  const upload = useUploadAttachment();
   const update = useUpdateTask(project.id);
   const move = useMoveTask(project.id);
   const remove = useDeleteTask(project.id);
@@ -193,6 +209,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
 
   const columns = useMemo(() => groupByStatus(tasks), [tasks]);
   const [composer, setComposer] = useState<Status | null>(null);
+  const [dialogReady, setDialogReady] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   // The column pressed last: C creates there when no card has focus
   const pickedColumn = useRef<Status | null>(null);
@@ -218,6 +235,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
     () =>
       whenIdle(() => {
         void loadPanel();
+        void loadNewTask().then(() => setDialogReady(true));
       }),
     [],
   );
@@ -447,10 +465,28 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         })
       : columns[status];
 
-  const createIn = (status: Status) => (title: string) =>
-    create.mutate({ title, status });
+  // images wait for the task's real id, then upload one by one (ADR 0024)
+  const createTask = (input: CreateTaskInput, files: File[]) =>
+    create.mutate(input, {
+      onSuccess: async (saved) => {
+        let failed = 0;
+        for (const file of files) {
+          await upload
+            .mutateAsync({ taskId: saved.id, file })
+            .catch(() => failed++);
+        }
+        if (failed > 0)
+          toastManager.add({
+            type: "error",
+            title: t.lib.toast.attachmentsFailed,
+            description: t.lib.toast.attachmentsFailedHint({
+              id: saved.identifier,
+            }),
+          });
+      },
+    });
 
-  const empty = tasks.length === 0 && composer === null;
+  const empty = tasks.length === 0;
   const labelById = new Map(labels.map((l) => [l.id, l]));
   const userById = new Map(members.map((m) => [m.userId, m.user]));
 
@@ -606,10 +642,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
                 status={status}
                 count={view(status).length}
                 canEdit={canEdit}
-                composing={composer === status}
                 onCompose={() => setComposer(status)}
-                onCloseComposer={() => setComposer(null)}
-                onCreate={createIn(status)}
                 onPick={() => {
                   // a card focused earlier no longer says where the person is
                   setFocusedId(null);
@@ -672,6 +705,18 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
             })
           }
           onUpdate={(task, patch) => update.mutate({ id: task.id, patch })}
+        />
+      )}
+
+      {canEdit && (dialogReady || composer !== null) && (
+        <NewTaskDialog
+          project={project}
+          labels={labels}
+          members={members}
+          status={composer}
+          onStatus={setComposer}
+          onClose={() => setComposer(null)}
+          onCreate={createTask}
         />
       )}
 

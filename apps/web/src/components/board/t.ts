@@ -19,6 +19,44 @@ export default {
     placeholder: { en: "Task title", pt: "Título da tarefa" },
     hint: { en: "↵ add · esc close", pt: "↵ adicionar · esc fechar" },
   },
+  newTask: {
+    title: { en: "New task", pt: "Nova tarefa" },
+    lands: { en: "Lands in {status}", pt: "Entra em {status}" },
+    descriptionPlaceholder: {
+      en: "Steps, what you expected, what happened. Markdown works.",
+      pt: "Passos, o que esperava, o que aconteceu. Markdown funciona.",
+    },
+    imagesAfter: {
+      en: "Images upload once the task is created.",
+      pt: "As imagens sobem assim que a tarefa é criada.",
+    },
+    createMore: { en: "Create more", pt: "Criar mais" },
+    create: { en: "Create task", pt: "Criar tarefa" },
+    discard: { en: "Discard draft", pt: "Descartar rascunho" },
+    close: {
+      en: "Close, keeping the draft",
+      pt: "Fechar, guardando o rascunho",
+    },
+    closeShort: { en: "Close", pt: "Fechar" },
+  },
+  attachments: {
+    title: { en: "Images", pt: "Imagens" },
+    add: { en: "Add images", pt: "Adicionar imagens" },
+    hint: { en: "Paste or drop screenshots", pt: "Cole ou arraste prints" },
+    remove: { en: "Remove {name}", pt: "Remover {name}" },
+    tooBig: { en: "{name} is over 5 MB.", pt: "{name} passa de 5 MB." },
+    wrongType: {
+      en: "{name} is not a PNG, JPEG, WebP or GIF image.",
+      pt: "{name} não é uma imagem PNG, JPEG, WebP ou GIF.",
+    },
+    uploading: { en: "Uploading", pt: "Enviando" },
+    failed: { en: "Did not upload", pt: "Não subiu" },
+    retry: { en: "Try again", pt: "Tentar de novo" },
+    unavailable: {
+      en: "Not available",
+      pt: "Indisponível",
+    },
+  },
   card: {
     open: { en: "Open {id}", pt: "Abrir {id}" },
   },

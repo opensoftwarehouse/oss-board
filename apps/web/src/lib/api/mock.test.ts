@@ -61,7 +61,11 @@ describe("MockApi seed", () => {
     expect(card).not.toHaveProperty("description");
     expect(card).not.toHaveProperty("deletedAt");
     const detail = await api.getTask(card.id);
-    expect(detail).toEqual({ ...card, description: expect.any(String) });
+    expect(detail).toEqual({
+      ...card,
+      description: expect.any(String),
+      attachments: [],
+    });
   });
 
   it("returns tasks in rank order with display ids", async () => {
@@ -174,11 +178,15 @@ describe("MockApi task mutations", () => {
     );
 
     const restored = await api.restoreTask("t_oss_3");
-    const { version, updatedAt, description, ...kept } = original;
+    const { version, updatedAt, description, attachments, ...kept } = original;
     expect(restored).toMatchObject(kept);
     // delete and restore are both writes, so a late delete event is stale
     expect(restored.version).toBe(version + 2);
-    expect(await api.getTask("t_oss_3")).toEqual({ ...restored, description });
+    expect(await api.getTask("t_oss_3")).toEqual({
+      ...restored,
+      description,
+      attachments,
+    });
     expect(events).toMatchObject([
       { type: "task.deleted", version: version + 1 },
       { type: "task.created", version: version + 2 },
@@ -190,7 +198,11 @@ describe("MockApi task mutations", () => {
     await expect(api.restoreTask("t_nope")).rejects.toMatchObject({
       status: 404,
     });
-    const { description: _, ...live } = await api.getTask("t_oss_3");
+    const {
+      description: _,
+      attachments: __,
+      ...live
+    } = await api.getTask("t_oss_3");
     expect(await api.restoreTask("t_oss_3")).toEqual(live);
   });
 

@@ -28,7 +28,10 @@ test("switching with unsaved changes asks first", async ({ page }) => {
   await page.getByTestId("label-Docs").click();
 
   await expect(page.getByText("Bug has unsaved changes.")).toBeVisible();
-  await page.getByRole("alert").getByRole("button", { name: "Discard" }).click();
+  await page
+    .getByRole("alert")
+    .getByRole("button", { name: "Discard" })
+    .click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Docs");
   await expect(page.getByTestId("label-Bug")).toBeVisible();
 });

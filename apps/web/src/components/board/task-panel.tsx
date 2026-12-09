@@ -8,23 +8,15 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PriorityIcon, StatusIcon } from "@/components/icons";
 import { Landscape } from "@/components/scene/landscape";
 import { pickLandscape } from "@/components/scene/landscapes";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuTrigger,
-} from "@/components/ui/menu";
 import { UserAvatar } from "@/components/user-avatar";
 import { useLocale, useT } from "@/i18n/use-t";
-import { isPending, useTask } from "@/lib/api/hooks";
+import { isPending, useDeleteAttachment, useTask } from "@/lib/api/hooks";
 import {
   type Label,
   type Member,
@@ -35,13 +27,14 @@ import {
   type Task,
   type UpdateTaskInput,
 } from "@/lib/api/types";
-import { cn } from "@/lib/utils";
-import { LabelTag } from "./label-tag";
+import {
+  AttachmentThumb,
+  LocalThumb,
+  ThumbRow,
+  useTaskImages,
+} from "./attachments";
 import { Markdown } from "./markdown";
-
-// a value is a soft pill that lights on hover, never a table cell
-const trigger =
-  "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[0.8125rem] hover:bg-foreground/6 data-popup-open:bg-foreground/8 disabled:opacity-100 disabled:hover:bg-transparent";
+import { Field, LabelsMenu, PickMenu } from "./task-fields";
 
 /** Local draft that follows the server value until the user is editing. */
 function useDraft(value: string) {
@@ -60,69 +53,6 @@ function useDraft(value: string) {
       editing.current = false;
     },
   };
-}
-
-function Field({
-  label,
-  icon,
-  children,
-}: {
-  label: string;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[7rem_1fr] items-center gap-1">
-      <span className="text-muted-foreground flex items-center gap-2 px-2 text-[0.8125rem] [&_svg]:size-3.5">
-        {icon}
-        {label}
-      </span>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
-
-function PickMenu<T extends string>({
-  value,
-  options,
-  onChange,
-  disabled,
-  label,
-}: {
-  value: T;
-  options: { value: T; label: string; icon?: ReactNode }[];
-  onChange: (value: T) => void;
-  disabled: boolean;
-  label: string;
-}) {
-  const current = options.find((o) => o.value === value);
-  return (
-    <Menu>
-      <MenuTrigger
-        className={trigger}
-        disabled={disabled}
-        aria-label={`${label}: ${current?.label ?? ""}`}
-      >
-        {current?.icon}
-        <span className="truncate">{current?.label}</span>
-      </MenuTrigger>
-      <MenuPopup align="start" className="min-w-48">
-        <MenuRadioGroup
-          value={value}
-          onValueChange={(next) => onChange(next as T)}
-        >
-          {options.map((o) => (
-            <MenuRadioItem key={o.value} value={o.value}>
-              <span className="flex items-center gap-2">
-                {o.icon}
-                {o.label}
-              </span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
-  );
 }
 
 export function TaskPanel({
@@ -158,6 +88,9 @@ export function TaskPanel({
   const loaded = text !== undefined;
   const description = useDraft(text ?? "");
   const [preview, setPreview] = useState(!!text);
+  const images = useTaskImages(task.id);
+  const removeImage = useDeleteAttachment(task.id);
+  const stored = detail.data?.attachments ?? [];
 
   // A keyboard open lands focus in the panel so Esc and Tab work from there
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on open
@@ -190,6 +123,7 @@ export function TaskPanel({
       data-instant={instant || undefined}
       data-exiting={exiting || undefined}
       className="panel task-panel absolute top-2 right-2 bottom-2 z-20 flex w-[min(30rem,calc(100%-1rem))] flex-col overflow-hidden rounded-2xl border outline-none"
+      {...(canEdit && !pending ? images.region : {})}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
@@ -328,46 +262,12 @@ export function TaskPanel({
             />
           </Field>
           <Field label={t.components.board.panel.labels} icon={<Tag />}>
-            <Menu>
-              <MenuTrigger
-                className={cn(trigger, "flex-wrap gap-1 py-1")}
-                disabled={!canEdit}
-                aria-label={t.components.board.panel.labels}
-              >
-                {task.labelIds.length === 0 ? (
-                  <span className="text-muted-foreground">
-                    {t.components.board.panel.noLabels}
-                  </span>
-                ) : (
-                  labels
-                    .filter((l) => task.labelIds.includes(l.id))
-                    .map((l) => <LabelTag key={l.id} label={l} />)
-                )}
-              </MenuTrigger>
-              <MenuPopup align="start" className="min-w-48">
-                {labels.map((l) => (
-                  <MenuCheckboxItem
-                    key={l.id}
-                    checked={task.labelIds.includes(l.id)}
-                    closeOnClick={false}
-                    onCheckedChange={(checked) =>
-                      onUpdate({
-                        labelIds: checked
-                          ? [...task.labelIds, l.id]
-                          : task.labelIds.filter((id) => id !== l.id),
-                      })
-                    }
-                  >
-                    <span
-                      className="size-2 rounded-full"
-                      style={{ background: `var(--label-${l.color})` }}
-                      aria-hidden
-                    />
-                    {l.name}
-                  </MenuCheckboxItem>
-                ))}
-              </MenuPopup>
-            </Menu>
+            <LabelsMenu
+              labels={labels}
+              value={task.labelIds}
+              disabled={!canEdit}
+              onChange={(labelIds) => onUpdate({ labelIds })}
+            />
           </Field>
         </section>
 
@@ -444,6 +344,51 @@ export function TaskPanel({
             />
           )}
         </div>
+
+        {(stored.length > 0 ||
+          images.pending.length > 0 ||
+          (canEdit && !pending)) && (
+          <section
+            aria-label={t.components.board.attachments.title}
+            className="flex flex-col gap-2 px-2 pt-6"
+          >
+            <h3 className="text-[0.8125rem] font-medium">
+              {t.components.board.attachments.title}
+            </h3>
+            <ThumbRow
+              over={images.over}
+              onAdd={canEdit && !pending ? images.pick : undefined}
+              hint={t.components.board.attachments.hint}
+            >
+              {stored.map((a) => (
+                <AttachmentThumb
+                  key={a.id}
+                  attachment={a}
+                  onRemove={
+                    canEdit ? () => removeImage.mutate(a.id) : undefined
+                  }
+                />
+              ))}
+              {images.pending.map((p) => (
+                <LocalThumb
+                  key={p.key}
+                  file={p.file}
+                  state={p.state}
+                  onRetry={() => images.retry(p)}
+                  onRemove={() => images.dismiss(p.key)}
+                />
+              ))}
+            </ThumbRow>
+            {images.input}
+            {images.rejected.length > 0 && (
+              <ul role="alert" className="text-destructive-foreground text-xs">
+                {images.rejected.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         <p className="text-muted-foreground px-2 pt-6 text-[0.75rem]">
           {t.components.board.panel.created}{" "}

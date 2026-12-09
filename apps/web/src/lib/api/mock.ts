@@ -9,6 +9,9 @@ import { can } from "./permissions";
 import { createSeed, type DbState, type StoredTask } from "./seed";
 import {
   type AccessToken,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_TYPES,
+  type Attachment,
   type CreateAccessTokenInput,
   type CreatedAccessToken,
   type CreateInviteInput,
@@ -136,6 +139,8 @@ export class MockApi implements ApiClient, DemoControls {
   private now: () => Date;
   private newId: () => string;
   private failures = new Set<string>();
+  /** Images live in memory only: localStorage could not hold them (ADR 0024) */
+  private files = new Map<string, { meta: Attachment; blob: Blob }>();
 
   constructor(options: MockApiOptions = {}) {
     this.persistence = options.persistence ?? new MemoryPersistence();
@@ -235,7 +240,7 @@ export class MockApi implements ApiClient, DemoControls {
   private detail(
     db: DbState,
     { deletedAt: _, ...task }: StoredTask,
-  ): TaskDetail {
+  ): Omit<TaskDetail, "attachments"> {
     const hidden = new Set(
       db.labels.filter((l) => l.deletedAt).map((l) => l.id),
     );
@@ -343,9 +348,56 @@ export class MockApi implements ApiClient, DemoControls {
   }
 
   getTask(taskId: string) {
-    return this.read("getTask", (db) =>
-      this.detail(db, this.taskOrThrow(db, taskId)),
-    );
+    return this.read("getTask", (db) => ({
+      ...this.detail(db, this.taskOrThrow(db, taskId)),
+      attachments: [...this.files.values()]
+        .map((f) => f.meta)
+        .filter((a) => a.taskId === taskId),
+    }));
+  }
+
+  uploadAttachment(taskId: string, file: File) {
+    return this.write("uploadAttachment", (db) => {
+      const task = this.taskOrThrow(db, taskId);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      if (file.size > ATTACHMENT_MAX_BYTES)
+        throw new ApiError(413, "too_large", "Images can be up to 5 MB");
+      if (!(ATTACHMENT_TYPES as readonly string[]).includes(file.type))
+        throw new ApiError(
+          422,
+          "invalid",
+          "Only PNG, JPEG, WebP and GIF images",
+        );
+      const meta: Attachment = {
+        id: `a_${this.newId()}`,
+        taskId,
+        name: file.name || "image",
+        contentType: file.type,
+        size: file.size,
+        createdAt: this.now().toISOString(),
+      };
+      this.files.set(meta.id, { meta, blob: file });
+      return { value: meta, events: [] };
+    });
+  }
+
+  getAttachment(attachmentId: string) {
+    return this.read("getAttachment", () => {
+      const file = this.files.get(attachmentId);
+      if (!file) throw new ApiError(404, "not_found", "Attachment not found");
+      return file.blob;
+    });
+  }
+
+  deleteAttachment(attachmentId: string) {
+    return this.write("deleteAttachment", (db) => {
+      const file = this.files.get(attachmentId);
+      if (!file) throw new ApiError(404, "not_found", "Attachment not found");
+      const task = this.taskOrThrow(db, file.meta.taskId);
+      this.requireRole(db, this.workspaceOfTask(db, task), can.editTasks);
+      this.files.delete(attachmentId);
+      return { value: undefined, events: [] };
+    });
   }
 
   listMembers(workspaceId: string) {

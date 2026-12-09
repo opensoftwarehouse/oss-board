@@ -95,6 +95,18 @@ export function useLabelTasks(labelId: string | undefined) {
   });
 }
 
+/** An image's bytes, fetched with the session's token (ADR 0024). */
+export function useAttachment(attachmentId: string | undefined) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: keys.attachment(attachmentId ?? ""),
+    queryFn: () => api.getAttachment(attachmentId as string),
+    enabled: !!attachmentId,
+    // an id never changes its bytes
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
 export function useTasks(projectId: string | undefined) {
   const { api } = useServices();
   return useQuery({
@@ -504,6 +516,41 @@ export function useDeleteLabel(workspaceId: string) {
         upsertLabel(list, label),
       );
       fail(t.lib.toast.labelDeleteFailed);
+    },
+  });
+}
+
+/** Uploads one image; the task's detail refetches to list it. Callers report failures. */
+export function useUploadAttachment() {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  return useMutation({
+    mutationFn: ({ taskId, file }: { taskId: string; file: File }) =>
+      api.uploadAttachment(taskId, file),
+    onSuccess: (_saved, { taskId }) =>
+      qc.invalidateQueries({ queryKey: keys.task(taskId) }),
+  });
+}
+
+export function useDeleteAttachment(taskId: string) {
+  const qc = useQueryClient();
+  const { api } = useServices();
+  const t = useT();
+  return useMutation({
+    mutationFn: (attachmentId: string) => api.deleteAttachment(attachmentId),
+    onMutate: async (attachmentId) => {
+      await qc.cancelQueries({ queryKey: keys.task(taskId) });
+      const before = qc.getQueryData<TaskDetail>(keys.task(taskId));
+      if (before)
+        qc.setQueryData<TaskDetail>(keys.task(taskId), {
+          ...before,
+          attachments: before.attachments.filter((a) => a.id !== attachmentId),
+        });
+      return { before };
+    },
+    onError: (_error, _id, ctx) => {
+      if (ctx?.before) qc.setQueryData(keys.task(taskId), ctx.before);
+      fail(t.lib.toast.attachmentDeleteFailed);
     },
   });
 }

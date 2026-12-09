@@ -19,6 +19,8 @@ export const keys = {
   /** Not under "labels": that key holds the list itself */
   labelUsage: (workspaceId: string) => ["labelUsage", workspaceId] as const,
   labelTasks: (labelId: string) => ["labelTasks", labelId] as const,
+  /** An image's bytes; an id never changes them */
+  attachment: (attachmentId: string) => ["attachment", attachmentId] as const,
   tasks: (projectId: string) => ["tasks", projectId] as const,
   /** One task with its description; not under "tasks", which holds lists */
   task: (taskId: string) => ["task", taskId] as const,

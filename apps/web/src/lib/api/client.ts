@@ -1,5 +1,6 @@
 import type {
   AccessToken,
+  Attachment,
   CreateAccessTokenInput,
   CreatedAccessToken,
   CreateInviteInput,
@@ -63,6 +64,13 @@ export interface ApiClient {
   listLabelUsage(workspaceId: string): Promise<Record<string, number>>;
   /** GET /labels/:id/tasks: the live tasks carrying it, most recently changed first */
   listLabelTasks(labelId: string): Promise<Task[]>;
+
+  /** POST /tasks/:id/attachments?name=…, the image as the raw body */
+  uploadAttachment(taskId: string, file: File): Promise<Attachment>;
+  /** GET /attachments/:id: the image bytes */
+  getAttachment(attachmentId: string): Promise<Blob>;
+  /** DELETE /attachments/:id */
+  deleteAttachment(attachmentId: string): Promise<void>;
 
   /** GET /projects/:id/tasks, ordered by rank within each status, without descriptions */
   listTasks(projectId: string): Promise<Task[]>;
