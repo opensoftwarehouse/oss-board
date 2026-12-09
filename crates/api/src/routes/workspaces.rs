@@ -51,6 +51,11 @@ async fn list(
     Ok(Json(rows))
 }
 
+/// Top-level web routes that sit beside `/[workspace]` (apps/web/src/app). A
+/// workspace with one of these slugs would be shadowed by the page and never
+/// open. Answered as `taken`, the same as a slug someone already has.
+const RESERVED_SLUGS: &[&str] = &["api", "invite", "login", "new", "start"];
+
 #[derive(Deserialize)]
 struct NewWorkspace {
     name: String,
@@ -85,6 +90,9 @@ async fn create(
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
     if !slug_ok {
         return Err(ApiError::invalid("Use lowercase letters, digits, -"));
+    }
+    if RESERVED_SLUGS.contains(&input.slug.as_str()) {
+        return Err(ApiError::conflict("taken", "That URL is taken"));
     }
     let mut tx = s.db.begin().await?;
     let workspace: Workspace = sqlx::query_as(

@@ -116,6 +116,24 @@ async fn the_creator_owns_the_workspace_and_slugs_are_unique(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn slugs_that_name_app_routes_are_taken(db: PgPool) {
+    // /new, /start, /invite… are pages; a workspace with that slug could never be opened
+    let app = app(&db).await;
+    for slug in ["new", "start", "invite", "login", "api"] {
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/workspaces",
+            Some(&who("di0rio")),
+            Some(json!({ "name": "x", "slug": slug })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{slug}");
+        assert_eq!(body["code"], "taken", "{slug}");
+    }
+}
+
+#[sqlx::test]
 async fn the_allowlist_decides_who_creates_workspaces(db: PgPool) {
     let app = state_with(db, jwks_server().await, Some(vec!["di0rio"]));
     let body = json!({ "name": "x", "slug": "x" });

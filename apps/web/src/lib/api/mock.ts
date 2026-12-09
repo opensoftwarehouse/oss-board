@@ -43,6 +43,9 @@ const EDITABLE = [
   "assigneeId",
 ] as const satisfies (keyof UpdateTaskInput)[];
 
+/** Top-level app routes; mirrors RESERVED_SLUGS in crates/api/src/routes/workspaces.rs. */
+const RESERVED_SLUGS = ["api", "invite", "login", "new", "start"];
+
 const isWhole = (n: number, min: number, max: number) =>
   Number.isInteger(n) && n >= min && n <= max;
 
@@ -325,7 +328,10 @@ export class MockApi implements ApiClient, DemoControls {
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.slug)) {
         throw new ApiError(422, "invalid", "Use lowercase letters, digits, -");
       }
-      if (db.workspaces.some((w) => w.slug === input.slug)) {
+      if (
+        RESERVED_SLUGS.includes(input.slug) ||
+        db.workspaces.some((w) => w.slug === input.slug)
+      ) {
         throw new ApiError(409, "taken", "That URL is taken");
       }
       const stamp = this.now().toISOString();
