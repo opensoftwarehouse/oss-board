@@ -17,6 +17,7 @@ export function BoardColumn({
   onCompose,
   onCloseComposer,
   onCreate,
+  onPick,
   children,
 }: {
   status: Status;
@@ -26,6 +27,8 @@ export function BoardColumn({
   onCompose: () => void;
   onCloseComposer: () => void;
   onCreate: (title: string) => void;
+  /** A press on the column itself, not on one of its cards */
+  onPick: () => void;
   children: ReactNode;
 }) {
   const t = useT();
@@ -44,6 +47,9 @@ export function BoardColumn({
       className="rounded-lane bg-foreground/[0.03] flex min-h-0 min-w-0 flex-col"
       aria-label={name}
       data-column={status}
+      onPointerDown={(e) => {
+        if (!(e.target as Element).closest("[data-task-card]")) onPick();
+      }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 px-3">
         <StatusIcon status={status} />

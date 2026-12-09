@@ -194,6 +194,8 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   const columns = useMemo(() => groupByStatus(tasks), [tasks]);
   const [composer, setComposer] = useState<Status | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  // The column pressed last: C creates there when no card has focus
+  const pickedColumn = useRef<Status | null>(null);
   // How the live drag started; the board's data-drag-input lets CSS skip the
   // lift for keyboard drags, and a key pressed mid-drag does not change it
   const [dragInput, setDragInput] = useState<"pointer" | "keyboard" | null>(
@@ -318,7 +320,9 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         case "newTask":
           if (!s.canEdit) return;
           e.preventDefault();
-          setComposer(s.focusedTask?.status ?? "backlog");
+          setComposer(
+            s.focusedTask?.status ?? pickedColumn.current ?? "backlog",
+          );
           return;
         case "escape":
           if (s.composer) setComposer(null);
@@ -606,6 +610,11 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
                 onCompose={() => setComposer(status)}
                 onCloseComposer={() => setComposer(null)}
                 onCreate={createIn(status)}
+                onPick={() => {
+                  // a card focused earlier no longer says where the person is
+                  setFocusedId(null);
+                  pickedColumn.current = status;
+                }}
               >
                 {view(status).map((task, index) => (
                   <TaskCard
