@@ -2,6 +2,7 @@
 
 import {
   ChevronsUpDown,
+  CircleUser,
   LogOut,
   Plus,
   Search,
@@ -53,7 +54,9 @@ import type { Locale } from "@/i18n/generated";
 import { useT } from "@/i18n/use-t";
 import { useMe, useMembers, useProjects, useWorkspaces } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
+import { authClient } from "@/lib/auth-client";
 import { resolveShortcut } from "@/lib/board/shortcuts";
+import { DATA_SOURCE } from "@/lib/data-source";
 import { whenIdle } from "@/lib/idle";
 import { useRealtimeSync } from "@/lib/realtime/sync";
 import { topics } from "@/lib/realtime/types";
@@ -348,10 +351,26 @@ export function AppShell({
                   <ChevronsUpDown className="text-muted-foreground size-3.5" />
                 </MenuTrigger>
                 <MenuPopup align="start" side="top" className="min-w-56">
-                  <MenuItem render={<Link href="/login" />}>
-                    <LogOut />
-                    {t.components.shell.signOut}
+                  <MenuItem
+                    render={
+                      <Link href={`/${workspaceSlug}/settings/account`} />
+                    }
+                  >
+                    <CircleUser />
+                    {t.components.shell.account}
                   </MenuItem>
+                  {DATA_SOURCE === "api" ? (
+                    <MenuItem onClick={signOut}>
+                      <LogOut />
+                      {t.components.shell.signOut}
+                    </MenuItem>
+                  ) : (
+                    // the demo has no session: leaving is just going back
+                    <MenuItem render={<Link href="/login" />}>
+                      <LogOut />
+                      {t.components.shell.signOut}
+                    </MenuItem>
+                  )}
                 </MenuPopup>
               </DropdownMenu>
             </SidebarMenuItem>
@@ -391,6 +410,12 @@ export function AppShell({
       )}
     </SidebarProvider>
   );
+}
+
+async function signOut() {
+  await authClient.signOut();
+  // a full load drops the query cache, so nothing of this session lingers
+  window.location.assign("/login");
 }
 
 function Fallback({

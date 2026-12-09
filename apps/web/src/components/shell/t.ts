@@ -6,6 +6,7 @@ export default {
   labels: { en: "Labels", pt: "Etiquetas" },
   switchWorkspace: { en: "Switch workspace", pt: "Trocar de workspace" },
   signOut: { en: "Sign out", pt: "Sair" },
+  account: { en: "Account", pt: "Conta" },
   openMenu: { en: "Open navigation", pt: "Abrir navegação" },
   navigation: { en: "Navigation", pt: "Navegação" },
   toggleSidebar: { en: "Toggle sidebar", pt: "Alternar barra lateral" },
