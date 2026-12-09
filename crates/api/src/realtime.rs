@@ -89,9 +89,16 @@ pub fn delivery(topic: &str, actor: &CurrentUser, origin: Origin, mut body: Valu
         body["agent"] = json!({ "name": agent.name, "color": agent.color, "owner": actor.handle });
     }
     Delivery {
-        origin: origin.client_id,
+        origin: origin.client_id.map(|tab| scoped_tab(&actor.id, &tab)),
         message: json!({ "type": "event", "topic": topic, "event": body }).to_string(),
     }
+}
+
+/// A tab id as the server uses it: under its user, so one person cannot pass
+/// for another person's tab (whose id they can see in presence) to silence
+/// that tab's events or receive its WebRTC signals.
+pub fn scoped_tab(user: &str, tab: &str) -> String {
+    format!("{user}:{tab}")
 }
 
 /// Publishes the event of a committed write to `topic` (ADR 0003). Call it

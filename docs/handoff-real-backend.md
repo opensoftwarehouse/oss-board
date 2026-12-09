@@ -54,7 +54,7 @@ revoke an access token, sign out. Nothing here has run against a real GitHub app
 - **Disk.** The Rust `target/` folder grows fast. Build with `CARGO_INCREMENTAL=0` and run
   `cargo clean` if space runs out.
 - **Tests need a database.** `cargo test` needs `DATABASE_URL`, which `crates/api/.env` sets, and
-  Postgres running.
+  Postgres running. Each test creates its own database, so `bun run test` caps the API suite at 8 threads; a bare `cargo test` on a machine with many cores can fail with `PoolTimedOut`.
 - **Port 3000** may be taken by another local dev server. Next picks the next free port, and the
   GitHub callback URL must match the port in use.
 - **JWKS.** The API fetches the JWKS over plain HTTP only (reqwest without TLS). That works because

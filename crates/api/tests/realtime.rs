@@ -68,10 +68,20 @@ async fn send(socket: &mut Socket, value: Value) {
         .unwrap();
 }
 
-/// The next text message, or None if nothing arrives in time.
+/// The next text message, or None if nothing arrives in time. Generous: the
+/// whole suite runs in parallel against one database.
 async fn next(socket: &mut Socket) -> Option<Value> {
+    within(socket, Duration::from_secs(3)).await
+}
+
+/// Nothing arrives for a while: for checks that something was not sent.
+async fn silent(socket: &mut Socket) -> bool {
+    within(socket, Duration::from_millis(400)).await.is_none()
+}
+
+async fn within(socket: &mut Socket, wait: Duration) -> Option<Value> {
     loop {
-        let message = tokio::time::timeout(Duration::from_millis(500), socket.next())
+        let message = tokio::time::timeout(wait, socket.next())
             .await
             .ok()??
             .ok()?;
@@ -93,7 +103,8 @@ async fn signed_in(w: &World, token: &str, client_id: &str) -> Socket {
         json!({ "type": "auth", "token": token, "clientId": client_id }),
     )
     .await;
-    assert_eq!(next(&mut socket).await, Some(json!({ "type": "ready" })));
+    let ready = next(&mut socket).await.expect("ready");
+    assert_eq!(ready["type"], "ready");
     socket
 }
 
@@ -219,7 +230,7 @@ async fn delivers_task_writes_to_other_tabs_but_not_the_writer(db: PgPool) {
     assert_eq!(deleted["version"], 4);
 
     // the writer's own tab saw none of its writes, only the script's
-    assert_eq!(next(&mut writer).await, None);
+    assert!(silent(&mut writer).await);
 }
 
 #[sqlx::test]
@@ -463,9 +474,10 @@ async fn presence_reaches_the_board_s_other_tabs_as_the_server_names_them(db: Pg
     assert_eq!(seen["state"], pointer);
     // who it is comes from the server, whatever the state claims
     assert_eq!(seen["from"]["handle"], "di0rio");
-    assert_eq!(seen["from"]["clientId"], "tab-a");
+    // tab ids live under their user, so nobody can pass for another's tab
+    assert_eq!(seen["from"]["clientId"], "u_di0rio:tab-a");
     // never echoed to the tab that moved
-    assert_eq!(next(&mut mine).await, None);
+    assert!(silent(&mut mine).await);
 
     // leaving the board tells the others
     send(
@@ -474,7 +486,7 @@ async fn presence_reaches_the_board_s_other_tabs_as_the_server_names_them(db: Pg
     )
     .await;
     let left = next(&mut mine).await.expect("left");
-    assert_eq!(left["from"]["clientId"], "tab-b");
+    assert_eq!(left["from"]["clientId"], "u_luan:tab-b");
     assert_eq!(left["state"], Value::Null);
 }
 
@@ -506,22 +518,22 @@ async fn presence_needs_the_board_and_signals_reach_one_tab(db: PgPool) {
     .await;
     send(
         &mut outsider,
-        json!({ "type": "signal", "to": "tab-b", "topic": topic, "data": {} }),
+        json!({ "type": "signal", "to": "u_luan:tab-b", "topic": topic, "data": {} }),
     )
     .await;
-    assert_eq!(next(&mut theirs).await, None);
+    assert!(silent(&mut theirs).await);
 
     let (mut mine, _) = listen(&w, &w.owner, "tab-a", &topic).await;
     let offer = json!({ "sdp": { "type": "offer", "sdp": "v=0" } });
     send(
         &mut mine,
-        json!({ "type": "signal", "to": "tab-b", "topic": topic, "data": offer }),
+        json!({ "type": "signal", "to": "u_luan:tab-b", "topic": topic, "data": offer }),
     )
     .await;
     let signal = next(&mut theirs).await.expect("signal");
     assert_eq!(signal["type"], "signal");
     assert_eq!(signal["data"], offer);
-    assert_eq!(signal["from"]["clientId"], "tab-a");
+    assert_eq!(signal["from"]["clientId"], "u_di0rio:tab-a");
 }
 
 #[sqlx::test]
@@ -550,4 +562,40 @@ async fn a_person_keeps_the_cursor_skin_they_pick(db: PgPool) {
     )
     .await;
     assert_eq!(status, 422);
+}
+
+#[sqlx::test]
+async fn nobody_can_silence_another_person_s_tab(db: PgPool) {
+    let w = world(db).await;
+    let luan = teammate(&w).await;
+    let topic = format!("project:{}", w.project);
+    let (mut victim, _) = listen(&w, &w.owner, "tab-a", &topic).await;
+    // Luan saw "tab-a" in presence and sends writes claiming to be that tab
+    call_with(
+        &w.app,
+        &[("x-client-id", "tab-a")],
+        "POST",
+        &format!("/projects/{}/tasks", w.project),
+        Some(&luan),
+        Some(json!({ "title": "Sneaky" })),
+    )
+    .await;
+    let created = next(&mut victim).await.expect("the victim still sees it");
+    assert_eq!(created["event"]["task"]["title"], "Sneaky");
+}
+
+#[sqlx::test]
+async fn an_oversized_pointer_is_not_relayed(db: PgPool) {
+    let w = world(db).await;
+    let luan = teammate(&w).await;
+    let topic = format!("project:{}", w.project);
+    let (mut mine, _) = listen(&w, &w.owner, "tab-a", &topic).await;
+    let (mut theirs, _) = listen(&w, &luan, "tab-b", &topic).await;
+    let big = json!({ "fx": 0, "fy": 0, "seq": 1, "junk": "x".repeat(2000) });
+    send(
+        &mut mine,
+        json!({ "type": "presence", "topic": topic, "state": big }),
+    )
+    .await;
+    assert!(silent(&mut theirs).await);
 }

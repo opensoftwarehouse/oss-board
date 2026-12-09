@@ -53,7 +53,7 @@ use crate::{
     access::{any_member, require},
     auth::{CurrentUser, authenticate},
     error::ApiError,
-    realtime::{Delivery, project_topic, workspace_topic},
+    realtime::{Delivery, project_topic, scoped_tab, workspace_topic},
 };
 
 /// The whole sign-in step, token check included, must finish this soon, so
@@ -74,9 +74,18 @@ const PING_EVERY: Duration = Duration::from_secs(25);
 /// Nothing from the client for this long: the connection is dead (sleep, NAT).
 const SILENT_FOR: Duration = Duration::from_secs(60);
 const SESSION: Duration = Duration::from_secs(10 * 60);
-/// Presence and signal messages a socket may send per second; a pointer sends
-/// at most one per frame, throttled to ~30 by the client. Extras are dropped.
+/// Presence messages a socket may send per second; a pointer sends at most
+/// ~30, throttled by the client. Extras are dropped.
 const MAX_PRESENCE_PER_SECOND: u32 = 40;
+/// Signals get their own budget: ICE candidates must not be crowded out by a
+/// moving pointer, or a LAN link never forms.
+const MAX_SIGNALS_PER_SECOND: u32 = 40;
+/// A pointer is a few numbers and a skin; anything bigger is not one.
+const MAX_POINTER_BYTES: usize = 512;
+/// An SDP offer with its candidates fits easily.
+const MAX_SIGNAL_BYTES: usize = 8 * 1024;
+/// A scoped tab id: a user id, a colon and the tab's own id.
+const MAX_PEER_ID: usize = 256;
 
 /// Close codes. 4000–4999 belong to applications; the client reconnects
 /// after any of them, with a fresh token after 4401.
@@ -226,18 +235,27 @@ impl Drop for Leaver {
 
 /// A fixed one-second window: cheap, and enough to stop a flood.
 struct Budget {
+    limit: u32,
     window: Instant,
     used: u32,
 }
 
 impl Budget {
+    fn new(limit: u32) -> Self {
+        Budget {
+            limit,
+            window: Instant::now(),
+            used: 0,
+        }
+    }
+
     fn take(&mut self) -> bool {
         if self.window.elapsed() >= Duration::from_secs(1) {
             self.window = Instant::now();
             self.used = 0;
         }
         self.used += 1;
-        self.used <= MAX_PRESENCE_PER_SECOND
+        self.used <= self.limit
     }
 }
 
@@ -249,7 +267,14 @@ async fn serve(mut socket: WebSocket, state: AppState) {
             Ok(Err(reason)) => return close(socket, CLOSE_UNAUTHORIZED, reason).await,
             Err(_) => return close(socket, CLOSE_UNAUTHORIZED, "auth timeout").await,
         };
-    if !send(&mut socket, json!({ "type": "ready" })).await {
+    let client_id = client_id.map(|tab| scoped_tab(&user.id, &tab));
+    // the client learns the id peers address it by
+    if !send(
+        &mut socket,
+        json!({ "type": "ready", "clientId": client_id }),
+    )
+    .await
+    {
         return;
     }
 
@@ -269,10 +294,8 @@ async fn serve(mut socket: WebSocket, state: AppState) {
         client_id: client_id.clone(),
         boards: Default::default(),
     };
-    let mut budget = Budget {
-        window: Instant::now(),
-        used: 0,
-    };
+    let mut pointers = Budget::new(MAX_PRESENCE_PER_SECOND);
+    let mut signals = Budget::new(MAX_SIGNALS_PER_SECOND);
     // WebRTC offers and answers addressed to this tab; only a tab with an id can get them
     if let Some(id) = &client_id {
         let key = signal_topic(id);
@@ -348,7 +371,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                     Some(ClientMessage::Presence { topic, state: pointer }) => {
                         // only on a board this socket was let into, and never stored
                         let Some(key) = canonical(&topic).filter(|k| leaver.boards.contains(k)) else { continue };
-                        if !budget.take() {
+                        if pointer.to_string().len() > MAX_POINTER_BYTES || !pointers.take() {
                             continue;
                         }
                         let message = json!({ "type": "presence", "topic": key, "from": from, "state": pointer });
@@ -361,7 +384,8 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                         // a peer is found through presence on a shared board, so the
                         // sender must be on that board too; the receiver checks `from`
                         let Some(key) = canonical(&topic).filter(|k| leaver.boards.contains(k)) else { continue };
-                        if to.is_empty() || to.len() > MAX_CLIENT_ID || !budget.take() {
+                        let fits = data.to_string().len() <= MAX_SIGNAL_BYTES;
+                        if to.is_empty() || to.len() > MAX_PEER_ID || !fits || !signals.take() {
                             continue;
                         }
                         let message = json!({ "type": "signal", "topic": key, "from": from, "data": data });

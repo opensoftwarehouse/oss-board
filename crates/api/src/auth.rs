@@ -179,28 +179,45 @@ pub async fn authenticate(
         return from_access_token(token, method, path, state).await;
     }
     let claims = state.auth.verify(token).await?;
-    let user = match upsert_user(&claims, state).await {
+    // the handle this request ends up with: GitHub's, or the placeholder
+    let mut handle = claims.handle.clone();
+    let user = match upsert_user(&claims, &handle, state).await {
         // GitHub handles move: someone renamed, and this user took the old
-        // login while a row here still holds it. Free it and try again; that
-        // row gets its new handle back when its owner next signs in. `~` is
-        // not allowed in a GitHub login, so the placeholder matches no invite.
+        // login while a row here still holds it. The newcomer wins and the
+        // old row gets a placeholder; `~` is not allowed in a GitHub login,
+        // so it matches no invite. A row that already lost the handle never
+        // takes it back: its token still says the old login until its owner
+        // signs in again (which refreshes it), and the two rows would swap
+        // the handle on every request.
         Err(e) if is_unique_violation(&e) => {
-            sqlx::query(
-                "UPDATE users SET handle = '~' || id, updated_at = now()
-                 WHERE lower(handle) = lower($1) AND id <> $2",
+            let (lost,): (bool,) = sqlx::query_as(
+                "SELECT coalesce((SELECT handle LIKE '~%' FROM users WHERE id = $1), false)",
             )
-            .bind(&claims.handle)
             .bind(&claims.sub)
-            .execute(&state.db)
+            .fetch_one(&state.db)
             .await?;
-            upsert_user(&claims, state).await?
+            if lost {
+                handle = format!("~{}", claims.sub);
+                upsert_user(&claims, &handle, state).await?
+            } else {
+                sqlx::query(
+                    "UPDATE users SET handle = '~' || id, updated_at = now()
+                     WHERE lower(handle) = lower($1) AND id <> $2",
+                )
+                .bind(&claims.handle)
+                .bind(&claims.sub)
+                .execute(&state.db)
+                .await?;
+                upsert_user(&claims, &handle, state).await?
+            }
         }
         other => other?,
     };
     Ok(user.unwrap_or(CurrentUser {
         id: claims.sub,
         name: claims.name,
-        handle: claims.handle,
+        // never the token's handle after a conflict: invites match on it
+        handle,
         avatar_url: claims.image,
         via_token: false,
     }))
@@ -210,6 +227,7 @@ pub async fn authenticate(
 /// changed, so a steady user costs one read; None means nothing changed.
 async fn upsert_user(
     claims: &Claims,
+    handle: &str,
     state: &AppState,
 ) -> Result<Option<CurrentUser>, sqlx::Error> {
     sqlx::query_as::<_, CurrentUser>(
@@ -223,7 +241,7 @@ async fn upsert_user(
     )
     .bind(&claims.sub)
     .bind(&claims.name)
-    .bind(&claims.handle)
+    .bind(handle)
     .bind(&claims.image)
     .fetch_optional(&state.db)
     .await

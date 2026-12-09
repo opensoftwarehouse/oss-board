@@ -30,3 +30,23 @@ async fn a_handle_held_by_a_stale_row_does_not_lock_its_new_owner_out(db: PgPool
     assert_eq!(status, StatusCode::OK, "{me}");
     assert_eq!(me["handle"], "a-renamed");
 }
+
+// The fix above made the two rows swap the handle on every request: the
+// stale row's token keeps the old login until its owner signs in again, so
+// it took the handle back, and the newcomer took it again. Each one saw its
+// handle flip between the login and a placeholder, and an invite for the
+// login could be accepted by whoever held it at that moment.
+#[sqlx::test]
+async fn a_row_that_lost_a_handle_does_not_take_it_back(db: PgPool) {
+    let app = state_with(db.clone(), jwks_server().await, None);
+    let stale = token_for("u_a", "x");
+    let newcomer = token_for("u_b", "x");
+    call(&app, "GET", "/me", Some(&stale), None).await;
+    for _ in 0..3 {
+        let (_, b) = call(&app, "GET", "/me", Some(&newcomer), None).await;
+        assert_eq!(b["handle"], "x");
+        let (status, a) = call(&app, "GET", "/me", Some(&stale), None).await;
+        assert_eq!(status, StatusCode::OK, "{a}");
+        assert_eq!(a["handle"], "~u_a");
+    }
+}
