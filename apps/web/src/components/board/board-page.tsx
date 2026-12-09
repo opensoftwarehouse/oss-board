@@ -475,25 +475,27 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
       : columns[status];
 
   // images wait for the task's real id, then upload one by one (ADR 0024)
-  const createTask = (input: CreateTaskInput, files: File[]) =>
-    create.mutate(input, {
-      onSuccess: async (saved) => {
-        let failed = 0;
-        for (const file of files) {
-          await upload
-            .mutateAsync({ taskId: saved.id, file })
-            .catch(() => failed++);
-        }
-        if (failed > 0)
-          toastManager.add({
-            type: "error",
-            title: t.lib.toast.attachmentsFailed,
-            description: t.lib.toast.attachmentsFailedHint({
-              id: saved.identifier,
-            }),
-          });
-      },
-    });
+  // a promise per call: mutate's own callbacks fire only for the latest call,
+  // so with "Create more" an earlier task's images would never upload
+  const createTask = async (input: CreateTaskInput, files: File[]) => {
+    // a failed create already says so in a toast (useCreateTask)
+    const saved = await create.mutateAsync(input).catch(() => null);
+    if (!saved) return;
+    let failed = 0;
+    for (const file of files) {
+      await upload
+        .mutateAsync({ taskId: saved.id, file })
+        .catch(() => failed++);
+    }
+    if (failed > 0)
+      toastManager.add({
+        type: "error",
+        title: t.lib.toast.attachmentsFailed,
+        description: t.lib.toast.attachmentsFailedHint({
+          id: saved.identifier,
+        }),
+      });
+  };
 
   const empty = tasks.length === 0;
   const labelById = new Map(labels.map((l) => [l.id, l]));

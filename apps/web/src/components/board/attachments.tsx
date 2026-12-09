@@ -275,18 +275,14 @@ export function useTaskImages(taskId: string) {
       ...list.filter((p) => p.key !== item.key),
       { ...item, state: "uploading" },
     ]);
-    upload.mutate(
-      { taskId, file: item.file },
-      {
-        onSuccess: () =>
-          setPending((list) => list.filter((p) => p.key !== item.key)),
-        onError: () =>
-          setPending((list) =>
-            list.map((p) =>
-              p.key === item.key ? { ...p, state: "failed" } : p,
-            ),
-          ),
-      },
+    // mutateAsync, not mutate's callbacks: those fire only for the latest
+    // call, and a paste of several images would leave all but one spinning
+    upload.mutateAsync({ taskId, file: item.file }).then(
+      () => setPending((list) => list.filter((p) => p.key !== item.key)),
+      () =>
+        setPending((list) =>
+          list.map((p) => (p.key === item.key ? { ...p, state: "failed" } : p)),
+        ),
     );
   };
 
