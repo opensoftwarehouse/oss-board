@@ -49,3 +49,8 @@ Rule for new fields: personal data or free text a user writes gets encrypted; an
 | **E2EE on everything** | Same costs on every field. Agents would see nothing. |
 | **Disk encryption only** | A leaked dump or backup is readable. |
 | **Postgres `pgcrypto`** | The key would travel with every query and can end up in the database's logs. Encrypting in the API keeps the key out of Postgres. |
+
+## Amendment · 2026-12-09: what Better Auth keeps
+
+Decided by Diório: keep nothing nobody uses. `apps/web/src/lib/auth-privacy.ts` clears GitHub's access, refresh and id tokens on every account write, and the IP address and user agent on every session write, through Better Auth's `databaseHooks`. `updateAccountOnSignIn` is off. IP tracking itself stays on, because Better Auth's rate limiter reads the IP in memory. Migration `0002_scrub_auth_secrets.sql` clears what earlier sign-ins stored. The email stays in Better Auth's `user` table, which requires it; the Rust tables never copy it.
+

@@ -5,6 +5,7 @@
 import { betterAuth } from "better-auth";
 import { jwt } from "better-auth/plugins";
 import { Pool } from "pg";
+import { privacyHooks } from "./auth-privacy";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
@@ -27,6 +28,11 @@ export const auth = betterAuth({
   // Without this a signed-in user could rename their githubLogin through
   // /update-user and accept a GitHub invite meant for someone else.
   disabledPaths: ["/update-user"],
+  account: {
+    // nothing to refresh: the tokens are never stored (auth-privacy.ts)
+    updateAccountOnSignIn: false,
+  },
+  databaseHooks: privacyHooks,
   plugins: [
     jwt({
       jwt: {

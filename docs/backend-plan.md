@@ -75,7 +75,7 @@ Not a phase of its own; it lands with the tables it protects.
 
 - Phase 0: the `crypto` module (AES-256-GCM, key ids, `DATA_KEYS`) with tests, and hashing for tokens.
 - Phase 1: encrypted columns for the private fields in ADR 0019, as `bytea`.
-- Phase 2: check what Better Auth stores (email, GitHub tokens, IP, user agent) and drop or encrypt it.
+- Phase 2, done: GitHub tokens, IP and user agent are never stored (`apps/web/src/lib/auth-privacy.ts`, ADR 0019 amendment); the email stays in Better Auth only.
 
 ## Later
 
