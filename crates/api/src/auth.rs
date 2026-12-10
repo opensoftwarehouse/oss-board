@@ -60,6 +60,10 @@ pub struct Verifier {
 
 const REFETCH_AFTER: Duration = Duration::from_secs(30);
 
+fn keys_unavailable() -> ApiError {
+    ApiError::unavailable("Sign-in keys are not available, try again shortly")
+}
+
 impl Verifier {
     pub fn new(config: AuthConfig) -> Self {
         Self {
@@ -104,15 +108,18 @@ impl Verifier {
         if let Some(key) = cached {
             return Ok(key);
         }
+        // 503, not 401: the web app signs people out on a 401, and a key it
+        // has just rotated in, or a JWKS that failed to load, is our problem
+        // to retry, not theirs. A made-up kid gets the same answer, harmlessly.
         if fetched.is_some_and(|at| at.elapsed() < REFETCH_AFTER) {
-            return Err(ApiError::unauthorized());
+            return Err(keys_unavailable());
         }
         *fetched = Some(Instant::now());
         let set: JwkSet = match self.fetch().await {
             Ok(set) => set,
             Err(e) => {
                 tracing::error!(error = %e, url = %self.config.jwks_url, "could not fetch the JWKS");
-                return Err(ApiError::unauthorized());
+                return Err(keys_unavailable());
             }
         };
         let mut keys = HashMap::new();

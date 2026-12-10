@@ -40,8 +40,11 @@ async fn expired_or_foreign_tokens_are_refused(db: PgPool) {
     }
 }
 
+// Was 401 until 2026-12-10: the web app answers a 401 by signing the person
+// out, so a JWKS outage or a cold start sent every user to /login. Now 503,
+// which the client treats as retryable.
 #[sqlx::test]
-async fn an_unreachable_jwks_refuses_instead_of_failing(db: PgPool) {
+async fn an_unreachable_jwks_is_unavailable_not_unauthorized(db: PgPool) {
     let (status, _) = call(
         &state(db),
         "GET",
@@ -50,5 +53,5 @@ async fn an_unreachable_jwks_refuses_instead_of_failing(db: PgPool) {
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
