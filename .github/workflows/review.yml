@@ -88,6 +88,14 @@ jobs:
           echo "::add-mask::$t"
           echo "PLAN_TOKEN=$t" >> "$GITHUB_ENV"
 
+      # The method always comes from the default branch, over whatever the PR has: a branch older than
+      # Bruinar has no .github/bruinar.md (the bot then gave up without a word), and a PR must not rewrite its own reviewer.
+      - name: Fetch the review method
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/bruinar.md" -H "Accept: application/vnd.github.raw" > .github/bruinar.md
+
       - uses: anthropics/claude-code-action@v1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }} # gh posts as the same author
@@ -96,7 +104,6 @@ jobs:
           github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           # Classifying inline comments needs an API key; the method already asks for checked findings.
           classify_inline_comments: "false"
-          show_full_output: "true" # temporary: debugging a silent App run
           prompt: |
             Review pull request #${{ env.PR }} of ${{ github.repository }}.
             Follow the method in .github/bruinar.md exactly.
