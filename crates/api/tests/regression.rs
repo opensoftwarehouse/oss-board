@@ -227,3 +227,106 @@ async fn texts_longer_than_their_cap_are_refused(db: PgPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// Creates a link invite for `role` and returns its token.
+async fn link(app: &api::AppState, owner: &str, ws: &str, role: &str) -> String {
+    let (_, invite) = call(
+        app,
+        "POST",
+        &format!("/workspaces/{ws}/invites"),
+        Some(owner),
+        Some(json!({ "kind": "link", "role": role })),
+    )
+    .await;
+    invite["token"].as_str().unwrap().to_owned()
+}
+
+// The same person accepting two invites to one workspace at once: both read
+// "not a member" outside the transaction, and the second insert failed as a
+// 500 on the unique key. Races, so it tries several people. Found in an audit
+// on 2026-12-10.
+#[sqlx::test]
+async fn two_invites_accepted_at_once_both_succeed(db: PgPool) {
+    let app = state_with(db, jwks_server().await, None);
+    let owner = token_for("u_owner", "owner");
+    let (ws, _) = workspace(&app, &owner).await;
+    for n in 0..10 {
+        let guest = token_for(&format!("u_guest{n}"), &format!("guest{n}"));
+        let (a, b) = (
+            link(&app, &owner, &ws, "member").await,
+            link(&app, &owner, &ws, "viewer").await,
+        );
+        let accepts = [a, b].map(|t| {
+            let path = format!("/invites/{t}/accept");
+            let (app, guest) = (app.clone(), guest.clone());
+            async move { call(&app, "POST", &path, Some(&guest), None).await.0 }
+        });
+        for status in join_all(accepts).await {
+            assert_eq!(status, StatusCode::OK);
+        }
+    }
+}
+
+// An admin's removal raced an owner's promotion of the same person: the
+// admin's check read "member" before the promotion committed, then deleted an
+// owner, which admins may never do. Races, so it tries several times. Found in
+// an audit on 2026-12-10.
+#[sqlx::test]
+async fn an_admin_never_removes_an_owner_mid_promotion(db: PgPool) {
+    let app = state_with(db, jwks_server().await, None);
+    let owner = token_for("u_owner", "owner");
+    let (ws, _) = workspace(&app, &owner).await;
+    let admin = token_for("u_admin", "admin");
+    let t = link(&app, &owner, &ws, "admin").await;
+    call(
+        &app,
+        "POST",
+        &format!("/invites/{t}/accept"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    for n in 0..20 {
+        let guest = token_for(&format!("u_p{n}"), &format!("p{n}"));
+        let t = link(&app, &owner, &ws, "member").await;
+        call(
+            &app,
+            "POST",
+            &format!("/invites/{t}/accept"),
+            Some(&guest),
+            None,
+        )
+        .await;
+        let (_, members) = call(
+            &app,
+            "GET",
+            &format!("/workspaces/{ws}/members"),
+            Some(&owner),
+            None,
+        )
+        .await;
+        let m = members
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["userId"] == format!("u_p{n}"))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let path = format!("/memberships/{m}");
+        let (promote, remove) = tokio::join!(
+            call(
+                &app,
+                "PATCH",
+                &path,
+                Some(&owner),
+                Some(json!({ "role": "owner" }))
+            ),
+            call(&app, "DELETE", &path, Some(&admin), None),
+        );
+        assert!(
+            !(promote.0 == StatusCode::OK && remove.0 == StatusCode::NO_CONTENT),
+            "round {n}: promoted to owner, then removed by an admin"
+        );
+    }
+}

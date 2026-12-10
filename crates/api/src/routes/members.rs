@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    access::{Role, any_member, hash_secret, id, new_secret, require, role_in},
+    access::{Role, any_member, hash_secret, id, new_secret, require},
     auth::CurrentUser,
     crypto::Keyring,
     error::ApiError,
@@ -101,15 +101,59 @@ async fn list(
     Ok(Json(rows.into_iter().map(Member::from).collect()))
 }
 
-/// The membership's workspace and role, for the checks below.
-async fn membership(s: &AppState, membership: Uuid) -> Result<(Uuid, Role), ApiError> {
-    let row: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT workspace_id, role FROM memberships WHERE id = $1")
-            .bind(membership)
-            .fetch_optional(&s.db)
-            .await?;
-    let (ws, role) = row.ok_or_else(|| ApiError::not_found("Member not found"))?;
-    Ok((ws, Role::parse(&role).unwrap_or(Role::Viewer)))
+/// The membership's workspace, for the permission guard.
+async fn membership_workspace(s: &AppState, membership: Uuid) -> Result<Uuid, ApiError> {
+    let row: Option<(Uuid,)> = sqlx::query_as("SELECT workspace_id FROM memberships WHERE id = $1")
+        .bind(membership)
+        .fetch_optional(&s.db)
+        .await?;
+    row.map(|(ws,)| ws)
+        .ok_or_else(|| ApiError::not_found("Member not found"))
+}
+
+/// What `lock_for_change` read, as it is now.
+struct Locked {
+    /// the acting person's role; they may have been demoted meanwhile
+    actor: Role,
+    target: Role,
+    owners: usize,
+}
+
+/// Locks the membership, the acting person's and every owner's of `ws`, and
+/// reads their roles as they are now. Read before the write, a role could
+/// change in between: an admin's demotion racing an owner's promotion demoted
+/// an owner and could leave a workspace with none, and an admin demoted
+/// meanwhile still acted as one. One statement in id order, so two of these
+/// never wait on each other.
+async fn lock_for_change(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ws: Uuid,
+    membership: Uuid,
+    actor: &str,
+) -> Result<Locked, ApiError> {
+    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT id, user_id, role FROM memberships
+          WHERE workspace_id = $1 AND (id = $2 OR user_id = $3 OR role = 'owner')
+          ORDER BY id FOR UPDATE",
+    )
+    .bind(ws)
+    .bind(membership)
+    .bind(actor)
+    .fetch_all(&mut **tx)
+    .await?;
+    let role_of =
+        |found: Option<&(Uuid, String, String)>| found.and_then(|(_, _, r)| Role::parse(r));
+    let target = role_of(rows.iter().find(|(id, _, _)| *id == membership))
+        .ok_or_else(|| ApiError::not_found("Member not found"))?;
+    let actor = role_of(rows.iter().find(|(_, user, _)| user == actor))
+        .filter(|r| r.manage_members())
+        .ok_or_else(|| ApiError::forbidden("Your role cannot manage members"))?;
+    let owners = rows.iter().filter(|(_, _, r)| r == "owner").count();
+    Ok(Locked {
+        actor,
+        target,
+        owners,
+    })
 }
 
 #[derive(Deserialize)]
@@ -125,9 +169,15 @@ async fn set_role(
     Json(input): Json<SetRole>,
 ) -> Result<Json<Member>, ApiError> {
     let m = id(&m)?;
-    let (ws, target) = membership(&s, m).await?;
-    let actor = require(&s.db, ws, &user.id, Role::manage_members).await?;
+    let ws = membership_workspace(&s, m).await?;
+    require(&s.db, ws, &user.id, Role::manage_members).await?;
     let role = Role::parse(&input.role).ok_or_else(|| ApiError::invalid("Unknown role"))?;
+    let mut tx = s.db.begin().await?;
+    let Locked {
+        actor,
+        target,
+        owners,
+    } = lock_for_change(&mut tx, ws, m, &user.id).await?;
     if !actor.can_change(target) || !actor.can_assign(role) {
         return Err(ApiError::forbidden(format!(
             "Role {} cannot assign {}",
@@ -135,21 +185,11 @@ async fn set_role(
             role.as_str()
         )));
     }
-    let mut tx = s.db.begin().await?;
-    if target == Role::Owner && role != Role::Owner {
-        // locks the owners so two demotions at once cannot leave none
-        let owners: Vec<(Uuid,)> = sqlx::query_as(
-            "SELECT id FROM memberships WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE",
-        )
-        .bind(ws)
-        .fetch_all(&mut *tx)
-        .await?;
-        if owners.len() < 2 {
-            return Err(ApiError::conflict(
-                "last_owner",
-                "A workspace needs an owner",
-            ));
-        }
+    if target == Role::Owner && role != Role::Owner && owners < 2 {
+        return Err(ApiError::conflict(
+            "last_owner",
+            "A workspace needs an owner",
+        ));
     }
     sqlx::query("UPDATE memberships SET role = $2 WHERE id = $1")
         .bind(m)
@@ -175,8 +215,10 @@ async fn remove(
     Path(m): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let m = id(&m)?;
-    let (ws, target) = membership(&s, m).await?;
-    let actor = require(&s.db, ws, &user.id, Role::manage_members).await?;
+    let ws = membership_workspace(&s, m).await?;
+    require(&s.db, ws, &user.id, Role::manage_members).await?;
+    let mut tx = s.db.begin().await?;
+    let Locked { actor, target, .. } = lock_for_change(&mut tx, ws, m, &user.id).await?;
     if !actor.can_change(target) {
         return Err(ApiError::forbidden(format!(
             "Role {} cannot remove {}",
@@ -189,10 +231,11 @@ async fn remove(
     }
     let removed = sqlx::query("DELETE FROM memberships WHERE id = $1")
         .bind(m)
-        .execute(&s.db)
+        .execute(&mut *tx)
         .await?
         .rows_affected()
         > 0;
+    tx.commit().await?;
     if removed {
         let body = json!({ "type": "member.removed", "membershipId": m, "workspaceId": ws });
         announce(&s, &workspace_topic(ws), &user, origin, body);
@@ -460,17 +503,21 @@ async fn accept(
     {
         return Err(ApiError::forbidden("This invite is for someone else"));
     }
-    let joins = role_in(&s.db, ws, &user.id).await?.is_none();
-    let mut uses = uses;
-    if joins {
-        sqlx::query("INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, $3)")
-            .bind(ws)
-            .bind(&user.id)
-            .bind(&role)
-            .execute(&mut *tx)
-            .await?;
-        uses += 1;
-    }
+    // inside the transaction, not a read before it: two invites to one
+    // workspace accepted at once both saw "not a member" and the second
+    // insert failed as a 500 on the unique key
+    let joins = sqlx::query(
+        "INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, user_id) DO NOTHING",
+    )
+    .bind(ws)
+    .bind(&user.id)
+    .bind(&role)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    let uses = if joins { uses + 1 } else { uses };
     // a GitHub invite is for one person: used up once they open it, even if
     // they were already in, so it does not wait in the list forever
     let used_up = kind == "github" || max_uses.is_some_and(|m| uses >= m);
