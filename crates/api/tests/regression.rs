@@ -156,3 +156,23 @@ async fn a_viewer_cannot_read_invite_links(db: PgPool) {
     assert!(list[0]["token"].is_string());
 }
 
+// A rank of the largest integer part followed by many `z` made the server
+// recurse once per character and overflow its stack, which aborts the whole
+// process for everyone. Found in an audit on 2026-12-10.
+#[sqlx::test]
+async fn a_hostile_rank_is_refused(db: PgPool) {
+    let app = state_with(db, jwks_server().await, None);
+    let owner = token_for("u_owner", "owner");
+    let (_, project) = workspace(&app, &owner).await;
+    let rank = "z".repeat(27 + 5000);
+    let (status, body) = call(
+        &app,
+        "POST",
+        &format!("/projects/{project}/tasks"),
+        Some(&owner),
+        Some(json!({ "title": "Card", "rank": rank })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+}
+

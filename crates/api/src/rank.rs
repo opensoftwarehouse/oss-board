@@ -47,8 +47,15 @@ fn smallest_integer() -> String {
     s
 }
 
+/// Longest key accepted from a client. Keys grow about one character per six
+/// inserts into the same gap, so real boards stay far below it; without a cap,
+/// `midpoint` recursed once per character of a hostile key and overflowed the
+/// stack, which aborts the whole process.
+const MAX_LEN: usize = 1024;
+
 fn validate(key: &str) -> Result<(), RankError> {
-    if !key.is_ascii() || key == smallest_integer() {
+    if key.len() > MAX_LEN || !key.bytes().all(|c| DIGITS.contains(&c)) || key == smallest_integer()
+    {
         return Err(RankError::Invalid(key.into()));
     }
     let i = int_part(key)?;
@@ -257,8 +264,24 @@ mod tests {
 
     #[test]
     fn rejects_malformed_keys() {
-        for bad in ["", "a", "a00", "!", "A00000000000000000000000000"] {
+        for bad in [
+            "",
+            "a",
+            "a00",
+            "!",
+            "A00000000000000000000000000",
+            "a0!",
+            "a0 ",
+        ] {
             assert!(key_between(Some(bad), None).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn rejects_keys_too_long_to_recurse_over() {
+        let hostile = format!("{}{}", "z".repeat(27), "z".repeat(super::MAX_LEN));
+        assert!(key_between(Some(&hostile), None).is_err());
+        let longest = format!("a0{}", "z".repeat(super::MAX_LEN - 3) + "V");
+        assert!(key_between(Some(&longest), None).is_ok());
     }
 }
