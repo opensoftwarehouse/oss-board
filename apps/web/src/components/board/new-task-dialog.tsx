@@ -19,6 +19,7 @@ import {
   type Project,
   STATUSES,
   type Status,
+  TEXT_MAX,
 } from "@/lib/api/types";
 import {
   LocalThumb,
@@ -181,6 +182,7 @@ export function NewTaskDialog({
               rows={1}
               placeholder={t.components.board.composer.placeholder}
               aria-label={P.title}
+              maxLength={TEXT_MAX.title}
               onChange={(e) =>
                 edit({ title: e.target.value.replace(/\n/g, " ") })
               }

@@ -9,7 +9,7 @@ import type {
   PresenceMessage,
   PresenceTransport,
 } from "@/lib/realtime/presence";
-import { PresenceLayer } from "./presence-layer";
+import { PresenceLayer, trackNode } from "./presence-layer";
 
 function fakeTransport() {
   const handlers = new Set<(m: PresenceMessage) => void>();
@@ -123,5 +123,19 @@ describe("PresenceLayer", () => {
     const { sent, unmount } = mount();
     unmount();
     expect(sent.at(-1)).toEqual({ topic: "project:p1", state: null });
+  });
+});
+
+// Regression: the ref kept every peer's cursor node after it unmounted, and
+// each page load of a teammate is a new peer id, so a board left open grew
+// the map without end. Found in an audit on 2026-12-10.
+describe("trackNode", () => {
+  it("forgets a cursor node once it unmounts", () => {
+    const nodes = new Map<string, HTMLDivElement>();
+    const ref = trackNode(nodes, "peer-1");
+    ref(document.createElement("div"));
+    expect(nodes.has("peer-1")).toBe(true);
+    ref(null);
+    expect(nodes.size).toBe(0);
   });
 });

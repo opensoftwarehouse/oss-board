@@ -19,7 +19,7 @@ import {
   useMe,
   useRevokeAccessToken,
 } from "@/lib/api/hooks";
-import { TOKEN_SCOPES, type TokenScope } from "@/lib/api/types";
+import { TEXT_MAX, TOKEN_SCOPES, type TokenScope } from "@/lib/api/types";
 import { CursorSettings } from "./cursor-settings";
 
 /** Lifetimes offered for a new token, in days; null never expires. */
@@ -168,7 +168,7 @@ function AccessTokens() {
             </FieldLabel>
             <Input
               required
-              maxLength={80}
+              maxLength={TEXT_MAX.name}
               autoComplete="off"
               placeholder={L.namePlaceholder}
               value={name}

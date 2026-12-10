@@ -33,6 +33,7 @@ import {
   type Task,
   type TaskChanges,
   type TaskDetail,
+  TEXT_MAX,
   TOKEN_SCOPES,
   type UpdateLabelInput,
   type UpdateTaskInput,
@@ -53,6 +54,22 @@ export const RESERVED_SLUGS = ["api", "invite", "login", "new", "start"];
 
 const isWhole = (n: number, min: number, max: number) =>
   Number.isInteger(n) && n >= min && n <= max;
+
+/** An invite as events carry it: viewers hear them too, so no link. */
+function withoutToken({ token: _, ...invite }: Invite) {
+  return invite;
+}
+
+/** A 422 like the API's when `text` is longer than `max` characters. */
+function fits(text: string, max: number, what: string) {
+  if ([...text].length > max) {
+    throw new ApiError(
+      422,
+      "invalid",
+      `${what} is too long (at most ${max} characters)`,
+    );
+  }
+}
 
 /** Where the mock keeps its database between calls. */
 export interface Persistence {
@@ -220,8 +237,9 @@ export class MockApi implements ApiClient, DemoControls {
     allowed: (role: Role) => boolean,
   ): Role {
     const role = this.roleIn(db, workspaceId);
-    if (!role)
-      throw new ApiError(403, "forbidden", "Not a member of this workspace");
+    // 404 like the API (crates/api/src/access.rs): ids of other workspaces
+    // reveal nothing, not even that they exist
+    if (!role) throw new ApiError(404, "not_found", "Workspace not found");
     if (!allowed(role))
       throw new ApiError(403, "forbidden", `Role ${role} cannot do this`);
     return role;
@@ -426,11 +444,13 @@ export class MockApi implements ApiClient, DemoControls {
   }
 
   listInvites(workspaceId: string) {
-    return this.read("listInvites", (db) =>
-      db.invites.filter(
+    return this.read("listInvites", (db) => {
+      // the links can make their holder an admin: managers only, like the API
+      this.requireRole(db, workspaceId, can.manageMembers);
+      return db.invites.filter(
         (i) => i.workspaceId === workspaceId && !this.expired(i),
-      ),
-    );
+      );
+    });
   }
 
   private expired(invite: Invite) {
@@ -445,6 +465,7 @@ export class MockApi implements ApiClient, DemoControls {
     return this.write("createWorkspace", (db) => {
       const name = input.name.trim();
       if (!name) throw new ApiError(422, "invalid", "A workspace needs a name");
+      fits(name, TEXT_MAX.name, "Name");
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.slug)) {
         throw new ApiError(422, "invalid", "Use lowercase letters, digits, -");
       }
@@ -480,6 +501,7 @@ export class MockApi implements ApiClient, DemoControls {
       const name = input.name.trim();
       const key = input.key.trim().toUpperCase();
       if (!name) throw new ApiError(422, "invalid", "A project needs a name");
+      fits(name, TEXT_MAX.name, "Name");
       if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) {
         throw new ApiError(422, "invalid", "Use 2 to 10 letters or digits");
       }
@@ -515,6 +537,8 @@ export class MockApi implements ApiClient, DemoControls {
       this.requireRole(db, project.workspaceId, can.editTasks);
       const title = input.title.trim();
       if (!title) throw new ApiError(422, "invalid", "Title is required");
+      fits(title, TEXT_MAX.title, "Title");
+      fits(input.description ?? "", TEXT_MAX.description, "Description");
 
       const status = input.status ?? "backlog";
       const column = this.liveTasks(db, projectId).filter(
@@ -560,6 +584,8 @@ export class MockApi implements ApiClient, DemoControls {
       if (patch.title !== undefined && !patch.title.trim()) {
         throw new ApiError(422, "invalid", "Title is required");
       }
+      fits(patch.title?.trim() ?? "", TEXT_MAX.title, "Title");
+      fits(patch.description ?? "", TEXT_MAX.description, "Description");
       if (patch.status && !STATUSES.includes(patch.status)) {
         throw new ApiError(422, "invalid", "Unknown status");
       }
@@ -692,6 +718,7 @@ export class MockApi implements ApiClient, DemoControls {
       this.requireRole(db, workspaceId, can.editTasks);
       const name = input.name.trim();
       if (!name) throw new ApiError(422, "invalid", "A label needs a name");
+      fits(name, TEXT_MAX.label, "Name");
       const label: Label = {
         id: `l_${this.newId()}`,
         workspaceId,
@@ -716,6 +743,7 @@ export class MockApi implements ApiClient, DemoControls {
       if (patch.name !== undefined) {
         const name = patch.name.trim();
         if (!name) throw new ApiError(422, "invalid", "A label needs a name");
+        fits(name, TEXT_MAX.label, "Name");
         label.name = name;
       }
       if (patch.color) label.color = patch.color;
@@ -895,7 +923,10 @@ export class MockApi implements ApiClient, DemoControls {
       return {
         value: invite,
         events: [
-          [topics.workspace(workspaceId), { type: "invite.created", invite }],
+          [
+            topics.workspace(workspaceId),
+            { type: "invite.created", invite: withoutToken(invite) },
+          ],
         ],
       };
     });
@@ -966,7 +997,10 @@ export class MockApi implements ApiClient, DemoControls {
         invite.kind === "github" ||
         (invite.maxUses !== null && invite.uses >= invite.maxUses);
       if (joins && !usedUp) {
-        events.push([topic, { type: "invite.updated", invite: { ...invite } }]);
+        events.push([
+          topic,
+          { type: "invite.updated", invite: withoutToken(invite) },
+        ]);
       }
       if (usedUp) {
         db.invites = db.invites.filter((i) => i.id !== invite.id);
@@ -997,6 +1031,7 @@ export class MockApi implements ApiClient, DemoControls {
     return this.write<CreatedAccessToken>("createAccessToken", (db) => {
       const name = input.name.trim();
       if (!name) throw new ApiError(422, "invalid", "A token needs a name");
+      fits(name, TEXT_MAX.name, "Name");
       if (!TOKEN_SCOPES.includes(input.scope)) {
         throw new ApiError(422, "invalid", "Unknown scope");
       }

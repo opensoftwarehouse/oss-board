@@ -155,6 +155,22 @@ describe("LanMesh", () => {
     b.close();
   });
 
+  // Regression: a candidate that trickled in after its link was dropped made a
+  // new link with no channel; the offering side then saw a link and never
+  // offered again, so the pair stayed on the server. Audit, 2026-12-10.
+  it("opens no link for a candidate that arrives without one", async () => {
+    const { transport } = wire();
+    const b = new LanMesh(transport("b"), "project:p", () => {}, fakePeers());
+    b.update(["a"]);
+    transport("a").sendSignal("b", "project:p", {
+      candidate: { candidate: "x" },
+    });
+    await settle();
+    const links = (b as unknown as { links: Map<string, unknown> }).links;
+    expect(links.size).toBe(0);
+    b.close();
+  });
+
   it("ignores an offer from the side that should answer (glare)", async () => {
     const { transport, sent } = wire();
     const create = fakePeers();

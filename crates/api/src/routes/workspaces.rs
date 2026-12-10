@@ -20,6 +20,8 @@ use crate::{
     realtime::{Origin, announce, workspace_topic},
 };
 
+use super::{LABEL_MAX, NAME_MAX, fits};
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/workspaces", get(list).post(create))
@@ -84,6 +86,7 @@ async fn create(
     if name.is_empty() {
         return Err(ApiError::invalid("A workspace needs a name"));
     }
+    fits(name, NAME_MAX, "Name")?;
     let slug_ok = input.slug.len() <= 40
         && input
             .slug
@@ -171,6 +174,7 @@ async fn create_project(
     if name.is_empty() {
         return Err(ApiError::invalid("A project needs a name"));
     }
+    fits(name, NAME_MAX, "Name")?;
     let key_ok = (2..=10).contains(&key.len())
         && key.starts_with(|c: char| c.is_ascii_uppercase())
         && key
@@ -277,6 +281,7 @@ async fn create_label(
     if name.is_empty() {
         return Err(ApiError::invalid("A label needs a name"));
     }
+    fits(name, LABEL_MAX, "Name")?;
     check_color(&input.color)?;
     let label: Label = sqlx::query_as(
         "INSERT INTO labels (workspace_id, name, color) VALUES ($1, $2, $3)
@@ -305,6 +310,9 @@ async fn update_label(
     let name = input.name.as_deref().map(str::trim);
     if name == Some("") {
         return Err(ApiError::invalid("A label needs a name"));
+    }
+    if let Some(n) = name {
+        fits(n, LABEL_MAX, "Name")?;
     }
     check_color(&input.color)?;
     let label: Label = sqlx::query_as(

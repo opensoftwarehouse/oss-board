@@ -1,8 +1,12 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { applyRealtimeEvent } from "@/lib/api/cache";
+import {
+  type InvalidateQueryFilters,
+  type Query,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { applyRealtimeEvent, keys } from "@/lib/api/cache";
 import { useServices } from "@/lib/api/context";
 import { type RealtimeHandler, topics } from "./types";
 
@@ -36,20 +40,81 @@ export function useRealtimeSync(topicList: readonly string[]) {
   const { realtime } = useServices();
   // A joined string is a stable dependency for the effect
   const joined = [topics.demo, ...topicList].join("|");
+  const subscribed = useRef(new Map<string, () => void>());
+  const [apply] = useState(() =>
+    dropRepeats((event) => applyRealtimeEvent(qc, event)),
+  );
+
+  // Topic by topic: a new project must not unsubscribe and resubscribe every
+  // other topic, which made the socket refetch the whole cache on every
+  // client in the workspace
+  useEffect(() => {
+    const want = new Set(joined.split("|"));
+    const live = subscribed.current;
+    for (const [topic, off] of live) {
+      if (!want.has(topic)) {
+        off();
+        live.delete(topic);
+      }
+    }
+    for (const topic of want) {
+      if (!live.has(topic)) live.set(topic, realtime.subscribe(topic, apply));
+    }
+  }, [joined, realtime, apply]);
 
   useEffect(() => {
-    const apply = dropRepeats((event) => applyRealtimeEvent(qc, event));
-    const offs = joined
-      .split("|")
-      .map((topic) => realtime.subscribe(topic, apply));
+    const live = subscribed.current;
     return () => {
-      for (const off of offs) off();
+      for (const off of live.values()) off();
+      live.clear();
     };
-  }, [joined, qc, realtime]);
+  }, []);
 
-  // Missed events cannot be replayed, so refetch what is on screen
+  // Missed events cannot be replayed, so refetch what is on screen, for the
+  // topics that may have missed some
   useEffect(
-    () => realtime.onResync?.(() => void qc.invalidateQueries()),
+    () =>
+      realtime.onResync?.((list) => {
+        for (const filters of resyncFilters(list)) {
+          void qc.invalidateQueries(filters);
+        }
+      }),
     [qc, realtime],
   );
+}
+
+const keyOf = (q: Query) => q.queryKey[0] as string;
+
+/**
+ * What to refetch after events on `list` may have been missed. Image bytes
+ * never change for an id, so they never refetch.
+ */
+export function resyncFilters(
+  list: readonly string[] | null,
+): InvalidateQueryFilters[] {
+  if (list === null) {
+    return [{ predicate: (q) => keyOf(q) !== keys.attachment("")[0] }];
+  }
+  return list.flatMap((topic): InvalidateQueryFilters[] => {
+    const [kind, id = ""] = topic.split(":");
+    if (kind === "workspace") {
+      return [
+        { queryKey: keys.workspaces },
+        { queryKey: keys.projects(id) },
+        { queryKey: keys.labels(id) },
+        { queryKey: keys.labelUsage(id) },
+        { queryKey: keys.members(id) },
+        { queryKey: keys.invites(id) },
+      ];
+    }
+    if (kind === "project") {
+      // details and label lists are keyed by task or label, not project
+      return [
+        { queryKey: keys.tasks(id) },
+        { queryKey: keys.task("").slice(0, 1) },
+        { queryKey: keys.labelTasks("").slice(0, 1) },
+      ];
+    }
+    return [];
+  });
 }

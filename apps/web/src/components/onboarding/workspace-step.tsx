@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n/use-t";
 import { ApiError } from "@/lib/api/client";
 import { useCreateWorkspace } from "@/lib/api/hooks";
-import type { Workspace } from "@/lib/api/types";
+import { TEXT_MAX, type Workspace } from "@/lib/api/types";
 import { isSlug, SLUG_MAX, SLUG_PATTERN } from "@/lib/slug";
 
 const noSubscribe = () => () => {};
@@ -77,7 +77,7 @@ export function WorkspaceStep({
           size="lg"
           autoComplete="organization"
           enterKeyHint="next"
-          maxLength={80}
+          maxLength={TEXT_MAX.name}
           start={<LayoutGrid />}
           placeholder={L.namePlaceholder}
           value={name}

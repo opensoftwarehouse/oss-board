@@ -47,6 +47,10 @@ impl ApiError {
     pub fn gone(code: &'static str, message: impl Into<String>) -> Self {
         Self::refused(StatusCode::GONE, code, message)
     }
+    /// Something we depend on is down: the client should retry, not sign out.
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
+    }
     pub fn too_large(message: impl Into<String>) -> Self {
         Self::refused(StatusCode::PAYLOAD_TOO_LARGE, "too_large", message)
     }

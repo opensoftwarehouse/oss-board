@@ -439,7 +439,10 @@ async fn workspace_writes_reach_the_workspace_topic(db: PgPool) {
         Some(json!({ "kind": "link", "role": "member", "maxUses": 2 })),
     )
     .await;
-    expect(&mut socket).await;
+    // viewers hear this topic too: the link secret stays out of the event
+    let created = expect(&mut socket).await;
+    assert!(created["invite"]["id"].is_string());
+    assert!(created["invite"].get("token").is_none(), "{created}");
     let token = invite["token"].as_str().unwrap();
     let guest = token_for("u_guest", "guest");
     call(
@@ -452,7 +455,9 @@ async fn workspace_writes_reach_the_workspace_topic(db: PgPool) {
     .await;
     let added = expect(&mut socket).await;
     assert_eq!(added["member"]["user"]["handle"], "guest");
-    assert_eq!(expect(&mut socket).await["invite"]["uses"], 1);
+    let updated = expect(&mut socket).await;
+    assert_eq!(updated["invite"]["uses"], 1);
+    assert!(updated["invite"].get("token").is_none(), "{updated}");
 
     let membership = added["member"]["id"].as_str().unwrap();
     call(
@@ -651,6 +656,33 @@ async fn an_oversized_pointer_is_not_relayed(db: PgPool) {
     send(
         &mut mine,
         json!({ "type": "presence", "topic": topic, "state": big }),
+    )
+    .await;
+    assert!(silent(&mut theirs).await);
+}
+
+// Signals went to `signal:<tab>` whatever board the sender named, so anyone
+// signed in who learned a tab id could push offers into it from a board the
+// recipient never opened. Found in an audit on 2026-12-10.
+#[sqlx::test]
+async fn signals_reach_a_tab_only_on_a_board_it_joined(db: PgPool) {
+    let w = world(db).await;
+    let luan = teammate(&w).await;
+    let (_, other) = call(
+        &w.app,
+        "POST",
+        &format!("/workspaces/{}/projects", w.workspace),
+        Some(&w.owner),
+        Some(json!({ "name": "Other", "key": "oth" })),
+    )
+    .await;
+    let board = format!("project:{}", w.project);
+    let elsewhere = format!("project:{}", other["id"].as_str().unwrap());
+    let (mut theirs, _) = listen(&w, &luan, "tab-b", &board).await;
+    let (mut mine, _) = listen(&w, &w.owner, "tab-a", &elsewhere).await;
+    send(
+        &mut mine,
+        json!({ "type": "signal", "to": "u_luan:tab-b", "topic": elsewhere, "data": {} }),
     )
     .await;
     assert!(silent(&mut theirs).await);

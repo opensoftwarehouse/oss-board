@@ -52,12 +52,15 @@ export function MembersPage({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = useWorkspaces().data?.find((w) => w.slug === workspaceSlug);
   const workspaceId = workspace?.id ?? "";
   const members = useMembers(workspace?.id);
-  const invites = useInvites(workspace?.id);
   const me = useMe();
   const updateRole = useUpdateMemberRole(workspaceId);
   const removeMember = useRemoveMember(workspaceId);
 
   const myRole = members.data?.find((m) => m.userId === me.data?.id)?.role;
+  const invites = useInvites(
+    workspace?.id,
+    !!myRole && can.manageMembers(myRole),
+  );
   const assignable = myRole ? can.assignableRoles(myRole) : [];
   const locale = useLocale();
 

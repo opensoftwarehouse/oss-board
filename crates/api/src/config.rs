@@ -5,6 +5,20 @@ use crate::{
     crypto::{CryptoError, Keyring},
 };
 
+/// What to tell whoever starts the server about a `.env` that failed to load;
+/// None when there is no file. A bad line stops the load midway, so say so
+/// instead of "X is not set" later, but never echo the line: it may be a
+/// pasted key.
+pub fn env_file_problem(e: &dotenvy::Error) -> Option<String> {
+    match e {
+        dotenvy::Error::LineParse(_, at) => Some(format!(
+            "a line is not NAME=value (stopped at character {at})"
+        )),
+        e if e.not_found() => None,
+        e => Some(e.to_string()),
+    }
+}
+
 // no Debug: database_url carries the password
 pub struct Config {
     pub addr: SocketAddr,
@@ -50,5 +64,20 @@ impl Config {
                         .collect()
                 }),
         })
+    }
+}
+
+#[cfg(test)]
+mod env_file_tests {
+    use super::env_file_problem;
+
+    // Regression (e82af87, no test until 2026-12-10): a malformed .env line
+    // was echoed to the terminal, and such a line is often a pasted key.
+    #[test]
+    fn a_bad_line_is_reported_without_its_text() {
+        let line = "DATA_KEYS dev:c2VjcmV0LWtleQ==".to_owned();
+        let problem = env_file_problem(&dotenvy::Error::LineParse(line, 9)).unwrap();
+        assert!(!problem.contains("c2VjcmV0"), "{problem}");
+        assert!(problem.contains("character 9"));
     }
 }

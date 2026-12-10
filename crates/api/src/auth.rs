@@ -60,6 +60,10 @@ pub struct Verifier {
 
 const REFETCH_AFTER: Duration = Duration::from_secs(30);
 
+fn keys_unavailable() -> ApiError {
+    ApiError::unavailable("Sign-in keys are not available, try again shortly")
+}
+
 impl Verifier {
     pub fn new(config: AuthConfig) -> Self {
         Self {
@@ -104,15 +108,18 @@ impl Verifier {
         if let Some(key) = cached {
             return Ok(key);
         }
+        // 503, not 401: the web app signs people out on a 401, and a key it
+        // has just rotated in, or a JWKS that failed to load, is our problem
+        // to retry, not theirs. A made-up kid gets the same answer, harmlessly.
         if fetched.is_some_and(|at| at.elapsed() < REFETCH_AFTER) {
-            return Err(ApiError::unauthorized());
+            return Err(keys_unavailable());
         }
         *fetched = Some(Instant::now());
         let set: JwkSet = match self.fetch().await {
             Ok(set) => set,
             Err(e) => {
                 tracing::error!(error = %e, url = %self.config.jwks_url, "could not fetch the JWKS");
-                return Err(ApiError::unauthorized());
+                return Err(keys_unavailable());
             }
         };
         let mut keys = HashMap::new();
@@ -254,16 +261,22 @@ async fn from_access_token(
     path: &str,
     state: &AppState,
 ) -> Result<CurrentUser, ApiError> {
-    // Stamps last_used_at in the same round trip as the lookup. A revoked token
+    // Stamps last_used_at in the same round trip as the lookup, at most once a
+    // minute: one MCP tool call authenticates several in-process requests, and
+    // a write per request queued them all on this row's lock. A revoked token
     // is a deleted row, and an expired one fails the WHERE: both read as unknown.
     let row: Option<(String, String, String, Option<String>, String)> = sqlx::query_as(
-        "WITH used AS (
-           UPDATE access_tokens SET last_used_at = now()
+        "WITH live AS (
+           SELECT id, user_id, scope, last_used_at FROM access_tokens
             WHERE token_hash = $1 AND (expires_at IS NULL OR expires_at > now())
-           RETURNING user_id, scope
+         ), stamp AS (
+           UPDATE access_tokens SET last_used_at = now()
+            WHERE id IN (SELECT id FROM live
+                          WHERE last_used_at IS NULL
+                             OR last_used_at < now() - interval '1 minute')
          )
-         SELECT u.id, u.name, u.handle, u.avatar_url, used.scope
-           FROM used JOIN users u ON u.id = used.user_id",
+         SELECT u.id, u.name, u.handle, u.avatar_url, live.scope
+           FROM live JOIN users u ON u.id = live.user_id",
     )
     .bind(hash_secret(secret))
     .fetch_optional(&state.db)

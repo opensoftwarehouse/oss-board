@@ -147,3 +147,25 @@ async fn using_a_token_records_when(db: PgPool) {
             .unwrap();
     assert!(used.is_some());
 }
+
+// Every request stamped last_used_at, and one MCP tool call makes several
+// in-process requests, each a row-locking write on the same token. Now at most
+// one stamp a minute. Found in an audit on 2026-12-10.
+#[sqlx::test]
+async fn a_token_used_again_within_a_minute_is_not_stamped_again(db: PgPool) {
+    let w = world(db).await;
+    let (secret, id) = pat(&w, "read", Value::Null).await;
+    let stamped = || async {
+        sqlx::query_scalar::<_, Option<chrono::DateTime<chrono::Utc>>>(
+            "SELECT last_used_at FROM access_tokens WHERE id = $1::uuid",
+        )
+        .bind(&id)
+        .fetch_one(&w.db)
+        .await
+        .unwrap()
+    };
+    call(&w.app, "GET", "/me", Some(&secret), None).await;
+    let first = stamped().await;
+    call(&w.app, "GET", "/me", Some(&secret), None).await;
+    assert_eq!(stamped().await, first);
+}

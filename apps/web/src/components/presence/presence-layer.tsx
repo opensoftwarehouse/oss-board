@@ -92,7 +92,7 @@ export function PresenceLayer({
   const me = useMe();
   const [prefs] = useCursorPrefs();
   const [shown, setShown] = useState<Shown[]>([]);
-  const elements = useRef(new Map<string, HTMLDivElement | null>());
+  const elements = useRef(new Map<string, HTMLDivElement>());
 
   const skin = useRef<CursorSkin>(DEFAULT_SKIN);
   skin.current = safeSkin(me.data?.cursor ?? DEFAULT_SKIN);
@@ -318,12 +318,7 @@ export function PresenceLayer({
       {shown.map((peer) => (
         <div
           key={peer.clientId}
-          ref={(el) => {
-            if (!el) return;
-            elements.current.set(peer.clientId, el);
-            // hidden until the first frame places it
-            if (!el.style.translate) el.style.visibility = "hidden";
-          }}
+          ref={trackNode(elements.current, peer.clientId)}
           className="agent-cursor"
           style={{ "--c": `var(--label-${peer.skin.color})` } as CSSProperties}
           data-peer={peer.clientId}
@@ -336,4 +331,21 @@ export function PresenceLayer({
       ))}
     </div>
   );
+}
+
+/**
+ * A ref callback that keeps `id`'s cursor node in `nodes` while it is mounted.
+ * A peer that left takes its node along: every page load is a new peer id, so
+ * keeping them grew the map for as long as the board stayed open.
+ */
+export function trackNode(nodes: Map<string, HTMLDivElement>, id: string) {
+  return (el: HTMLDivElement | null) => {
+    if (!el) {
+      nodes.delete(id);
+      return;
+    }
+    nodes.set(id, el);
+    // hidden until the first frame places it
+    if (!el.style.translate) el.style.visibility = "hidden";
+  };
 }

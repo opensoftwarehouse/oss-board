@@ -38,8 +38,10 @@ export type RealtimeEventBody =
   | { type: "member.added"; member: Member }
   | { type: "member.updated"; member: Member }
   | { type: "member.removed"; membershipId: string; workspaceId: string }
-  | { type: "invite.created"; invite: Invite }
-  | { type: "invite.updated"; invite: Invite }
+  // Without the link: every member hears the workspace topic, and only
+  // people who manage members may read it (they fetch the list)
+  | { type: "invite.created"; invite: Omit<Invite, "token"> }
+  | { type: "invite.updated"; invite: Omit<Invite, "token"> }
   | { type: "invite.revoked"; inviteId: string; workspaceId: string }
   | { type: "demo.reset" };
 
@@ -79,8 +81,11 @@ export interface Realtime {
    * shed a slow client) call the listener then; the cache refetches. Returns
    * an unsubscribe function.
    */
-  onResync?(listener: () => void): () => void;
+  onResync?(listener: ResyncListener): () => void;
 }
+
+/** The topics whose data may have missed events; null: any of them. */
+export type ResyncListener = (topics: readonly string[] | null) => void;
 
 export const topics = {
   project: (projectId: string) => `project:${projectId}`,

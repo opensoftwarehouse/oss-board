@@ -153,6 +153,17 @@ export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 export const ATTACHMENT_MAX_COUNT = 20;
 
 /**
+ * Longest texts the API stores, in characters (`crates/api/src/routes/mod.rs`).
+ * Past them it answers 422.
+ */
+export const TEXT_MAX = {
+  name: 80,
+  label: 60,
+  title: 500,
+  description: 100_000,
+} as const;
+
+/**
  * The card fields a write can change, as task.updated events carry them. The
  * description is never sent: it can be large, and an event must fit Postgres
  * NOTIFY's 8000 bytes (ADR 0003). The event flags it instead.

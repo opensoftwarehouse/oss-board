@@ -10,12 +10,18 @@ mod routes;
 
 use std::{sync::Arc, time::Duration};
 
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::State,
+    http::{Request, StatusCode, Uri},
+    routing::get,
+};
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower_http::{
     timeout::TimeoutLayer,
-    trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer},
+    trace::{DefaultOnResponse, TraceLayer},
 };
 use tracing::Level;
 
@@ -80,9 +86,29 @@ pub fn router(state: AppState) -> Router {
         // at DEBUG by default: one INFO line per request instead
         .layer(
             TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .make_span_with(|req: &Request<Body>| {
+                    tracing::info_span!(
+                        "request",
+                        method = %req.method(),
+                        uri = %loggable(req.uri()),
+                        version = ?req.version(),
+                    )
+                })
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
+}
+
+/// The request path as logs may keep it. An invite's secret travels in its
+/// accept path, and logs outlive links: anyone reading them could join.
+fn loggable(uri: &Uri) -> String {
+    let path = uri.path();
+    match path
+        .strip_prefix("/invites/")
+        .and_then(|rest| rest.strip_suffix("/accept"))
+    {
+        Some(_) => "/invites/{token}/accept".into(),
+        None => path.into(),
+    }
 }
 
 /// GET /me: the signed-in user, as the token and the users row describe
@@ -102,4 +128,20 @@ async fn me(State(s): State<AppState>, user: auth::CurrentUser) -> Result<Json<V
 async fn health(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     sqlx::query("SELECT 1").execute(&state.db).await?;
     Ok(Json(json!({ "status": "ok" })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::loggable;
+
+    // Regression: the trace span logged the raw URI at INFO, so every invite
+    // accept wrote a live link secret to the logs. Found in an audit on
+    // 2026-12-10.
+    #[test]
+    fn logs_never_carry_an_invite_secret() {
+        let uri = "/invites/s3cr3t-link/accept".parse().unwrap();
+        assert_eq!(loggable(&uri), "/invites/{token}/accept");
+        let uri = "/tasks/42?x=1".parse().unwrap();
+        assert_eq!(loggable(&uri), "/tasks/42");
+    }
 }
