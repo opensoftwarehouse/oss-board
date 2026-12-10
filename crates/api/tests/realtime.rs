@@ -439,7 +439,10 @@ async fn workspace_writes_reach_the_workspace_topic(db: PgPool) {
         Some(json!({ "kind": "link", "role": "member", "maxUses": 2 })),
     )
     .await;
-    expect(&mut socket).await;
+    // viewers hear this topic too: the link secret stays out of the event
+    let created = expect(&mut socket).await;
+    assert!(created["invite"]["id"].is_string());
+    assert!(created["invite"].get("token").is_none(), "{created}");
     let token = invite["token"].as_str().unwrap();
     let guest = token_for("u_guest", "guest");
     call(
@@ -452,7 +455,9 @@ async fn workspace_writes_reach_the_workspace_topic(db: PgPool) {
     .await;
     let added = expect(&mut socket).await;
     assert_eq!(added["member"]["user"]["handle"], "guest");
-    assert_eq!(expect(&mut socket).await["invite"]["uses"], 1);
+    let updated = expect(&mut socket).await;
+    assert_eq!(updated["invite"]["uses"], 1);
+    assert!(updated["invite"].get("token").is_none(), "{updated}");
 
     let membership = added["member"]["id"].as_str().unwrap();
     call(

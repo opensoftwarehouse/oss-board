@@ -96,3 +96,63 @@ async fn parallel_uploads_stop_at_twenty_images(db: PgPool) {
         .count();
     assert_eq!(ok, 20);
 }
+
+/// A workspace with one project, owned by `u_owner`; returns its ids.
+async fn workspace(app: &api::AppState, owner: &str) -> (String, String) {
+    let (_, ws) = call(
+        app,
+        "POST",
+        "/workspaces",
+        Some(owner),
+        Some(json!({ "name": "OSS House", "slug": "oss-house" })),
+    )
+    .await;
+    let ws = ws["id"].as_str().unwrap().to_owned();
+    let (_, project) = call(
+        app,
+        "POST",
+        &format!("/workspaces/{ws}/projects"),
+        Some(owner),
+        Some(json!({ "name": "OSS", "key": "oss" })),
+    )
+    .await;
+    (ws, project["id"].as_str().unwrap().to_owned())
+}
+
+// A viewer could read every live invite link, admin ones included, and join
+// from a second GitHub account as admin: GET invites only asked for a member.
+// Found in an audit on 2026-12-10.
+#[sqlx::test]
+async fn a_viewer_cannot_read_invite_links(db: PgPool) {
+    let app = state_with(db, jwks_server().await, None);
+    let owner = token_for("u_owner", "owner");
+    let (ws, _) = workspace(&app, &owner).await;
+    let invites = format!("/workspaces/{ws}/invites");
+    let (_, viewer_link) = call(
+        &app,
+        "POST",
+        &invites,
+        Some(&owner),
+        Some(json!({ "kind": "link", "role": "viewer" })),
+    )
+    .await;
+    let viewer = token_for("u_viewer", "viewer");
+    let accept = format!("/invites/{}/accept", viewer_link["token"].as_str().unwrap());
+    let (status, _) = call(&app, "POST", &accept, Some(&viewer), None).await;
+    assert_eq!(status, StatusCode::OK);
+    call(
+        &app,
+        "POST",
+        &invites,
+        Some(&owner),
+        Some(json!({ "kind": "link", "role": "admin" })),
+    )
+    .await;
+
+    let (status, body) = call(&app, "GET", &invites, Some(&viewer), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, list) = call(&app, "GET", &invites, Some(&owner), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(list[0]["token"].is_string());
+}
+

@@ -256,6 +256,16 @@ impl InviteRow {
     }
 }
 
+/// An invite as events carry it. Every member, viewers included, hears the
+/// workspace topic, so the secret stays out; admins read it from the list.
+fn without_token(invite: &Invite) -> serde_json::Value {
+    let mut value = json!(invite);
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("token");
+    }
+    value
+}
+
 const INVITE_COLS: &str = "id, workspace_id, kind, github_handle, role, token_secret,
         created_at, expires_at, max_uses, uses";
 
@@ -265,7 +275,9 @@ async fn invites(
     Path(ws): Path<String>,
 ) -> Result<Json<Vec<Invite>>, ApiError> {
     let ws = id(&ws)?;
-    require(&s.db, ws, &user.id, any_member).await?;
+    // the list carries the live links, and a link can make its holder an
+    // admin: only people who could create one may read them
+    require(&s.db, ws, &user.id, Role::manage_members).await?;
     let rows: Vec<InviteRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {INVITE_COLS} FROM invites
          WHERE workspace_id = $1 AND (expires_at IS NULL OR expires_at > now())
@@ -360,9 +372,7 @@ async fn invite(
     .fetch_one(&s.db)
     .await?;
     let invite = row.view(&s.keys)?;
-    // the link is already readable by every member (GET invites), so the
-    // event carries no more than the list does
-    let body = json!({ "type": "invite.created", "invite": &invite });
+    let body = json!({ "type": "invite.created", "invite": without_token(&invite) });
     announce(&s, &workspace_topic(ws), &user, origin, body);
     Ok(Json(invite))
 }
@@ -514,7 +524,8 @@ async fn accept(
         events.push(json!({ "type": "member.added", "member": member }));
     }
     if let Some(row) = still_open {
-        events.push(json!({ "type": "invite.updated", "invite": row.view(&s.keys)? }));
+        let invite = row.view(&s.keys)?;
+        events.push(json!({ "type": "invite.updated", "invite": without_token(&invite) }));
     }
     if used_up {
         events.push(json!({ "type": "invite.revoked", "inviteId": invite, "workspaceId": ws }));
