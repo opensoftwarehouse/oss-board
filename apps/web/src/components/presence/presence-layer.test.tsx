@@ -11,6 +11,17 @@ import type {
 } from "@/lib/realtime/presence";
 import { PresenceLayer, trackNode } from "./presence-layer";
 
+// LAN mode loads its WebRTC code on demand; jsdom has no WebRTC to run it
+vi.mock("@/lib/realtime/lan", () => ({
+  LanMesh: class {
+    update() {}
+    send() {
+      return new Set<string>();
+    }
+    close() {}
+  },
+}));
+
 function fakeTransport() {
   const handlers = new Set<(m: PresenceMessage) => void>();
   const sent: { topic: string; state: unknown }[] = [];
@@ -130,6 +141,23 @@ describe("PresenceLayer", () => {
     }
     expect(read).not.toHaveBeenCalled();
     read.mockRestore();
+  });
+
+  it("tells peers it can link directly as soon as LAN mode loads", async () => {
+    localStorage.setItem("oss.cursors", JSON.stringify({ transport: "lan" }));
+    vi.stubGlobal("RTCPeerConnection", class {});
+    try {
+      const { sent } = mount();
+      // well before the 5 s keepalive would announce it
+      await vi.waitFor(() =>
+        expect(
+          sent.some((m) => (m.state as { lan?: boolean } | null)?.lan),
+        ).toBe(true),
+      );
+    } finally {
+      localStorage.removeItem("oss.cursors");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says it left when the board closes", () => {

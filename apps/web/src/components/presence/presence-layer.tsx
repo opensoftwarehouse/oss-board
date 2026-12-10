@@ -10,7 +10,7 @@ import {
 import { useServices } from "@/lib/api/context";
 import { useMe } from "@/lib/api/hooks";
 import { type CursorSkin, DEFAULT_SKIN } from "@/lib/api/types";
-import { LanMesh } from "@/lib/realtime/lan";
+import type { LanMesh } from "@/lib/realtime/lan";
 import type { Peer } from "@/lib/realtime/presence";
 import { topics } from "@/lib/realtime/types";
 import { CursorGlyph, safeSkin } from "./cursor-glyph";
@@ -120,14 +120,26 @@ export function PresenceLayer({
     let throttle: ReturnType<typeof setTimeout> | undefined;
     let pending = false;
 
-    const mesh =
-      prefs.transport === "lan" && typeof RTCPeerConnection !== "undefined"
-        ? new LanMesh(presence, topic, (id, state) => {
+    // LAN mode is opt-in, so its WebRTC code loads only when it is on. Until
+    // it has, or if it fails to load, pointers simply go through the server.
+    let mesh: LanMesh | null = null;
+    let closed = false;
+    if (prefs.transport === "lan" && typeof RTCPeerConnection !== "undefined") {
+      void import("@/lib/realtime/lan")
+        .then(({ LanMesh }) => {
+          if (closed) return;
+          mesh = new LanMesh(presence, topic, (id, state) => {
             // a direct link only carries pointers; who it is came from the server
             const known = seen.get(id);
             if (known) receive(known.peer, state);
-          })
-        : null;
+          });
+          relinkLan();
+          // peers link only with tabs that announced `lan`; the first send
+          // went out before the mesh existed, so announce it now, not in 5 s
+          send(true);
+        })
+        .catch(() => {});
+    }
 
     const publishShown = () =>
       setShown(
@@ -334,6 +346,7 @@ export function PresenceLayer({
       clearInterval(expire);
       cancelAnimationFrame(frame);
       offPresence();
+      closed = true;
       mesh?.close();
       presence.sendPresence(topic, null);
     };
