@@ -40,6 +40,59 @@ export function upsertFresh(list: Task[] | undefined, task: Task): Task[] {
   return upsertTask(list, task);
 }
 
+/**
+ * Deletes heard as events, by task id, with the delete's version. A transport
+ * may deliver a task.created after the delete that follows it, and a refetch
+ * that started before the delete still lists the task: either would bring a
+ * deleted card back. Bounded: an old entry only guards a long-settled race.
+ */
+const deletes = new WeakMap<QueryClient, Map<string, number>>();
+const DELETES_KEPT = 500;
+
+function rememberDelete(qc: QueryClient, taskId: string, version: number) {
+  let seen = deletes.get(qc);
+  if (!seen) {
+    seen = new Map();
+    deletes.set(qc, seen);
+  }
+  seen.delete(taskId);
+  seen.set(taskId, version);
+  // Maps iterate in insertion order, so the first key is the oldest
+  if (seen.size > DELETES_KEPT) seen.delete(seen.keys().next().value as string);
+}
+
+/** Whether a delete at least as new as this copy of the task was heard. */
+function deletedSince(qc: QueryClient, task: Task) {
+  const version = deletes.get(qc)?.get(task.id);
+  return version !== undefined && version >= task.version;
+}
+
+/**
+ * A fetched task list merged with the cached one when the fetch lands. The
+ * fetch is a snapshot from when it started, so a cached copy newer than its
+ * copy (an event that landed meanwhile) wins, a task deleted since stays out,
+ * and a card still being created stays in. A task the fetch lacks and the
+ * cache has is otherwise dropped: it may have been deleted while events were
+ * missed, which is why lists refetch at all.
+ */
+export function mergeFetched(
+  qc: QueryClient,
+  cached: Task[] | undefined,
+  fetched: Task[],
+): Task[] {
+  const newer = new Map(cached?.map((t) => [t.id, t]));
+  const creating = (cached ?? []).filter((t) => t.id.startsWith("tmp_"));
+  return [
+    ...fetched
+      .filter((t) => !deletedSince(qc, t))
+      .map((t) => {
+        const mine = newer.get(t.id);
+        return mine && mine.version > t.version ? mine : t;
+      }),
+    ...creating,
+  ].sort(byRank);
+}
+
 /** Insert or replace by id, keeping the list in rank order. */
 export function upsertTask(list: Task[] | undefined, task: Task): Task[] {
   if (!list) return [task];
@@ -130,7 +183,9 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       const key = keys.tasks(event.task.projectId);
       const list = qc.getQueryData<Task[]>(key);
       // Transports may deliver late or out of order (ADR 0003)
-      if (list) qc.setQueryData<Task[]>(key, upsertFresh(list, event.task));
+      if (list && !deletedSince(qc, event.task)) {
+        qc.setQueryData<Task[]>(key, upsertFresh(list, event.task));
+      }
       return;
     }
     case "task.updated": {
@@ -162,6 +217,7 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       return;
     }
     case "task.deleted": {
+      rememberDelete(qc, event.taskId, event.version);
       const key = keys.tasks(event.projectId);
       const list = qc.getQueryData<Task[]>(key);
       const cached = list?.find((t) => t.id === event.taskId);
@@ -241,6 +297,9 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
       return;
     }
     case "demo.reset": {
+      // The whole database was replaced, its versions start over: deletes
+      // heard before would hide the reseeded tasks
+      deletes.delete(qc);
       // The one case that refetches: the whole database was replaced.
       void qc.invalidateQueries();
       return;

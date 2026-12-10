@@ -12,6 +12,7 @@ import { useT } from "@/i18n/use-t";
 import { byRank, rankAtEnd } from "@/lib/rank";
 import {
   keys,
+  mergeFetched,
   patchTask,
   refreshLabelUse,
   removeTask,
@@ -110,9 +111,17 @@ export function useAttachment(attachmentId: string | undefined) {
 
 export function useTasks(projectId: string | undefined) {
   const { api } = useServices();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: keys.tasks(projectId ?? ""),
-    queryFn: () => api.listTasks(projectId as string),
+    // merged as the fetch lands, so it cannot undo events that arrived while
+    // it was in flight; not in structuralSharing, which also runs on every
+    // setQueryData and would filter optimistic writes
+    queryFn: async () => {
+      const fetched = await api.listTasks(projectId as string);
+      const key = keys.tasks(projectId as string);
+      return mergeFetched(qc, qc.getQueryData<Task[]>(key), fetched);
+    },
     enabled: !!projectId,
   });
 }
@@ -204,14 +213,83 @@ function undo(
   patchTask(qc, projectId, taskId, reverted as Fields);
 }
 
+/** Edits of each task still waiting for the server, per cache. */
+const inFlight = new WeakMap<QueryClient, Map<string, number>>();
+
+function countEdit(qc: QueryClient, taskId: string, delta: 1 | -1) {
+  let edits = inFlight.get(qc);
+  if (!edits) {
+    edits = new Map();
+    inFlight.set(qc, edits);
+  }
+  const n = (edits.get(taskId) ?? 0) + delta;
+  if (n > 0) edits.set(taskId, n);
+  else edits.delete(taskId);
+}
+
 /**
- * Takes only the server's version of a task this client just wrote. The
- * fields stay as the optimistic update left them (a newer local edit may be in
- * flight), but the version must advance, or a late event from another client,
- * older than this write, would pass as fresh and overwrite it.
+ * Takes the server's version of a task this client just wrote. While another
+ * edit of the task is in flight the fields stay as the optimistic updates
+ * left them (applying this older answer would undo the newer edit). With none,
+ * the fields this write set come from the server too: an event from someone
+ * else, older than this write, may have replaced them while it was in flight,
+ * and no event of this client's own write arrives to put them back.
  */
-function acknowledge(qc: QueryClient, projectId: string, saved: Task) {
-  patchTask(qc, projectId, saved.id, {}, saved.version);
+function acknowledge(
+  qc: QueryClient,
+  projectId: string,
+  saved: Task,
+  applied: Fields,
+) {
+  const alone = (inFlight.get(qc)?.get(saved.id) ?? 0) <= 1;
+  const fields: Record<string, unknown> = {};
+  if (alone) {
+    for (const key of Object.keys(applied)) {
+      if (key in saved) fields[key] = saved[key as keyof Task];
+    }
+  }
+  patchTask(qc, projectId, saved.id, fields as Fields, saved.version);
+}
+
+/**
+ * Cancels a running list fetch so it cannot overwrite an optimistic change,
+ * and says whether one was running. Nothing restarts a cancelled refetch (a
+ * resync's, say), so `resume` runs it again once the change has settled.
+ */
+function hold(qc: QueryClient, projectId: string) {
+  const key = keys.tasks(projectId);
+  const running = qc.getQueryState(key)?.fetchStatus === "fetching";
+  return {
+    cancelled: qc.cancelQueries({ queryKey: key }),
+    resume: () => {
+      if (running) void qc.invalidateQueries({ queryKey: key });
+    },
+  };
+}
+
+/**
+ * Undoes a failed optimistic change to one item of a cached list, leaving the
+ * others as realtime events may have changed them meanwhile. A removed item
+ * comes back at its old place unless an event already brought it back; a
+ * changed one gets back only the fields that still hold what `applied` set.
+ */
+function revertItem<T extends { id: string }>(
+  list: T[] | undefined,
+  previous: T[] | undefined,
+  id: string,
+  applied?: Partial<T>,
+): T[] | undefined {
+  const index = previous?.findIndex((i) => i.id === id) ?? -1;
+  const before = previous?.[index];
+  if (!list || !before) return list;
+  const current = list.find((i) => i.id === id);
+  if (!current) return [...list.slice(0, index), before, ...list.slice(index)];
+  if (!applied) return list;
+  const reverted = { ...current };
+  for (const key of Object.keys(applied) as (keyof T)[]) {
+    if (current[key] === applied[key]) reverted[key] = before[key];
+  }
+  return list.map((i) => (i.id === id ? reverted : i));
 }
 
 let tempCounter = 0;
@@ -225,7 +303,8 @@ export function useCreateTask(project: Project | undefined) {
   return useMutation({
     mutationFn: (input: CreateTaskInput) => api.createTask(projectId, input),
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: keys.tasks(projectId) });
+      const fetch = hold(qc, projectId);
+      await fetch.cancelled;
       const list = qc.getQueryData<Task[]>(keys.tasks(projectId)) ?? [];
       const status = input.status ?? "backlog";
       const number = Math.max(0, ...list.map((t) => t.number)) + 1;
@@ -251,8 +330,9 @@ export function useCreateTask(project: Project | undefined) {
       qc.setQueryData<Task[]>(keys.tasks(projectId), (l) =>
         upsertTask(l, temp),
       );
-      return { temp };
+      return { temp, resume: fetch.resume };
     },
+    onSettled: (_task, _error, _input, ctx) => ctx?.resume(),
     onSuccess: (task, _input, ctx) => {
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
         upsertFresh(removeTask(list, ctx.temp.id), task),
@@ -281,9 +361,11 @@ export function useUpdateTask(projectId: string) {
     mutationFn: ({ id, patch }: { id: string; patch: UpdateTaskInput }) =>
       api.updateTask(id, patch),
     onMutate: async ({ id, patch }) => {
+      countEdit(qc, id, 1);
       const previousDetail = qc.getQueryData<TaskDetail>(keys.task(id));
+      const fetch = hold(qc, projectId);
       await Promise.all([
-        qc.cancelQueries({ queryKey: keys.tasks(projectId) }),
+        fetch.cancelled,
         // Cancelling a first load would leave it pending with nothing to
         // restart it, and the panel waiting for a description forever
         previousDetail && qc.cancelQueries({ queryKey: keys.task(id) }),
@@ -294,17 +376,23 @@ export function useUpdateTask(projectId: string) {
         updatedAt: new Date().toISOString(),
       };
       patchTask(qc, projectId, id, applied);
-      return { before, applied };
+      return { before, applied, resume: fetch.resume };
     },
-    onSuccess: (saved) => acknowledge(qc, projectId, saved),
+    onSuccess: (saved, _vars, ctx) =>
+      acknowledge(qc, projectId, saved, ctx.applied),
     onError: (_error, { id }, ctx) => {
       if (ctx) undo(qc, projectId, id, ctx.applied, ctx.before);
       fail(t.lib.toast.updateFailed);
+    },
+    onSettled: (_saved, _error, { id }, ctx) => {
+      countEdit(qc, id, -1);
+      ctx?.resume();
     },
   });
 }
 
 type MoveVars = { id: string; status: Status; rank: string };
+type MoveRun = MoveVars & { previous?: Task; resume: () => void };
 
 /**
  * Moving applies to the cache synchronously, inside the call, not in an async
@@ -317,12 +405,17 @@ export function useMoveTask(projectId: string) {
   const t = useT();
 
   const mutation = useMutation({
-    mutationFn: ({ id, status, rank }: MoveVars & { previous?: Task }) =>
+    mutationFn: ({ id, status, rank }: MoveRun) =>
       api.moveTask(id, status, rank),
-    onSuccess: (saved) => acknowledge(qc, projectId, saved),
+    onSuccess: (saved, { status, rank }) =>
+      acknowledge(qc, projectId, saved, { status, rank }),
     onError: (_error, { id, status, rank, previous }) => {
       undo(qc, projectId, id, { status, rank }, previous);
       fail(t.lib.toast.moveFailed);
+    },
+    onSettled: (_saved, _error, { id, resume }) => {
+      countEdit(qc, id, -1);
+      resume();
     },
   });
   const { mutate: run } = mutation;
@@ -330,13 +423,14 @@ export function useMoveTask(projectId: string) {
   const mutate = useCallback(
     (vars: MoveVars) => {
       const previous = findTask(qc, projectId, vars.id);
-      void qc.cancelQueries({ queryKey: keys.tasks(projectId) });
+      countEdit(qc, vars.id, 1);
+      const fetch = hold(qc, projectId);
       // Card and detail both, so the detail never holds a stale status
       patchTask(qc, projectId, vars.id, {
         status: vars.status,
         rank: vars.rank,
       });
-      run({ ...vars, previous });
+      run({ ...vars, previous, resume: fetch.resume });
     },
     [qc, projectId, run],
   );
@@ -352,11 +446,14 @@ export function useRestoreTask(projectId: string) {
   return useMutation({
     mutationFn: (task: Task) => api.restoreTask(task.id),
     onMutate: async (task) => {
-      await qc.cancelQueries({ queryKey: keys.tasks(projectId) });
+      const fetch = hold(qc, projectId);
+      await fetch.cancelled;
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
         upsertTask(list, task),
       );
+      return { resume: fetch.resume };
     },
+    onSettled: (_saved, _error, _task, ctx) => ctx?.resume(),
     // The restore is a new write: take the server's copy and its version,
     // unless an event already brought a later one
     onSuccess: (saved) => {
@@ -383,11 +480,14 @@ export function useDeleteTask(projectId: string) {
   return useMutation({
     mutationFn: (task: Task) => api.deleteTask(task.id),
     onMutate: async (task) => {
-      await qc.cancelQueries({ queryKey: keys.tasks(projectId) });
+      const fetch = hold(qc, projectId);
+      await fetch.cancelled;
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
         removeTask(list, task.id),
       );
+      return { resume: fetch.resume };
     },
+    onSettled: (_void, _error, _task, ctx) => ctx?.resume(),
     onSuccess: (_void, task) => {
       toastManager.add({
         title: t.lib.toast.taskDeleted,
@@ -400,8 +500,9 @@ export function useDeleteTask(projectId: string) {
       });
     },
     onError: (_error, task) => {
+      // an event may have brought a newer copy back meanwhile; keep it
       qc.setQueryData<Task[]>(keys.tasks(projectId), (list) =>
-        upsertTask(list, task),
+        upsertFresh(list, task),
       );
       fail(t.lib.toast.deleteFailed);
     },
@@ -461,8 +562,10 @@ export function useUpdateLabel(workspaceId: string) {
       );
       return { previous };
     },
-    onError: (_error, _vars, ctx) => {
-      qc.setQueryData(keys.labels(workspaceId), ctx?.previous);
+    onError: (_error, { id, patch }, ctx) => {
+      qc.setQueryData<Label[]>(keys.labels(workspaceId), (list) =>
+        revertItem<Label>(list, ctx?.previous, id, patch as Partial<Label>),
+      );
       fail(t.lib.toast.labelFailed);
     },
   });
@@ -557,8 +660,20 @@ export function useDeleteAttachment(taskId: string) {
         });
       return { before };
     },
-    onError: (_error, _id, ctx) => {
-      if (ctx?.before) qc.setQueryData(keys.task(taskId), ctx.before);
+    onError: (_error, attachmentId, ctx) => {
+      qc.setQueryData<TaskDetail>(keys.task(taskId), (detail) =>
+        detail
+          ? {
+              ...detail,
+              attachments:
+                revertItem(
+                  detail.attachments,
+                  ctx?.before?.attachments,
+                  attachmentId,
+                ) ?? detail.attachments,
+            }
+          : detail,
+      );
       fail(t.lib.toast.attachmentDeleteFailed);
     },
   });
@@ -581,8 +696,10 @@ export function useUpdateMemberRole(workspaceId: string) {
       );
       return { previous };
     },
-    onError: (_error, _vars, ctx) => {
-      qc.setQueryData(keys.members(workspaceId), ctx?.previous);
+    onError: (_error, { id, role }, ctx) => {
+      qc.setQueryData<Members>(keys.members(workspaceId), (list) =>
+        revertItem(list, ctx?.previous, id, { role }),
+      );
       fail(t.lib.toast.roleFailed);
     },
   });
@@ -604,8 +721,10 @@ export function useRemoveMember(workspaceId: string) {
       );
       return { previous };
     },
-    onError: (_error, _vars, ctx) => {
-      qc.setQueryData(keys.members(workspaceId), ctx?.previous);
+    onError: (_error, id, ctx) => {
+      qc.setQueryData<Members>(keys.members(workspaceId), (list) =>
+        revertItem(list, ctx?.previous, id),
+      );
       fail(t.lib.toast.removeFailed);
     },
   });
@@ -646,8 +765,10 @@ export function useRevokeInvite(workspaceId: string) {
       );
       return { previous };
     },
-    onError: (_error, _vars, ctx) => {
-      qc.setQueryData(keys.invites(workspaceId), ctx?.previous);
+    onError: (_error, id, ctx) => {
+      qc.setQueryData<Invites>(keys.invites(workspaceId), (list) =>
+        revertItem(list, ctx?.previous, id),
+      );
       fail(t.lib.toast.revokeFailed);
     },
   });
@@ -726,8 +847,10 @@ export function useRevokeAccessToken() {
       );
       return { previous };
     },
-    onError: (_error, _vars, ctx) => {
-      qc.setQueryData(keys.tokens, ctx?.previous);
+    onError: (_error, id, ctx) => {
+      qc.setQueryData<AccessToken[]>(keys.tokens, (list) =>
+        revertItem(list, ctx?.previous, id),
+      );
       fail(t.lib.toast.tokenRevokeFailed);
     },
   });
