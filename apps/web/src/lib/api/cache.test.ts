@@ -203,13 +203,22 @@ describe("applyRealtimeEvent", () => {
       uses: 0,
     };
     qc.setQueryData(keys.invites("w_oss"), [invite]);
+    // events carry no link: the cached one stays
+    const { token: _, ...shown } = invite;
     applyRealtimeEvent(
       qc,
-      ev({ type: "invite.updated", invite: { ...invite, uses: 1 } }),
+      ev({ type: "invite.updated", invite: { ...shown, uses: 1 } }),
     );
     expect(qc.getQueryData(keys.invites("w_oss"))).toEqual([
       { ...invite, uses: 1 },
     ]);
+
+    // someone else's new invite has no link to show: fetch the list
+    applyRealtimeEvent(
+      qc,
+      ev({ type: "invite.created", invite: { ...shown, id: "i_2" } }),
+    );
+    expect(qc.getQueryState(keys.invites("w_oss"))?.isInvalidated).toBe(true);
   });
 
   it("demo.reset invalidates everything", () => {

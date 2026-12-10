@@ -38,8 +38,10 @@ export type RealtimeEventBody =
   | { type: "member.added"; member: Member }
   | { type: "member.updated"; member: Member }
   | { type: "member.removed"; membershipId: string; workspaceId: string }
-  | { type: "invite.created"; invite: Invite }
-  | { type: "invite.updated"; invite: Invite }
+  // Without the link: every member hears the workspace topic, and only
+  // people who manage members may read it (they fetch the list)
+  | { type: "invite.created"; invite: Omit<Invite, "token"> }
+  | { type: "invite.updated"; invite: Omit<Invite, "token"> }
   | { type: "invite.revoked"; inviteId: string; workspaceId: string }
   | { type: "demo.reset" };
 

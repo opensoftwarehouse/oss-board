@@ -219,11 +219,18 @@ export function applyRealtimeEvent(qc: QueryClient, event: RealtimeEvent) {
     }
     case "invite.created":
     case "invite.updated": {
+      // Events carry no link. A known invite keeps the one it has; a new one
+      // made by someone else is fetched, by those who may read links at all.
       const key = keys.invites(event.invite.workspaceId);
-      if (qc.getQueryData(key)) {
-        qc.setQueryData<Invite[]>(key, (list) =>
-          upsertInvite(list, event.invite),
+      const list = qc.getQueryData<Invite[]>(key);
+      if (!list) return;
+      const known = list.find((i) => i.id === event.invite.id);
+      if (known) {
+        qc.setQueryData<Invite[]>(key, (l) =>
+          upsertInvite(l, { ...event.invite, token: known.token }),
         );
+      } else {
+        void qc.invalidateQueries({ queryKey: key });
       }
       return;
     }

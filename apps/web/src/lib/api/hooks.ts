@@ -139,12 +139,16 @@ export function useMembers(workspaceId: string | undefined) {
   });
 }
 
-export function useInvites(workspaceId: string | undefined) {
+/** Only for people who manage members: the list holds the live links. */
+export function useInvites(
+  workspaceId: string | undefined,
+  canManage: boolean,
+) {
   const { api } = useServices();
   return useQuery({
     queryKey: keys.invites(workspaceId ?? ""),
     queryFn: () => api.listInvites(workspaceId as string),
-    enabled: !!workspaceId,
+    enabled: !!workspaceId && canManage,
   });
 }
 

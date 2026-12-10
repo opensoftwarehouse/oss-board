@@ -55,6 +55,11 @@ export const RESERVED_SLUGS = ["api", "invite", "login", "new", "start"];
 const isWhole = (n: number, min: number, max: number) =>
   Number.isInteger(n) && n >= min && n <= max;
 
+/** An invite as events carry it: viewers hear them too, so no link. */
+function withoutToken({ token: _, ...invite }: Invite) {
+  return invite;
+}
+
 /** A 422 like the API's when `text` is longer than `max` characters. */
 function fits(text: string, max: number, what: string) {
   if ([...text].length > max) {
@@ -439,11 +444,13 @@ export class MockApi implements ApiClient, DemoControls {
   }
 
   listInvites(workspaceId: string) {
-    return this.read("listInvites", (db) =>
-      db.invites.filter(
+    return this.read("listInvites", (db) => {
+      // the links can make their holder an admin: managers only, like the API
+      this.requireRole(db, workspaceId, can.manageMembers);
+      return db.invites.filter(
         (i) => i.workspaceId === workspaceId && !this.expired(i),
-      ),
-    );
+      );
+    });
   }
 
   private expired(invite: Invite) {
@@ -916,7 +923,10 @@ export class MockApi implements ApiClient, DemoControls {
       return {
         value: invite,
         events: [
-          [topics.workspace(workspaceId), { type: "invite.created", invite }],
+          [
+            topics.workspace(workspaceId),
+            { type: "invite.created", invite: withoutToken(invite) },
+          ],
         ],
       };
     });
@@ -987,7 +997,10 @@ export class MockApi implements ApiClient, DemoControls {
         invite.kind === "github" ||
         (invite.maxUses !== null && invite.uses >= invite.maxUses);
       if (joins && !usedUp) {
-        events.push([topic, { type: "invite.updated", invite: { ...invite } }]);
+        events.push([
+          topic,
+          { type: "invite.updated", invite: withoutToken(invite) },
+        ]);
       }
       if (usedUp) {
         db.invites = db.invites.filter((i) => i.id !== invite.id);
