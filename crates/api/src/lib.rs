@@ -18,7 +18,7 @@ use axum::{
     routing::get,
 };
 use serde_json::{Value, json};
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{Connection, PgPool, postgres::PgPoolOptions};
 use tower_http::{
     timeout::TimeoutLayer,
     trace::{DefaultOnResponse, TraceLayer},
@@ -41,10 +41,23 @@ pub struct AppState {
 /// the truth. A connection that can't be had in 3 s is an error, not a wait:
 /// sqlx's default is 30 s, longer than the request timeout below, which turned
 /// "database down" into a silent timeout.
+///
+/// sqlx pings every connection it hands out by default, one round trip per
+/// query since each query takes its own. Only a connection idle long enough to
+/// have been dropped by the server or a proxy is pinged here.
 pub fn pool(database_url: &str) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(3))
+        .test_before_acquire(false)
+        .before_acquire(|conn, meta| {
+            Box::pin(async move {
+                if meta.idle_for > Duration::from_secs(30) {
+                    conn.ping().await?;
+                }
+                Ok(true)
+            })
+        })
         .connect_lazy(database_url)
 }
 

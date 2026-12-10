@@ -9,7 +9,7 @@ use std::{
 };
 
 use axum::{
-    extract::FromRequestParts,
+    extract::{FromRequestParts, ws::Utf8Bytes},
     http::{HeaderMap, request::Parts},
 };
 
@@ -28,7 +28,9 @@ pub struct Delivery {
     /// skip the echo: that tab already applied the write optimistically.
     pub origin: Option<String>,
     /// `{"type":"event","topic":…,"event":…}`, as the socket sends it.
-    pub message: String,
+    /// Reference-counted bytes: every subscriber's socket sends the same
+    /// buffer instead of its own copy of the text.
+    pub message: Utf8Bytes,
 }
 
 pub trait Realtime: Send + Sync {
@@ -90,7 +92,9 @@ pub fn delivery(topic: &str, actor: &CurrentUser, origin: Origin, mut body: Valu
     }
     Delivery {
         origin: origin.client_id.map(|tab| scoped_tab(&actor.id, &tab)),
-        message: json!({ "type": "event", "topic": topic, "event": body }).to_string(),
+        message: json!({ "type": "event", "topic": topic, "event": body })
+            .to_string()
+            .into(),
     }
 }
 
@@ -248,13 +252,13 @@ mod contract {
     fn event(n: u32) -> Delivery {
         Delivery {
             origin: None,
-            message: n.to_string(),
+            message: n.to_string().into(),
         }
     }
 
     fn drain(rx: &mut broadcast::Receiver<Arc<Delivery>>) -> Vec<String> {
         std::iter::from_fn(|| rx.try_recv().ok())
-            .map(|d| d.message.clone())
+            .map(|d| d.message.to_string())
             .collect()
     }
 

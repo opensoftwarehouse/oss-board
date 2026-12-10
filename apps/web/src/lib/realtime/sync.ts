@@ -3,6 +3,7 @@
 import {
   type InvalidateQueryFilters,
   type Query,
+  type QueryClient,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -75,12 +76,34 @@ export function useRealtimeSync(topicList: readonly string[]) {
   useEffect(
     () =>
       realtime.onResync?.((list) => {
-        for (const filters of resyncFilters(list)) {
-          void qc.invalidateQueries(filters);
-        }
+        for (const filters of resyncFilters(list)) resync(qc, filters);
       }),
     [qc, realtime],
   );
+}
+
+/**
+ * Refetches what `filters` match. A fetch already running may have read the
+ * server before the subscription went live, so it still needs a refetch, but
+ * cancelling it (TanStack's default) threw away the board's first load and
+ * kept it blank until a second one. It now lands and shows, then the query
+ * refetches once.
+ */
+export function resync(qc: QueryClient, filters: InvalidateQueryFilters) {
+  const running = qc
+    .getQueryCache()
+    .findAll(filters)
+    .filter((q) => q.state.fetchStatus === "fetching");
+  void qc.invalidateQueries(filters, { cancelRefetch: false });
+  for (const query of running) {
+    // two resyncs during one fetch both land here: share one refetch
+    const again = () =>
+      qc.invalidateQueries(
+        { queryKey: query.queryKey, exact: true },
+        { cancelRefetch: false },
+      );
+    void query.promise?.then(again, again);
+  }
 }
 
 const keyOf = (q: Query) => q.queryKey[0] as string;

@@ -78,9 +78,18 @@ pub async fn require(
     user: &str,
     allowed: fn(Role) -> bool,
 ) -> Result<Role, ApiError> {
-    let role = role_in(db, workspace, user)
-        .await?
-        .ok_or_else(|| ApiError::not_found("Workspace not found"))?;
+    permit(role_in(db, workspace, user).await?, allowed)
+}
+
+/// The caller's role in a workspace, as a subquery: routes that read their
+/// data anyway take the role in the same round trip. `p` is the row's
+/// project; `$2` is the caller's user id.
+pub const CALLER_ROLE: &str =
+    "(SELECT m.role FROM memberships m WHERE m.workspace_id = p.workspace_id AND m.user_id = $2)";
+
+/// `require`'s decision on a role already read (see `CALLER_ROLE`).
+pub fn permit(role: Option<Role>, allowed: fn(Role) -> bool) -> Result<Role, ApiError> {
+    let role = role.ok_or_else(|| ApiError::not_found("Workspace not found"))?;
     if !allowed(role) {
         return Err(ApiError::forbidden(format!(
             "Role {} cannot do this",

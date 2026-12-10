@@ -11,6 +11,17 @@ import type {
 } from "@/lib/realtime/presence";
 import { PresenceLayer, trackNode } from "./presence-layer";
 
+// LAN mode loads its WebRTC code on demand; jsdom has no WebRTC to run it
+vi.mock("@/lib/realtime/lan", () => ({
+  LanMesh: class {
+    update() {}
+    send() {
+      return new Set<string>();
+    }
+    close() {}
+  },
+}));
+
 function fakeTransport() {
   const handlers = new Set<(m: PresenceMessage) => void>();
   const sent: { topic: string; state: unknown }[] = [];
@@ -117,6 +128,36 @@ describe("PresenceLayer", () => {
     expect(moved.anchor).toEqual({ task: "t1" });
     expect(moved.fx).toBeCloseTo(0.25);
     expect(moved.fy).toBeCloseTo(0.75);
+  });
+
+  // A pointermove read layout (getBoundingClientRect) on every move, even
+  // alone on the board where nothing is sent. Found in an audit, 2026-12-10.
+  it("reads no layout for moves while alone on the board", () => {
+    mount();
+    const card = document.querySelector("[data-task-id]") as HTMLElement;
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    for (let i = 0; i < 20; i++) {
+      fireEvent.pointerMove(card, { clientX: i, clientY: 1 });
+    }
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+  });
+
+  it("tells peers it can link directly as soon as LAN mode loads", async () => {
+    localStorage.setItem("oss.cursors", JSON.stringify({ transport: "lan" }));
+    vi.stubGlobal("RTCPeerConnection", class {});
+    try {
+      const { sent } = mount();
+      // well before the 5 s keepalive would announce it
+      await vi.waitFor(() =>
+        expect(
+          sent.some((m) => (m.state as { lan?: boolean } | null)?.lan),
+        ).toBe(true),
+      );
+    } finally {
+      localStorage.removeItem("oss.cursors");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says it left when the board closes", () => {

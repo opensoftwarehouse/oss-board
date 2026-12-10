@@ -5,14 +5,18 @@
 // Symptom: useRealtimeSync tore all topics down on each change, and the
 // resync listener called invalidateQueries() with no filter.
 // Found in an audit on 2026-12-10.
-import { QueryClient } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { keys } from "@/lib/api/cache";
 import { ApiProviders } from "@/lib/api/context";
 import { MemoryPersistence, MockApi } from "@/lib/api/mock";
 import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
-import { resyncFilters, useRealtimeSync } from "@/lib/realtime/sync";
+import { resync, resyncFilters, useRealtimeSync } from "@/lib/realtime/sync";
 
 describe("regression: resync-only-what-was-missed", () => {
   it("subscribes only the topic that was added", () => {
@@ -62,5 +66,33 @@ describe("regression: resync-only-what-was-missed", () => {
       await qc.invalidateQueries(filters);
     expect(stale(keys.members("w"))).toBe(true);
     expect(stale(keys.attachment("img"))).toBe(false);
+  });
+
+  // The first subscribe's resync cancelled the board's first load, still in
+  // flight, and started over: the board stayed blank for a second fetch.
+  it("lets a running fetch land, then refetches once", async () => {
+    const qc = new QueryClient();
+    let calls = 0;
+    const queryFn = () =>
+      new Promise<number>((done) => {
+        calls += 1;
+        const n = calls;
+        setTimeout(() => done(n), 40);
+      });
+    const { result } = renderHook(
+      () => useQuery({ queryKey: keys.tasks("a"), queryFn }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(calls).toBe(1));
+    resync(qc, { queryKey: keys.tasks("a") });
+    // the first fetch is not thrown away: its result shows
+    await waitFor(() => expect(result.current.data).toBe(1));
+    // then exactly one refetch, after it
+    await waitFor(() => expect(result.current.data).toBe(2));
+    expect(calls).toBe(2);
   });
 });
