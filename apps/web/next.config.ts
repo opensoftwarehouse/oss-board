@@ -12,6 +12,17 @@ const nextConfig: NextConfig = {
   // the path) keep Next's own headers, so static prefetches stay CDN-cacheable.
   async headers() {
     return [
+      // Nothing here is meant to be framed: a framing page could trick a
+      // click on the single-click actions (delete, accept an invite). A full
+      // CSP is still to come; these headers cost nothing.
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
       {
         source: "/((?!_next/|.*\\.).*)",
         missing: [{ type: "header", key: "rsc" }],
