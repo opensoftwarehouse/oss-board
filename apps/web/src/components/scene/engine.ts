@@ -22,14 +22,23 @@ const smooth = (v: number) => {
   return k * k * (3 - 2 * k);
 };
 
-function hash(...n: number[]) {
-  let h = 0x9e3779b9;
-  for (const v of n) {
-    h = Math.imul(h ^ (v | 0), 0x85ebca6b);
-    h ^= h >>> 13;
-    h = Math.imul(h, 0xc2b2ae35);
-    h ^= h >>> 16;
-  }
+function mix(h: number, v: number) {
+  let k = Math.imul(h ^ (v | 0), 0x85ebca6b);
+  k ^= k >>> 13;
+  k = Math.imul(k, 0xc2b2ae35);
+  return k ^ (k >>> 16);
+}
+
+/**
+ * A value in [0, 1) from up to four integers. Fixed arity, not `...n`: a rest
+ * parameter allocates an array per call, and scenes call this several times
+ * per cell, per frame, which kept the worker's garbage collector busy.
+ */
+function hash(a: number, b?: number, c?: number, d?: number) {
+  let h = mix(0x9e3779b9, a);
+  if (b !== undefined) h = mix(h, b);
+  if (c !== undefined) h = mix(h, c);
+  if (d !== undefined) h = mix(h, d);
   return (h >>> 0) / 4294967296;
 }
 
