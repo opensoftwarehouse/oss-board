@@ -40,6 +40,10 @@ import { Field, LabelsMenu, PickMenu } from "./task-fields";
 function useDraft(value: string) {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
+  // The server value when editing began. Leaving a field the person did not
+  // change must not save: compared with the current server value instead, a
+  // newer text from someone else made the stale draft look like an edit.
+  const base = useRef(value);
   useEffect(() => {
     if (!editing.current) setDraft(value);
   }, [value]);
@@ -48,9 +52,12 @@ function useDraft(value: string) {
     setDraft,
     begin: () => {
       editing.current = true;
+      base.current = value;
     },
+    /** Stops editing; returns the server value editing began from. */
     end: () => {
       editing.current = false;
+      return base.current;
     },
   };
 }
@@ -192,9 +199,9 @@ export function TaskPanel({
             onFocus={title.begin}
             onChange={(e) => title.setDraft(e.target.value.replace(/\n/g, " "))}
             onBlur={() => {
-              title.end();
+              const base = title.end();
               const next = title.draft.trim();
-              if (!next) title.setDraft(task.title);
+              if (!next || next === base.trim()) title.setDraft(task.title);
               else if (next !== task.title) onUpdate({ title: next });
             }}
             onKeyDown={(e) => {
@@ -335,8 +342,9 @@ export function TaskPanel({
               onFocus={description.begin}
               onChange={(e) => description.setDraft(e.target.value)}
               onBlur={() => {
-                description.end();
-                if (description.draft !== text) {
+                const base = description.end();
+                if (description.draft === base) description.setDraft(text);
+                else if (description.draft !== text) {
                   onUpdate({ description: description.draft });
                 }
               }}
