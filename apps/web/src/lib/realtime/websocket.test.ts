@@ -171,8 +171,14 @@ describe("WebSocketRealtime", () => {
     rt.subscribe("project:a", () => {});
     rt.subscribe("project:b", () => {});
     await settle();
-    // data loaded before the subscription may already be missing writes
+    // data loaded before the subscription may already be missing writes,
+    // but only on those topics
     expect(resync).toHaveBeenCalledTimes(1);
+    expect([...(resync.mock.calls[0]?.[0] ?? [])].sort()).toEqual([
+      "project:a",
+      "project:b",
+      "workspace:w",
+    ]);
     rt.close();
   });
 
@@ -210,6 +216,8 @@ describe("WebSocketRealtime", () => {
     server.live[0]?.deliver({ type: "resync" });
     await settle();
     expect(resync).toHaveBeenCalledTimes(1);
+    // the server cannot say which topic lost events: everything refetches
+    expect(resync).toHaveBeenCalledWith(null);
     rt.close();
   });
 

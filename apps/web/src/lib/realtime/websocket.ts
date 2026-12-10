@@ -3,7 +3,12 @@ import type {
   PresenceTransport,
   SignalMessage,
 } from "./presence";
-import type { Realtime, RealtimeEvent, RealtimeHandler } from "./types";
+import type {
+  Realtime,
+  RealtimeEvent,
+  RealtimeHandler,
+  ResyncListener,
+} from "./types";
 
 /** The part of the browser's WebSocket this client uses; tests pass a fake. */
 export interface SocketLike {
@@ -61,7 +66,7 @@ type ServerMessage =
  */
 export class WebSocketRealtime implements Realtime, PresenceTransport {
   private handlers = new Map<string, Set<RealtimeHandler>>();
-  private resyncListeners = new Set<() => void>();
+  private resyncListeners = new Set<ResyncListener>();
   private presenceHandlers = new Set<(message: PresenceMessage) => void>();
   private signalHandlers = new Set<(message: SignalMessage) => void>();
   private socket: SocketLike | null = null;
@@ -72,7 +77,8 @@ export class WebSocketRealtime implements Realtime, PresenceTransport {
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private silenceTimer: ReturnType<typeof setTimeout> | undefined;
-  private resyncPending = false;
+  /** Topics to refetch at the next coalesced resync; null means everything. */
+  private resyncTopics: Set<string> | null | undefined;
   private closed = false;
   private readonly createSocket: (url: string) => SocketLike;
   private readonly backoff: (attempt: number) => number;
@@ -144,7 +150,7 @@ export class WebSocketRealtime implements Realtime, PresenceTransport {
   }
 
   /** Called when the cache may have missed events and should refetch. */
-  onResync(listener: () => void) {
+  onResync(listener: ResyncListener) {
     this.resyncListeners.add(listener);
     return () => {
       this.resyncListeners.delete(listener);
@@ -256,7 +262,7 @@ export class WebSocketRealtime implements Realtime, PresenceTransport {
         return;
       }
       case "subscribed":
-        this.resync();
+        this.resync(message.topic);
         return;
       case "ping":
         socket.send(JSON.stringify({ type: "pong" }));
@@ -281,14 +287,24 @@ export class WebSocketRealtime implements Realtime, PresenceTransport {
     }
   }
 
-  /** Coalesced: subscribing to every topic of a board asks for one refetch, not one each. */
-  private resync() {
-    if (this.resyncPending) return;
-    this.resyncPending = true;
+  /**
+   * Coalesced: subscribing to every topic of a board asks for one refetch,
+   * not one each. A subscribe names its topic, so only that topic's data
+   * refetches; a "resync" from the server names none, so everything does.
+   */
+  private resync(topic?: string) {
+    const first = this.resyncTopics === undefined;
+    if (topic === undefined) this.resyncTopics = null;
+    else if (this.resyncTopics !== null) {
+      this.resyncTopics = new Set(this.resyncTopics).add(topic);
+    }
+    if (!first) return;
     setTimeout(() => {
-      this.resyncPending = false;
+      const pending = this.resyncTopics;
+      this.resyncTopics = undefined;
       if (this.closed) return;
-      for (const listener of this.resyncListeners) listener();
+      const topics = pending ? [...pending] : null;
+      for (const listener of this.resyncListeners) listener(topics);
     }, 0);
   }
 

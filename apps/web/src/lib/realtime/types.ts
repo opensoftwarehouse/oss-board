@@ -81,8 +81,11 @@ export interface Realtime {
    * shed a slow client) call the listener then; the cache refetches. Returns
    * an unsubscribe function.
    */
-  onResync?(listener: () => void): () => void;
+  onResync?(listener: ResyncListener): () => void;
 }
+
+/** The topics whose data may have missed events; null: any of them. */
+export type ResyncListener = (topics: readonly string[] | null) => void;
 
 export const topics = {
   project: (projectId: string) => `project:${projectId}`,
