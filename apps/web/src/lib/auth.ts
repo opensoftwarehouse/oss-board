@@ -7,15 +7,33 @@ import { jwt } from "better-auth/plugins";
 import { Pool } from "pg";
 import { privacyHooks } from "./auth-privacy";
 
-const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+/**
+ * An env var, or `dev` outside a production API-mode server. A server missing
+ * one used to start anyway: on an http base URL (cookies without Secure),
+ * with the wrong JWT issuer and audience, and sign-in failing at the first
+ * click. It now refuses to start: instrumentation.ts loads this module at
+ * boot. Builds (NEXT_PHASE) and the demo pass.
+ */
+function env(name: string, dev: string) {
+  const value = process.env[name];
+  if (value) return value;
+  const serving =
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    process.env.NEXT_PUBLIC_DATA_SOURCE === "api";
+  if (serving) throw new Error(`${name} must be set to serve API mode`);
+  return dev;
+}
+
+const baseURL = env("BETTER_AUTH_URL", "http://localhost:3000");
 
 export const auth = betterAuth({
   baseURL,
   database: new Pool({ connectionString: process.env.DATABASE_URL }),
   socialProviders: {
     github: {
-      clientId: process.env.GITHUB_CLIENT_ID as string,
-      clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
+      clientId: env("GITHUB_CLIENT_ID", ""),
+      clientSecret: env("GITHUB_CLIENT_SECRET", ""),
       // the GitHub login is how invites find people, so keep it
       mapProfileToUser: (profile) => ({ githubLogin: profile.login }),
     },
