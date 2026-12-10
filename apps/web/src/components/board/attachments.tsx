@@ -277,7 +277,13 @@ export function ThumbRow({
   );
 }
 
-type Pending = { key: number; file: File; state: "uploading" | "failed" };
+type Pending = {
+  key: number;
+  /** The task it goes to; the panel stays mounted when the open task changes */
+  taskId: string;
+  file: File;
+  state: "uploading" | "failed";
+};
 
 /**
  * Images for a task that exists: uploads at once, keeps failures on screen
@@ -287,8 +293,11 @@ type Pending = { key: number; file: File; state: "uploading" | "failed" };
 export function useTaskImages(taskId: string, stored: number) {
   const upload = useUploadAttachment();
   const check = useImageFiles();
+  // every task's uploads, so one still running for the task just left keeps
+  // its own id and shows up again on return
   const [pending, setPending] = useState<Pending[]>([]);
-  const [rejected, setRejected] = useState<string[]>([]);
+  const [rejected, setRejected] = useState({ taskId, errors: [] as string[] });
+  const mine = pending.filter((p) => p.taskId === taskId);
 
   const send = (item: Pending) => {
     setPending((list) => [
@@ -297,7 +306,7 @@ export function useTaskImages(taskId: string, stored: number) {
     ]);
     // mutateAsync, not mutate's callbacks: those fire only for the latest
     // call, and a paste of several images would leave all but one spinning
-    upload.mutateAsync({ taskId, file: item.file }).then(
+    upload.mutateAsync({ taskId: item.taskId, file: item.file }).then(
       () => setPending((list) => list.filter((p) => p.key !== item.key)),
       () =>
         setPending((list) =>
@@ -307,16 +316,16 @@ export function useTaskImages(taskId: string, stored: number) {
   };
 
   const drop = useImageDrop((files) => {
-    const { ok, errors } = check(files, stored + pending.length);
-    setRejected(errors);
+    const { ok, errors } = check(files, stored + mine.length);
+    setRejected({ taskId, errors });
     for (const file of ok)
-      send({ key: nextLocalKey(), file, state: "uploading" });
+      send({ key: nextLocalKey(), taskId, file, state: "uploading" });
   });
 
   return {
     ...drop,
-    pending,
-    rejected,
+    pending: mine,
+    rejected: rejected.taskId === taskId ? rejected.errors : [],
     retry: send,
     dismiss: (key: number) =>
       setPending((list) => list.filter((p) => p.key !== key)),
