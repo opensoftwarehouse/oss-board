@@ -33,7 +33,7 @@ use axum::{
     Router,
     extract::{
         State,
-        ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+        ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade},
     },
     http::Method,
     response::Response,
@@ -222,7 +222,7 @@ impl Leaver {
             &presence_topic(topic),
             Delivery {
                 origin: self.client_id.clone(),
-                message: message.to_string(),
+                message: message.to_string().into(),
             },
         );
     }
@@ -281,7 +281,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
         return;
     }
 
-    let (out, mut queue) = mpsc::channel::<String>(QUEUE);
+    let (out, mut queue) = mpsc::channel::<Utf8Bytes>(QUEUE);
     let mut forwarders = Forwarders::default();
     // who this tab is, as the server knows it: what peers see on presence
     let from = json!({
@@ -379,7 +379,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                         let message = json!({ "type": "presence", "topic": key, "from": from, "state": pointer });
                         state.realtime.publish(
                             &presence_topic(&key),
-                            Delivery { origin: client_id.clone(), message: message.to_string() },
+                            Delivery { origin: client_id.clone(), message: message.to_string().into() },
                         );
                     }
                     Some(ClientMessage::Signal { to, topic, data }) => {
@@ -393,7 +393,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                         let message = json!({ "type": "signal", "topic": key, "from": from, "data": data });
                         state.realtime.publish(
                             &signal_topic(&key, &to),
-                            Delivery { origin: None, message: message.to_string() },
+                            Delivery { origin: None, message: message.to_string().into() },
                         );
                     }
                     // a second auth or garbage: the client is not ours or is broken
@@ -401,7 +401,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                 }
             }
             Some(text) = queue.recv() => {
-                if socket.send(Message::Text(text.into())).await.is_err() {
+                if socket.send(Message::Text(text)).await.is_err() {
                     return;
                 }
             }
@@ -425,7 +425,7 @@ fn forward(
     state: &AppState,
     topic: &str,
     client_id: Option<String>,
-    out: mpsc::Sender<String>,
+    out: mpsc::Sender<Utf8Bytes>,
     on_lag: OnLag,
 ) -> JoinHandle<()> {
     let mut events = state.realtime.subscribe(topic);
@@ -436,7 +436,7 @@ fn forward(
                 Ok(delivery) => delivery.message.clone(),
                 Err(RecvError::Lagged(_)) => match on_lag {
                     // the client missed events; only a refetch can repair its view
-                    OnLag::Resync => json!({ "type": "resync" }).to_string(),
+                    OnLag::Resync => Utf8Bytes::from_static(r#"{"type":"resync"}"#),
                     OnLag::Skip => continue,
                 },
                 Err(RecvError::Closed) => return,
