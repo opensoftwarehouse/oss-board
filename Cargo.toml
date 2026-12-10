@@ -5,3 +5,10 @@ members = ["crates/*"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
+
+# The API is the one binary that ships. Fat LTO and one codegen unit let the
+# optimizer inline across crates (serde, sqlx, axum) at the cost of a slower
+# release build; dev and test builds are unchanged.
+[profile.release]
+lto = "fat"
+codegen-units = 1
