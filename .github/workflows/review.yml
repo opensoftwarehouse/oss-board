@@ -96,6 +96,7 @@ jobs:
           github_token: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           # Classifying inline comments needs an API key; the method already asks for checked findings.
           classify_inline_comments: "false"
+          show_full_output: "true" # temporary: debugging a silent App run
           prompt: |
             Review pull request #${{ env.PR }} of ${{ github.repository }}.
             Follow the method in .github/bruinar.md exactly.
