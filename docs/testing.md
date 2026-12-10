@@ -10,7 +10,8 @@ Goal: nothing that worked yesterday breaks today without CI going red.
 | Contract | Vitest | `src/lib/realtime/realtime.contract.ts` | behaviour every `Realtime` implementation must have (ADR 0003) |
 | End-to-end | Playwright (Chromium) | `apps/web/e2e/` | real browser flows: load board, drag, create with `C`, `Cmd+K`, two-tab sync |
 | Regression | Vitest (or Playwright when the bug is a flow) | `apps/web/tests/regression/` | one file per fixed bug |
-| Rust (later) | `cargo test` + the same realtime contract | `crates/api` | handlers, auth, realtime |
+| Rust | `cargo test` against Postgres (`#[sqlx::test]`) | `crates/api/tests`, `tests/regression.rs` for fixed bugs | handlers, auth, realtime, MCP |
+| Parity | Vitest | `src/lib/api/rust-parity.test.ts` | the mock and the Rust API share limits, slugs and status codes |
 
 ## Commands (repo root)
 

@@ -33,6 +33,9 @@ Debug builds read `crates/api/.env` themselves (dotenvy), from any working direc
 ## Rules
 
 - Errors leave through `ApiError`. Never send database errors or internals to the client; log them.
+- Free text gets a cap (`fits` and the `*_MAX` constants in `src/routes/mod.rs`), mirrored by `TEXT_MAX` in the web app; `apps/web/src/lib/api/rust-parity.test.ts` fails when they differ.
+- A check that decides a write (a role, a count) reads inside the write's transaction with `FOR UPDATE`, never before it: see `lock_for_change` in `routes/members.rs`.
+- Secrets never travel in a URL path we log; the trace span redacts `/invites/{token}/accept` (`loggable` in `lib.rs`).
 - Private fields (ADR 0019) are encrypted with `Keyring` and an AAD naming the column and row, e.g. `tasks.description:<id>`.
 - Check the installed crate source (`~/.cargo/registry/src`) or docs.rs for the exact version in `Cargo.lock`: axum 0.8, sqlx 0.9 and aes-gcm 0.11 differ from older examples.
 - The first `sqlx::query!` macro needs a database at compile time: set up `SQLX_OFFLINE` with a committed `.sqlx/` (`cargo sqlx prepare`) so lint, typecheck and CI keep building without one.

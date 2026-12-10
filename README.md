@@ -29,7 +29,7 @@ Open source under MIT (see [LICENSE](LICENSE)). The Claude and Codex names in th
 
 ## Status
 
-**Design demo, real backend in progress.** By default the web app runs with no backend: your data lives in the browser, and two open tabs sync in realtime. It can also sign in with GitHub and use the Rust API over REST, with every change pushed over a WebSocket ([docs/backend-plan.md](docs/backend-plan.md)); the MCP server and the desktop app come next.
+**Design demo, real backend in progress.** By default the web app runs with no backend: your data lives in the browser, and two open tabs sync in realtime. It can also sign in with GitHub and use the Rust API over REST, with every change pushed over a WebSocket ([docs/backend-plan.md](docs/backend-plan.md)), and agents work the board through its MCP server. The desktop app comes next.
 
 ## How it works
 
@@ -51,7 +51,7 @@ Every screen reads and writes through one `ApiClient` interface. Today a mock im
 - **Simulated agents** (demo only): switch on "Agents" and MCP-style cursors read, label and move cards. This previews how real agents will show up on the board.
 - **English or Brazilian Portuguese**, dark by default, with a light theme.
 
-Coming next, in this order: the Postgres schema, GitHub sign-in (Better Auth), the REST API, realtime over WebSocket, then personal access tokens and the MCP server. Later: a Tauri desktop app. It will also work alongside [echo](https://github.com/luannzin/echo).
+Shipped since the demo: the Postgres schema, GitHub sign-in (Better Auth), the REST API, realtime over WebSocket, personal access tokens and the MCP server. Next: a Tauri desktop app. It will also work alongside [echo](https://github.com/luannzin/echo).
 
 ## A quick tour
 
@@ -127,7 +127,7 @@ bun run lint && bun run typecheck && bun run test
 
 ## Stack
 
-Next.js 16 · React 19 · Base UI · Tailwind CSS 4 · TanStack Query · dnd-kit · better-intl (en, pt-BR) · Biome · Vitest · Playwright · Rust (Axum, sqlx) · Postgres · Turborepo. Planned: Better Auth · Tauri.
+Next.js 16 · React 19 · Base UI · Tailwind CSS 4 · TanStack Query · dnd-kit · better-intl (en, pt-BR) · Biome · Vitest · Playwright · Rust (Axum, sqlx) · Postgres · Better Auth · Turborepo. Planned: Tauri.
 
 ## Docs
 

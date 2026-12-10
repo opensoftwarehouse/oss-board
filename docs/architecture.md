@@ -5,10 +5,10 @@ A kanban task manager in the spirit of Linear: fast, realtime, keyboard-first, o
 ## Pieces
 
 ```
-apps/web       Next.js 16 frontend (OSS House brand)         ── today: backend-free demo
+apps/web       Next.js 16 frontend (OSS House brand)         ── demo by default, API mode built
 apps/desktop   Tauri shell around the web app                ── planned (ADR 0010)
-crates/api     Rust: Axum HTTP + WebSocket + MCP, sqlx        ── skeleton (ADR 0002)
-Postgres       Neon                                          ── planned
+crates/api     Rust: Axum HTTP + WebSocket + MCP, sqlx        ── built (ADR 0002, docs/backend-plan.md)
+Postgres       Neon                                          ── local in Docker; hosting open
 ```
 
 ## How they talk (target)
@@ -34,9 +34,14 @@ crates/api ── sqlx ──► Postgres (Neon)
 4. Every other client subscribed to that project gets the event over WebSocket and patches its local cache (ADR 0005). No refetch.
 5. If step 3 fails, the first client rolls back and shows a toast.
 
-## Today: the demo
+## Two data sources
 
-`apps/web` runs alone. `src/lib/api/mock.ts` implements the same `ApiClient` interface the Rust API will serve, stores data in memory + `localStorage`, and publishes events through a `BroadcastChannel` implementation of `Realtime`, so two open tabs already sync. Swapping in the real API means writing an HTTP `ApiClient` and a WebSocket `Realtime`; the UI does not change. See ADR 0012.
+`NEXT_PUBLIC_DATA_SOURCE` picks one at build time (`src/lib/data-source.ts`).
+
+- **demo** (default): `apps/web` runs alone. `src/lib/api/mock.ts` implements `ApiClient`, stores data in memory + `localStorage`, and publishes events through a `BroadcastChannel` `Realtime`, so two open tabs sync. See ADR 0012.
+- **api**: `src/lib/api/http.ts` implements the same `ApiClient` against the Rust API, and `src/lib/realtime/websocket.ts` the same `Realtime` over `/api/ws`. The UI does not change.
+
+The mock mirrors the API's rules (roles, limits, slugs). `src/lib/api/rust-parity.test.ts` reads the limits from the Rust source so the two cannot drift silently.
 
 ## Not decided yet
 

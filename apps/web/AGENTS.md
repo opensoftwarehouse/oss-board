@@ -10,14 +10,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # apps/web
 
-Next.js 16 frontend. Today a backend-free demo (`docs/adr/0012-frontend-first-demo.md`).
+Next.js 16 frontend. A backend-free demo by default (`docs/adr/0012-frontend-first-demo.md`); `NEXT_PUBLIC_DATA_SOURCE=api` builds it against the Rust API instead (`src/lib/data-source.ts`).
 
 ## Where things live
 
 | Path | What |
 | --- | --- |
-| `src/lib/api/` | `types`, `ApiClient` interface (`client.ts`), `mock.ts` + `seed.ts`, query `hooks.ts`, realtime `cache.ts` patches, `permissions.ts` |
-| `src/lib/realtime/` | `Realtime` interface, BroadcastChannel + memory impls, `realtime.contract.ts` |
+| `src/lib/api/` | `types`, `ApiClient` interface (`client.ts`), two implementations: `mock.ts` + `seed.ts` (demo) and `http.ts` (Rust API); `context.tsx` picks one. Query `hooks.ts`, realtime `cache.ts` patches, `permissions.ts`, `rust-parity.test.ts` |
+| `src/lib/realtime/` | `Realtime` interface; BroadcastChannel + memory impls (demo), `websocket.ts` (API); `realtime.contract.ts`; `presence.ts` + `lan.ts` for cursors |
 | `src/lib/rank.ts` | fractional-index ranks (ADR 0006) |
 | `src/components/board`, `palette`, `shell`, `members` | feature UI |
 | `src/components/ui/` | copied OSS House / coss primitives; restyle here, not per use |
@@ -30,7 +30,8 @@ Next.js 16 frontend. Today a backend-free demo (`docs/adr/0012-frontend-first-de
 ## Rules
 
 - Components never call `mock.ts` or `fetch` directly: use the hooks in `src/lib/api/hooks.ts`.
-- Every mutation is optimistic with rollback; realtime events patch the cache, never refetch. Exceptions, where the event cannot carry the data: a changed description, `task.attachments`, and a restored label (boards fetched while it was deleted lack it).
+- A rule or limit the API enforces goes in the mock too, and the Rust side first: the demo and e2e only meet the mock. Text limits live in `TEXT_MAX` (`types.ts`) and `crates/api/src/routes/mod.rs`.
+- Every mutation is optimistic with rollback; realtime events patch the cache, never refetch. Exceptions, where the event cannot carry the data: a changed description, `task.attachments`, a restored label (boards fetched while it was deleted lack it), and someone else's new invite (events leave the link out; only managers fetch it).
 - Motion: only `transform`/`opacity`, ease tokens from `globals.css`, under 300 ms, none on keyboard-triggered UI, hover gated by `(hover: hover) and (pointer: fine)`, honor reduced motion. See ADR 0012.
 - New user-facing string: add it to the nearest `t.ts` in both locales.
 - Check `node_modules/next/dist/docs/` and `@dnd-kit/*` types before changing routing or drag-and-drop.
