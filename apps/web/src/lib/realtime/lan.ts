@@ -170,7 +170,11 @@ export class LanMesh {
         await link.pc.setRemoteDescription(data.sdp);
         await this.flush(link);
       } else if (data.candidate) {
-        const link = this.link(id);
+        // A candidate never opens a link: one that trickles in after its link
+        // was dropped made a new one with no channel, and since a link
+        // existed the offering side never offered again
+        const link = this.links.get(id);
+        if (!link) return;
         if (link.pc.remoteDescription) {
           await link.pc.addIceCandidate(data.candidate);
         } else {
