@@ -261,16 +261,22 @@ async fn from_access_token(
     path: &str,
     state: &AppState,
 ) -> Result<CurrentUser, ApiError> {
-    // Stamps last_used_at in the same round trip as the lookup. A revoked token
+    // Stamps last_used_at in the same round trip as the lookup, at most once a
+    // minute: one MCP tool call authenticates several in-process requests, and
+    // a write per request queued them all on this row's lock. A revoked token
     // is a deleted row, and an expired one fails the WHERE: both read as unknown.
     let row: Option<(String, String, String, Option<String>, String)> = sqlx::query_as(
-        "WITH used AS (
-           UPDATE access_tokens SET last_used_at = now()
+        "WITH live AS (
+           SELECT id, user_id, scope, last_used_at FROM access_tokens
             WHERE token_hash = $1 AND (expires_at IS NULL OR expires_at > now())
-           RETURNING user_id, scope
+         ), stamp AS (
+           UPDATE access_tokens SET last_used_at = now()
+            WHERE id IN (SELECT id FROM live
+                          WHERE last_used_at IS NULL
+                             OR last_used_at < now() - interval '1 minute')
          )
-         SELECT u.id, u.name, u.handle, u.avatar_url, used.scope
-           FROM used JOIN users u ON u.id = used.user_id",
+         SELECT u.id, u.name, u.handle, u.avatar_url, live.scope
+           FROM live JOIN users u ON u.id = live.user_id",
     )
     .bind(hash_secret(secret))
     .fetch_optional(&state.db)
