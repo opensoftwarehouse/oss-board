@@ -20,6 +20,8 @@ use crate::{
     error::ApiError,
 };
 
+use super::{NAME_MAX, fits};
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/tokens", get(list).post(create))
@@ -72,6 +74,7 @@ async fn create(
     if name.is_empty() {
         return Err(ApiError::invalid("A token needs a name"));
     }
+    fits(name, NAME_MAX, "Name")?;
     if !matches!(input.scope.as_str(), "read" | "write") {
         return Err(ApiError::invalid("Unknown scope"));
     }

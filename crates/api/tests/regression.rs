@@ -176,3 +176,54 @@ async fn a_hostile_rank_is_refused(db: PgPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
 
+// Titles, descriptions and names had no cap besides the 2 MB body limit, and
+// every board load and realtime event carries them to every member. Found in
+// an audit on 2026-12-10.
+#[sqlx::test]
+async fn texts_longer_than_their_cap_are_refused(db: PgPool) {
+    let app = state_with(db, jwks_server().await, None);
+    let owner = token_for("u_owner", "owner");
+    let (ws, project) = workspace(&app, &owner).await;
+    let tasks = format!("/projects/{project}/tasks");
+    let (status, _) = call(
+        &app,
+        "POST",
+        &tasks,
+        Some(&owner),
+        Some(json!({ "title": "x".repeat(501) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, task) = call(
+        &app,
+        "POST",
+        &tasks,
+        Some(&owner),
+        Some(json!({ "title": "é".repeat(500) })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "500 characters fit, whatever their bytes"
+    );
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/tasks/{}", task["id"].as_str().unwrap()),
+        Some(&owner),
+        Some(json!({ "description": "x".repeat(100_001) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/workspaces/{ws}/labels"),
+        Some(&owner),
+        Some(json!({ "name": "x".repeat(61), "color": "red" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+

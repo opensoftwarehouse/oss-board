@@ -25,6 +25,8 @@ use crate::{
     realtime::{self, Origin, project_topic},
 };
 
+use super::{DESCRIPTION_MAX, TITLE_MAX, fits};
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/projects/{id}/tasks", get(list).post(create))
@@ -327,6 +329,10 @@ async fn create(
     if title.is_empty() {
         return Err(ApiError::invalid("Title is required"));
     }
+    fits(title, TITLE_MAX, "Title")?;
+    if let Some(d) = &input.description {
+        fits(d, DESCRIPTION_MAX, "Description")?;
+    }
     let status = input.status.as_deref().unwrap_or("backlog");
     let priority = input.priority.as_deref().unwrap_or("none");
     check_status(status)?;
@@ -419,6 +425,12 @@ async fn update(
     let title = patch.title.as_deref().map(str::trim);
     if title == Some("") {
         return Err(ApiError::invalid("Title is required"));
+    }
+    if let Some(t) = title {
+        fits(t, TITLE_MAX, "Title")?;
+    }
+    if let Some(d) = &patch.description {
+        fits(d, DESCRIPTION_MAX, "Description")?;
     }
     if let Some(st) = &patch.status {
         check_status(st)?;
