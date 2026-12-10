@@ -198,8 +198,11 @@ fn presence_topic(topic: &str) -> String {
     format!("presence:{topic}")
 }
 
-fn signal_topic(client_id: &str) -> String {
-    format!("signal:{client_id}")
+/// WebRTC offers and answers for one tab on one board. Per board, so only a
+/// tab that joined the board the sender names can be reached: the recipient
+/// must share it, not just be signed in somewhere.
+fn signal_topic(board: &str, client_id: &str) -> String {
+    format!("signal:{board}:{client_id}")
 }
 
 /// Tells the other sockets this tab left each board it was on, however the
@@ -296,12 +299,6 @@ async fn serve(mut socket: WebSocket, state: AppState) {
     };
     let mut pointers = Budget::new(MAX_PRESENCE_PER_SECOND);
     let mut signals = Budget::new(MAX_SIGNALS_PER_SECOND);
-    // WebRTC offers and answers addressed to this tab; only a tab with an id can get them
-    if let Some(id) = &client_id {
-        let key = signal_topic(id);
-        let task = forward(&state, &key, None, out.clone(), OnLag::Skip);
-        forwarders.0.insert(key, task);
-    }
     let mut subscribes = 0;
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     let mut heard = Instant::now();
@@ -342,9 +339,13 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                             }
                             continue;
                         };
-                        if key.starts_with("project:") && client_id.is_some() {
+                        if let (true, Some(id)) = (key.starts_with("project:"), &client_id) {
                             forwarders.0.entry(presence_topic(&key)).or_insert_with_key(|p| {
                                 forward(&state, p, client_id.clone(), out.clone(), OnLag::Skip)
+                            });
+                            // WebRTC offers and answers addressed to this tab on this board
+                            forwarders.0.entry(signal_topic(&key, id)).or_insert_with_key(|t| {
+                                forward(&state, t, None, out.clone(), OnLag::Skip)
                             });
                             leaver.boards.insert(key.clone());
                         }
@@ -359,7 +360,8 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                     }
                     Some(ClientMessage::Unsubscribe { topic }) => {
                         let Some(key) = canonical(&topic) else { continue };
-                        for k in [presence_topic(&key), key.clone()] {
+                        let signals = client_id.as_deref().map(|id| signal_topic(&key, id));
+                        for k in [Some(presence_topic(&key)), Some(key.clone()), signals].into_iter().flatten() {
                             if let Some(task) = forwarders.0.remove(&k) {
                                 task.abort();
                             }
@@ -381,8 +383,8 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                         );
                     }
                     Some(ClientMessage::Signal { to, topic, data }) => {
-                        // a peer is found through presence on a shared board, so the
-                        // sender must be on that board too; the receiver checks `from`
+                        // a peer is found through presence on a shared board: the sender
+                        // must be on it, and only a recipient on it listens to its topic
                         let Some(key) = canonical(&topic).filter(|k| leaver.boards.contains(k)) else { continue };
                         let fits = data.to_string().len() <= MAX_SIGNAL_BYTES;
                         if to.is_empty() || to.len() > MAX_PEER_ID || !fits || !signals.take() {
@@ -390,7 +392,7 @@ async fn serve(mut socket: WebSocket, state: AppState) {
                         }
                         let message = json!({ "type": "signal", "topic": key, "from": from, "data": data });
                         state.realtime.publish(
-                            &signal_topic(&to),
+                            &signal_topic(&key, &to),
                             Delivery { origin: None, message: message.to_string() },
                         );
                     }
