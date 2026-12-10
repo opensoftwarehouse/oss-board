@@ -19,7 +19,7 @@ use uuid::Uuid;
 use super::tasks::locate;
 use crate::{
     AppState,
-    access::{Role, any_member, id, require},
+    access::{CALLER_ROLE, Role, any_member, id, permit},
     auth::CurrentUser,
     error::ApiError,
     realtime::{self, Origin, project_topic},
@@ -139,11 +139,12 @@ async fn upload(
     body: Body,
 ) -> Result<Json<Attachment>, ApiError> {
     let task = id(&task)?;
-    let (ws, project, deleted) = locate(&s.db, task).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
-    if deleted {
+    let at = locate(&s.db, task, &user.id).await?;
+    permit(at.role, Role::edit_tasks)?;
+    if at.deleted {
         return Err(ApiError::not_found("Task not found"));
     }
+    let project = at.project;
     let body = read_image(body).await?;
     let content_type =
         sniff(&body).ok_or_else(|| ApiError::invalid("Only PNG, JPEG, WebP and GIF images"))?;
@@ -189,17 +190,24 @@ async fn upload(
     Ok(Json(row))
 }
 
-/// The task, project and workspace an attachment lives in, if its task is live.
-async fn owner(s: &AppState, attachment: Uuid) -> Result<(Uuid, Uuid, Uuid), ApiError> {
-    let row: Option<(Uuid, Uuid, Uuid)> = sqlx::query_as(
-        "SELECT a.task_id, t.project_id, p.workspace_id FROM attachments a
+/// The task and project an attachment lives in, if its task is live, and the
+/// caller's role there (`CALLER_ROLE`).
+async fn owner(
+    s: &AppState,
+    attachment: Uuid,
+    user: &str,
+) -> Result<(Uuid, Uuid, Option<Role>), ApiError> {
+    let row: Option<(Uuid, Uuid, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT a.task_id, t.project_id, {CALLER_ROLE} FROM attachments a
          JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
-         JOIN projects p ON p.id = t.project_id WHERE a.id = $1",
-    )
+         JOIN projects p ON p.id = t.project_id WHERE a.id = $1"
+    )))
     .bind(attachment)
+    .bind(user)
     .fetch_optional(&s.db)
     .await?;
-    row.ok_or_else(|| ApiError::not_found("Attachment not found"))
+    let (task, project, role) = row.ok_or_else(|| ApiError::not_found("Attachment not found"))?;
+    Ok((task, project, role.as_deref().and_then(Role::parse)))
 }
 
 /// GET /attachments/{id}: the image itself, for members only.
@@ -209,13 +217,25 @@ async fn download(
     Path(attachment): Path<String>,
 ) -> Result<Response, ApiError> {
     let attachment = id(&attachment)?;
-    let (_, _, ws) = owner(&s, attachment).await?;
-    require(&s.db, ws, &user.id, any_member).await?;
-    let (content_type, sealed): (String, Vec<u8>) =
-        sqlx::query_as("SELECT content_type, data FROM attachments WHERE id = $1")
-            .bind(attachment)
-            .fetch_one(&s.db)
-            .await?;
+    // one round trip: the role check and the image together. The bytes are
+    // only read for a member, so others cannot make the server load 5 MB.
+    let row: Option<(Option<String>, String, Option<Vec<u8>>)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT r.role, a.content_type, CASE WHEN r.role IS NOT NULL THEN a.data END
+             FROM attachments a
+             JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
+             JOIN projects p ON p.id = t.project_id
+             CROSS JOIN LATERAL (SELECT {CALLER_ROLE} AS role) r
+             WHERE a.id = $1"
+        )))
+        .bind(attachment)
+        .bind(&user.id)
+        .fetch_optional(&s.db)
+        .await?;
+    let (role, content_type, sealed) =
+        row.ok_or_else(|| ApiError::not_found("Attachment not found"))?;
+    permit(role.as_deref().and_then(Role::parse), any_member)?;
+    let sealed = sealed.ok_or_else(|| ApiError::not_found("Attachment not found"))?;
     let bytes = s.keys.decrypt(&sealed, &aad(attachment)).map_err(|e| {
         tracing::error!(%attachment, error = %e, "cannot decrypt an attachment");
         ApiError::Db(sqlx::Error::Protocol("undecryptable attachment".into()))
@@ -247,8 +267,8 @@ async fn remove(
     Path(attachment): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let attachment = id(&attachment)?;
-    let (task, project, ws) = owner(&s, attachment).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    let (task, project, role) = owner(&s, attachment, &user.id).await?;
+    permit(role, Role::edit_tasks)?;
     sqlx::query("DELETE FROM attachments WHERE id = $1")
         .bind(attachment)
         .execute(&s.db)

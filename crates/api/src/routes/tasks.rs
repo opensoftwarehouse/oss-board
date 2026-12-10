@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    access::{Role, any_member, id, require},
+    access::{CALLER_ROLE, Role, any_member, id, permit, require},
     auth::CurrentUser,
     crypto::Keyring,
     error::ApiError,
@@ -77,6 +77,14 @@ const CARD: &str = "SELECT t.id, t.project_id, t.number, p.key, t.title, t.statu
     LEFT JOIN (task_labels tl JOIN labels l ON l.id = tl.label_id AND l.deleted_at IS NULL)
         ON tl.task_id = t.id";
 
+/// A card plus its sealed description, for the panel.
+#[derive(sqlx::FromRow)]
+struct WithDescription {
+    #[sqlx(flatten)]
+    card: Card,
+    description: Option<Vec<u8>>,
+}
+
 fn finish(mut card: Card) -> Card {
     card.identifier = format!("{}-{}", card.project_key, card.number);
     card
@@ -93,16 +101,32 @@ async fn card(db: impl sqlx::PgExecutor<'_>, task: Uuid) -> Result<Card, ApiErro
         .ok_or_else(|| ApiError::not_found("Task not found"))
 }
 
-/// The workspace a task lives in, and whether it is deleted.
-pub(super) async fn locate(db: &PgPool, task: Uuid) -> Result<(Uuid, Uuid, bool), ApiError> {
-    let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
-        "SELECT p.workspace_id, t.project_id, t.deleted_at IS NOT NULL
-         FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1",
-    )
+/// Where a task lives, whether it is deleted, and the caller's role there.
+pub(super) struct Located {
+    pub ws: Uuid,
+    pub project: Uuid,
+    pub deleted: bool,
+    pub role: Option<Role>,
+}
+
+/// One round trip for what every task route checks first. The caller's role
+/// comes along (`CALLER_ROLE`); pass it to `permit`.
+pub(super) async fn locate(db: &PgPool, task: Uuid, user: &str) -> Result<Located, ApiError> {
+    let row: Option<(Uuid, Uuid, bool, Option<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT p.workspace_id, t.project_id, t.deleted_at IS NOT NULL, {CALLER_ROLE}
+         FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1"
+    )))
     .bind(task)
+    .bind(user)
     .fetch_optional(db)
     .await?;
-    row.ok_or_else(|| ApiError::not_found("Task not found"))
+    let (ws, project, deleted, role) = row.ok_or_else(|| ApiError::not_found("Task not found"))?;
+    Ok(Located {
+        ws,
+        project,
+        deleted,
+        role: role.as_deref().and_then(Role::parse),
+    })
 }
 
 /// Tells the project's subscribers about a committed write (ADR 0003).
@@ -145,8 +169,8 @@ async fn list(
     Path(project): Path<String>,
 ) -> Result<Json<Vec<Card>>, ApiError> {
     let project = id(&project)?;
-    let ws = project_workspace(&s.db, project).await?;
-    require(&s.db, ws, &user.id, any_member).await?;
+    let (_, role) = project_workspace(&s.db, project, &user.id).await?;
+    permit(role, any_member)?;
     let rows: Vec<Card> = sqlx::query_as(AssertSqlSafe(format!(
         "{CARD} WHERE t.project_id = $1 AND t.deleted_at IS NULL
          GROUP BY t.id, p.key ORDER BY t.rank, t.id"
@@ -183,13 +207,21 @@ async fn label_tasks(
     Ok(Json(rows.into_iter().map(finish).collect()))
 }
 
-async fn project_workspace(db: &PgPool, project: Uuid) -> Result<Uuid, ApiError> {
-    let row: Option<(Uuid,)> = sqlx::query_as("SELECT workspace_id FROM projects WHERE id = $1")
-        .bind(project)
-        .fetch_optional(db)
-        .await?;
-    row.map(|r| r.0)
-        .ok_or_else(|| ApiError::not_found("Project not found"))
+/// A project's workspace and the caller's role there, in one round trip.
+async fn project_workspace(
+    db: &PgPool,
+    project: Uuid,
+    user: &str,
+) -> Result<(Uuid, Option<Role>), ApiError> {
+    let row: Option<(Uuid, Option<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT p.workspace_id, {CALLER_ROLE} FROM projects p WHERE p.id = $1"
+    )))
+    .bind(project)
+    .bind(user)
+    .fetch_optional(db)
+    .await?;
+    let (ws, role) = row.ok_or_else(|| ApiError::not_found("Project not found"))?;
+    Ok((ws, role.as_deref().and_then(Role::parse)))
 }
 
 async fn detail(
@@ -198,16 +230,25 @@ async fn detail(
     Path(task): Path<String>,
 ) -> Result<Json<Detail>, ApiError> {
     let task = id(&task)?;
-    let (ws, _, deleted) = locate(&s.db, task).await?;
-    require(&s.db, ws, &user.id, any_member).await?;
-    if deleted {
+    let at = locate(&s.db, task, &user.id).await?;
+    permit(at.role, any_member)?;
+    if at.deleted {
         return Err(ApiError::not_found("Task not found"));
     }
-    let card = card(&s.db, task).await?;
-    let (blob,): (Option<Vec<u8>>,) = sqlx::query_as("SELECT description FROM tasks WHERE id = $1")
-        .bind(task)
-        .fetch_one(&s.db)
-        .await?;
+    // the card and its description in one read; t.id is the key, so the
+    // description needs no GROUP BY of its own
+    let row: Option<WithDescription> = sqlx::query_as(AssertSqlSafe(format!(
+        "{} WHERE t.id = $1 AND t.deleted_at IS NULL GROUP BY t.id, p.key",
+        CARD.replacen("SELECT ", "SELECT t.description, ", 1)
+    )))
+    .bind(task)
+    .fetch_optional(&s.db)
+    .await?;
+    let WithDescription {
+        card,
+        description: blob,
+    } = row.ok_or_else(|| ApiError::not_found("Task not found"))?;
+    let card = finish(card);
     let description = match blob {
         None => String::new(),
         Some(b) => {
@@ -323,8 +364,8 @@ async fn create(
     Json(input): Json<NewTask>,
 ) -> Result<Json<Card>, ApiError> {
     let project = id(&project)?;
-    let ws = project_workspace(&s.db, project).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    let (ws, role) = project_workspace(&s.db, project, &user.id).await?;
+    permit(role, Role::edit_tasks)?;
     let title = input.title.trim();
     if title.is_empty() {
         return Err(ApiError::invalid("Title is required"));
@@ -417,8 +458,10 @@ async fn update(
     Json(patch): Json<Patch>,
 ) -> Result<Json<Card>, ApiError> {
     let task = id(&task)?;
-    let (ws, _, deleted) = locate(&s.db, task).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    let Located {
+        ws, deleted, role, ..
+    } = locate(&s.db, task, &user.id).await?;
+    permit(role, Role::edit_tasks)?;
     if deleted {
         return Err(ApiError::not_found("Task not found"));
     }
@@ -518,9 +561,9 @@ async fn move_task(
     Json(input): Json<Move>,
 ) -> Result<Json<Card>, ApiError> {
     let task = id(&task)?;
-    let (ws, _, deleted) = locate(&s.db, task).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
-    if deleted {
+    let at = locate(&s.db, task, &user.id).await?;
+    permit(at.role, Role::edit_tasks)?;
+    if at.deleted {
         return Err(ApiError::not_found("Task not found"));
     }
     check_status(&input.status)?;
@@ -559,8 +602,7 @@ async fn remove(
     Path(task): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let task = id(&task)?;
-    let (ws, _, _) = locate(&s.db, task).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    permit(locate(&s.db, task, &user.id).await?.role, Role::edit_tasks)?;
     // deleting a deleted task changes nothing: two tabs may both press Delete
     let deleted: Option<(Uuid, i32)> = sqlx::query_as(
         "UPDATE tasks SET deleted_at = now(), updated_at = now(), version = version + 1
@@ -586,8 +628,7 @@ async fn restore(
     Path(task): Path<String>,
 ) -> Result<Json<Card>, ApiError> {
     let task = id(&task)?;
-    let (ws, _, _) = locate(&s.db, task).await?;
-    require(&s.db, ws, &user.id, Role::edit_tasks).await?;
+    permit(locate(&s.db, task, &user.id).await?.role, Role::edit_tasks)?;
     // one transaction, as in move_task, so the card read is this write's
     let mut tx = s.db.begin().await?;
     let restored = sqlx::query(
