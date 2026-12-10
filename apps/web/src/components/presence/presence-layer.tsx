@@ -113,6 +113,9 @@ export function PresenceLayer({
       fy: 0,
       away: true,
     };
+    // the latest pointer event, measured only when it is sent: a move made
+    // alone on the board, or between two throttled sends, reads no layout
+    let raw: { target: Element | null; x: number; y: number } | null = null;
     let frame = 0;
     let throttle: ReturnType<typeof setTimeout> | undefined;
     let pending = false;
@@ -144,8 +147,34 @@ export function PresenceLayer({
           .map((s) => s.peer.clientId),
       );
 
+    /** Turns the latest pointer event into a board-relative position. */
+    const measure = () => {
+      if (!raw) return;
+      const { x, y } = raw;
+      // the card may be gone by the time this sends; a detached node measures
+      // as an empty box, so fall back to the board itself
+      const target = raw.target?.isConnected ? raw.target : null;
+      raw = null;
+      const card = target?.closest<HTMLElement>("[data-task-id]");
+      const column = card
+        ? null
+        : target?.closest<HTMLElement>("[data-column]");
+      const el = card ?? column ?? host;
+      const r = el.getBoundingClientRect();
+      last = {
+        anchor: card
+          ? { task: card.dataset.taskId ?? "" }
+          : column
+            ? { column: column.dataset.column ?? "" }
+            : null,
+        fx: r.width ? (x - r.left) / r.width : 0,
+        fy: r.height ? (y - r.top) / r.height : 0,
+      };
+    };
+
     /** Sends this tab's pointer: direct to LAN peers, through the server to the rest. */
     const send = (viaServer: boolean) => {
+      measure();
       seq += 1;
       const pointer: Pointer = {
         ...last,
@@ -193,9 +222,10 @@ export function PresenceLayer({
       if (m.topic === topic) receive(m.from, m.state);
     });
 
+    const boardRect = () => host.getBoundingClientRect();
+
     /** a point on the board for a pointer, or null if its card is not shown here */
-    const locate = (pointer: Pointer) => {
-      const b = host.getBoundingClientRect();
+    const locate = (pointer: Pointer, b: DOMRect) => {
       const anchor = pointer.anchor;
       const el =
         anchor && "task" in anchor
@@ -214,10 +244,17 @@ export function PresenceLayer({
     function draw() {
       frame = 0;
       let moving = false;
-      for (const [id, s] of seen) {
+      // every layout read first, then every style write: alternating them
+      // made the browser recompute layout once per cursor, per frame
+      const board = boardRect();
+      const goals = [...seen].map(([id, s]) => {
         const el = elements.current.get(id);
-        if (!el || s.pointer.away || !visible.current) continue;
-        const goal = locate(s.pointer);
+        if (!el || s.pointer.away || !visible.current) return null;
+        return { s, el, goal: locate(s.pointer, board) };
+      });
+      for (const item of goals) {
+        if (!item) continue;
+        const { s, el, goal } = item;
         if (!goal) {
           el.style.visibility = "hidden";
           continue;
@@ -237,21 +274,10 @@ export function PresenceLayer({
     }
 
     const point = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      const card = target?.closest<HTMLElement>("[data-task-id]");
-      const column = card
-        ? null
-        : target?.closest<HTMLElement>("[data-column]");
-      const el = card ?? column ?? host;
-      const r = el.getBoundingClientRect();
-      last = {
-        anchor: card
-          ? { task: card.dataset.taskId ?? "" }
-          : column
-            ? { column: column.dataset.column ?? "" }
-            : null,
-        fx: r.width ? (event.clientX - r.left) / r.width : 0,
-        fy: r.height ? (event.clientY - r.top) / r.height : 0,
+      raw = {
+        target: event.target as Element | null,
+        x: event.clientX,
+        y: event.clientY,
       };
       // alone on the board: nobody to tell, the keepalive covers newcomers
       if (seen.size === 0) return;
@@ -270,6 +296,7 @@ export function PresenceLayer({
       }, SEND_EVERY_MS);
     };
     const leave = () => {
+      raw = null;
       last = { ...last, away: true };
       if (seen.size) send(false);
     };

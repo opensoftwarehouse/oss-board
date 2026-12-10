@@ -119,6 +119,19 @@ describe("PresenceLayer", () => {
     expect(moved.fy).toBeCloseTo(0.75);
   });
 
+  // A pointermove read layout (getBoundingClientRect) on every move, even
+  // alone on the board where nothing is sent. Found in an audit, 2026-12-10.
+  it("reads no layout for moves while alone on the board", () => {
+    mount();
+    const card = document.querySelector("[data-task-id]") as HTMLElement;
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    for (let i = 0; i < 20; i++) {
+      fireEvent.pointerMove(card, { clientX: i, clientY: 1 });
+    }
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+  });
+
   it("says it left when the board closes", () => {
     const { sent, unmount } = mount();
     unmount();
