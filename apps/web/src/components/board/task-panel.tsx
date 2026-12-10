@@ -25,6 +25,7 @@ import {
   STATUSES,
   type Status,
   type Task,
+  TEXT_MAX,
   type UpdateTaskInput,
 } from "@/lib/api/types";
 import {
@@ -198,6 +199,7 @@ export function TaskPanel({
             aria-label={t.components.board.panel.title}
             onFocus={title.begin}
             onChange={(e) => title.setDraft(e.target.value.replace(/\n/g, " "))}
+            maxLength={TEXT_MAX.title}
             onBlur={() => {
               const base = title.end();
               const next = title.draft.trim();
@@ -341,6 +343,7 @@ export function TaskPanel({
               placeholder={t.components.board.panel.descriptionPlaceholder}
               onFocus={description.begin}
               onChange={(e) => description.setDraft(e.target.value)}
+              maxLength={TEXT_MAX.description}
               onBlur={() => {
                 const base = description.end();
                 if (description.draft === base) description.setDraft(text);

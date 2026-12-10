@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n/use-t";
+import { TEXT_MAX } from "@/lib/api/types";
 import { KEY_PATTERN } from "@/lib/project-key";
 
 const KEY_RE = new RegExp(`^${KEY_PATTERN}$`);
@@ -43,7 +44,7 @@ export function ProjectFields({
           required
           autoFocus
           size={size}
-          maxLength={80}
+          maxLength={TEXT_MAX.name}
           enterKeyHint="next"
           start={<FolderKanban />}
           placeholder={L.namePlaceholder}

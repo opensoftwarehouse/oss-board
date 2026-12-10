@@ -31,7 +31,12 @@ import {
   useWorkspaces,
 } from "@/lib/api/hooks";
 import { can } from "@/lib/api/permissions";
-import { LABEL_COLORS, type Label, type LabelColor } from "@/lib/api/types";
+import {
+  LABEL_COLORS,
+  type Label,
+  type LabelColor,
+  TEXT_MAX,
+} from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 /** "new" is the editor for a label that does not exist yet. */
@@ -337,7 +342,7 @@ export function LabelsPage({ workspaceSlug }: { workspaceSlug: string }) {
                   onChange={(e) => edit({ name: e.target.value })}
                   placeholder={L.namePlaceholder}
                   disabled={!canEdit || (label && isPending(label))}
-                  maxLength={60}
+                  maxLength={TEXT_MAX.label}
                   aria-describedby={`${formId}-hint`}
                 />
                 <p
