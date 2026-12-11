@@ -24,25 +24,6 @@ export default {
       pt: "⇥ próximo · ↵ adicionar · ⇧↵ adicionar e abrir · esc fechar",
     },
   },
-  newTask: {
-    title: { en: "New task", pt: "Nova tarefa" },
-    descriptionPlaceholder: {
-      en: "Steps, what you expected, what happened. Markdown works.",
-      pt: "Passos, o que esperava, o que aconteceu. Markdown funciona.",
-    },
-    imagesAfter: {
-      en: "Images upload once the task is created.",
-      pt: "As imagens sobem assim que a tarefa é criada.",
-    },
-    createMore: { en: "Create more", pt: "Criar mais" },
-    create: { en: "Create task", pt: "Criar tarefa" },
-    discard: { en: "Discard draft", pt: "Descartar rascunho" },
-    close: {
-      en: "Close, keeping the draft",
-      pt: "Fechar, guardando o rascunho",
-    },
-    closeShort: { en: "Close", pt: "Fechar" },
-  },
   attachments: {
     title: { en: "Images", pt: "Imagens" },
     add: { en: "Add images", pt: "Adicionar imagens" },
