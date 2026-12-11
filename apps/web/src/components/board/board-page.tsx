@@ -637,7 +637,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
           }}
         >
           <div
-            className="relative grid min-h-0 flex-1 gap-2 overflow-x-auto p-2"
+            className="board-scroll relative grid min-h-0 flex-1 gap-2 overflow-x-auto p-2"
             style={{
               gridTemplateColumns: STATUSES.map((st) =>
                 collapsed.has(st) ? "2.5rem" : "minmax(13.5rem,1fr)",

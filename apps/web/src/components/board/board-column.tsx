@@ -122,7 +122,10 @@ export function BoardColumn({
         )}
       </header>
 
-      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto px-1.5">
+      <div
+        ref={ref}
+        className="board-scroll min-h-0 flex-1 overflow-y-auto px-1.5"
+      >
         <div className="flex flex-col gap-1.5">{children}</div>
         {composer}
         {count === 0 && !composer && (
