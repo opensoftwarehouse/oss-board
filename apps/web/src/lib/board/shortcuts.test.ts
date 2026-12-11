@@ -83,6 +83,19 @@ describe("resolveShortcut", () => {
     dialog.remove();
   });
 
+  // its slot buttons are not text fields, but 1-4 and arrows pick values there
+  it("ignores board keys on the column composer's slot buttons", () => {
+    const composer = document.createElement("div");
+    composer.setAttribute("data-board-composer", "");
+    const slot = document.createElement("button");
+    composer.append(slot);
+    document.body.append(composer);
+    for (const key of ["2", "ArrowDown", "Enter", "Escape", "c"]) {
+      expect(resolveShortcut(press(key, { target: slot }))).toBeNull();
+    }
+    composer.remove();
+  });
+
   it("still opens the palette while typing", () => {
     const input = document.createElement("input");
     document.body.append(input);

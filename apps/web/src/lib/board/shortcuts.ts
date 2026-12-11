@@ -19,9 +19,10 @@ type KeyInput = Pick<
 
 const TYPING =
   "input, textarea, select, [contenteditable]:not([contenteditable=false])";
-// Anything that owns the keyboard while it is open.
+// Anything that owns the keyboard while it is open. The column composer is
+// one: its slot buttons take digits, arrows and Space for their pickers.
 const OVERLAY =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"], [data-board-composer]';
 
 /** True when a key press belongs to a field or an open overlay, not the board. */
 export function isTypingTarget(target: EventTarget | null): boolean {
