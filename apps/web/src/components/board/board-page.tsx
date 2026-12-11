@@ -94,12 +94,49 @@ function useTaskParam() {
   return { task, wantsNew, set };
 }
 
-export function BoardPage({
+type TaskParam = ReturnType<typeof useTaskParam>;
+
+/** The same shape as `useTaskParam`, kept in state: the open task and the
+ *  "new" flag never reach the address bar. For a board embedded in a page. */
+function useLocalTaskParam(): TaskParam {
+  const [task, setTask] = useState<string | null>(null);
+  const set = useCallback((next: { task?: string | null; new?: boolean }) => {
+    if (next.task !== undefined) setTask(next.task);
+  }, []);
+  return { task, wantsNew: false, set };
+}
+
+export function BoardPage(props: {
+  workspaceSlug: string;
+  projectSlug: string;
+}) {
+  const param = useTaskParam();
+  return <BoardView {...props} param={param} />;
+}
+
+/**
+ * The board inside another page (the landing's hero). Its task panel is local
+ * state instead of `?task=`, and its shortcuts listen on the board itself, so
+ * keys only act while focus is in it and the page keeps arrows and letters.
+ */
+export function EmbeddedBoard(props: {
+  workspaceSlug: string;
+  projectSlug: string;
+}) {
+  const param = useLocalTaskParam();
+  return <BoardView {...props} param={param} embedded />;
+}
+
+function BoardView({
   workspaceSlug,
   projectSlug,
+  param,
+  embedded = false,
 }: {
   workspaceSlug: string;
   projectSlug: string;
+  param: TaskParam;
+  embedded?: boolean;
 }) {
   const t = useT();
   const workspaces = useWorkspaces();
@@ -177,6 +214,8 @@ export function BoardPage({
       labels={labelsQuery.data ?? []}
       members={membersQuery.data ?? []}
       canEdit={role ? can.editTasks(role) : false}
+      param={param}
+      embedded={embedded}
     />
   );
 }
@@ -187,15 +226,24 @@ type BoardProps = {
   labels: NonNullable<ReturnType<typeof useLabels>["data"]>;
   members: NonNullable<ReturnType<typeof useMembers>["data"]>;
   canEdit: boolean;
+  param: TaskParam;
+  embedded: boolean;
 };
 
-function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
+function Board({
+  project,
+  tasks,
+  labels,
+  members,
+  canEdit,
+  param,
+  embedded,
+}: BoardProps) {
   const t = useT();
   const create = useCreateTask(project);
   const update = useUpdateTask(project.id);
   const move = useMoveTask(project.id);
   const remove = useDeleteTask(project.id);
-  const param = useTaskParam();
 
   const columns = useMemo(() => groupByStatus(tasks), [tasks]);
   // The column a new task is forming in; its draft outlives the composer, so
@@ -410,9 +458,13 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
         }
       }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [closePanel, compose, focusCard, move, openTask]);
+    // an embedded board hears only the keys pressed inside it
+    const scope: HTMLElement | Document | null = embedded
+      ? boardRef.current
+      : document;
+    scope?.addEventListener("keydown", onKey as EventListener);
+    return () => scope?.removeEventListener("keydown", onKey as EventListener);
+  }, [closePanel, compose, embedded, focusCard, move, openTask]);
 
   // ---- drag and drop ----------------------------------------------------
   const reduced =
@@ -493,8 +545,9 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
   return (
     <div
       ref={boardRef}
-      className="relative flex min-h-0 flex-1 flex-col"
+      className="relative flex min-h-0 flex-1 flex-col outline-none"
       data-testid="board"
+      tabIndex={embedded ? -1 : undefined}
       data-drag-input={dragInput ?? undefined}
     >
       <header className="flex h-11 shrink-0 items-center justify-between border-b pr-2 pl-5">
@@ -519,6 +572,7 @@ function Board({ project, tasks, labels, members, canEdit }: BoardProps) {
                   size="sm"
                   variant="ghost"
                   aria-pressed={agentsOn}
+                  data-agents-toggle
                   onClick={toggleAgents}
                   className="aria-pressed:bg-foreground/8"
                 >

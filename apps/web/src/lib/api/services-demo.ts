@@ -16,6 +16,22 @@ function readNumber(key: string): number | undefined {
   return undefined;
 }
 
+/**
+ * A demo of its own for a board embedded in another page (the landing): seeded
+ * fresh, held in memory, with no latency. It never writes to the visitor's
+ * saved demo and no other tab hears it, so playing with it leaves nothing
+ * behind.
+ */
+export function createIsolatedDemoServices(): Services {
+  const realtime = new MemoryRealtime();
+  const api = new MockApi({
+    persistence: new MemoryPersistence(),
+    realtime,
+    latencyMs: 0,
+  });
+  return { api, demo: api, realtime };
+}
+
 /** The demo wiring: mock API on localStorage, realtime over BroadcastChannel. */
 export function createDemoServices(): Services {
   const browser = typeof window !== "undefined";
