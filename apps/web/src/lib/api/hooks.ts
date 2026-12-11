@@ -9,6 +9,7 @@ import {
 import { useCallback } from "react";
 import { toastManager } from "@/components/ui/toast";
 import { useT } from "@/i18n/use-t";
+import { nextNumber } from "@/lib/board/formation";
 import { byRank, rankAtEnd } from "@/lib/rank";
 import {
   keys,
@@ -307,7 +308,7 @@ export function useCreateTask(project: Project | undefined) {
       await fetch.cancelled;
       const list = qc.getQueryData<Task[]>(keys.tasks(projectId)) ?? [];
       const status = input.status ?? "backlog";
-      const number = Math.max(0, ...list.map((t) => t.number)) + 1;
+      const number = nextNumber(list);
       const stamp = new Date().toISOString();
       const temp: Task = {
         id: `tmp_${++tempCounter}`,
