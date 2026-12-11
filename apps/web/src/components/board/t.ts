@@ -19,26 +19,10 @@ export default {
   },
   composer: {
     placeholder: { en: "Task title", pt: "Título da tarefa" },
-    hint: { en: "↵ add · esc close", pt: "↵ adicionar · esc fechar" },
-  },
-  newTask: {
-    title: { en: "New task", pt: "Nova tarefa" },
-    descriptionPlaceholder: {
-      en: "Steps, what you expected, what happened. Markdown works.",
-      pt: "Passos, o que esperava, o que aconteceu. Markdown funciona.",
+    hint: {
+      en: "⇥ next · ↵ add · ⇧↵ add and open · esc close",
+      pt: "⇥ próximo · ↵ adicionar · ⇧↵ adicionar e abrir · esc fechar",
     },
-    imagesAfter: {
-      en: "Images upload once the task is created.",
-      pt: "As imagens sobem assim que a tarefa é criada.",
-    },
-    createMore: { en: "Create more", pt: "Criar mais" },
-    create: { en: "Create task", pt: "Criar tarefa" },
-    discard: { en: "Discard draft", pt: "Descartar rascunho" },
-    close: {
-      en: "Close, keeping the draft",
-      pt: "Fechar, guardando o rascunho",
-    },
-    closeShort: { en: "Close", pt: "Fechar" },
   },
   attachments: {
     title: { en: "Images", pt: "Imagens" },

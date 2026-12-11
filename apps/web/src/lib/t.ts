@@ -7,14 +7,6 @@ export default {
       pt: "Não foi possível excluir a etiqueta",
     },
     undo: { en: "Undo", pt: "Desfazer" },
-    attachmentsFailed: {
-      en: "Some images did not upload",
-      pt: "Algumas imagens não subiram",
-    },
-    attachmentsFailedHint: {
-      en: "Open {id} and add them again.",
-      pt: "Abra {id} e adicione de novo.",
-    },
     attachmentDeleteFailed: {
       en: "Could not remove the image",
       pt: "Não foi possível remover a imagem",

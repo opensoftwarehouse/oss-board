@@ -16,6 +16,7 @@ export function BoardColumn({
   onToggle,
   onCompose,
   onPick,
+  composer,
   children,
 }: {
   status: Status;
@@ -27,6 +28,8 @@ export function BoardColumn({
   onCompose: () => void;
   /** A press on the column itself, not on one of its cards */
   onPick: () => void;
+  /** The new task forming at the end of this column, while there is one */
+  composer: ReactNode;
   children: ReactNode;
 }) {
   const t = useT();
@@ -119,14 +122,18 @@ export function BoardColumn({
         )}
       </header>
 
-      <div ref={ref} className="min-h-0 flex-1 overflow-y-auto px-1.5">
+      <div
+        ref={ref}
+        className="board-scroll min-h-0 flex-1 overflow-y-auto px-1.5"
+      >
         <div className="flex flex-col gap-1.5">{children}</div>
-        {count === 0 && (
+        {composer}
+        {count === 0 && !composer && (
           <p className="label text-muted-foreground px-1.5 py-4">
             {t.components.board.column.empty}
           </p>
         )}
-        {canEdit && (
+        {canEdit && !composer && (
           <button
             type="button"
             onClick={onCompose}

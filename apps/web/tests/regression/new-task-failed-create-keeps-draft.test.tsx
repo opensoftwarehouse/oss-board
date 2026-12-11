@@ -1,48 +1,49 @@
 // Bug: a failed create in the new task dialog threw the draft away.
 // Symptom: the dialog cleared the title, description and images and closed
 // before the server answered; when the create failed, only a toast was left.
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { NewTaskDialog } from "@/components/board/new-task-dialog";
-import type { Project } from "@/lib/api/types";
-import { setup } from "../hooks-harness";
+// The dialog became the column composer (ADR 0025), which empties at once so
+// the next task can be typed; a failed create must bring the words back.
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { useDraftCreate } from "@/components/board/use-draft-create";
+import { blankDraft } from "@/lib/board/formation";
 
-vi.mock("@/components/scene/landscape", () => ({ Landscape: () => null }));
-
-const project: Project = {
-  id: "p_oss",
-  workspaceId: "w_oss",
-  key: "OSS",
-  slug: "oss",
-  name: "OSS",
-};
+const failing = () => Promise.reject(new Error("offline"));
+// lets the rejected create's handlers run before asserting
+const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe("regression: new-task-failed-create-keeps-draft", () => {
-  it("keeps the dialog open with the draft when the create fails", async () => {
-    const { wrapper: Wrapper } = setup(0);
-    const onClose = vi.fn();
-    render(
-      <Wrapper>
-        <NewTaskDialog
-          project={project}
-          labels={[]}
-          members={[]}
-          status="todo"
-          onStatus={() => {}}
-          onClose={onClose}
-          onCreate={async () => false}
-        />
-      </Wrapper>,
-    );
-    const title = await screen.findByRole("textbox", { name: "Title" });
-    fireEvent.change(title, { target: { value: "Fix login" } });
+  it("brings the draft back when the create fails", async () => {
+    const { result } = renderHook(() => useDraftCreate(failing, [], []));
+    const draft = {
+      ...blankDraft,
+      title: "Fix login",
+      priority: "high" as const,
+    };
+    act(() => result.current.setDraft(draft));
     await act(async () => {
-      fireEvent.keyDown(title, { key: "Enter" });
+      result.current.submit("todo");
+      await settle();
     });
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("textbox", { name: "Title" })).toHaveProperty(
-      "value",
-      "Fix login",
-    );
+    expect(result.current.draft).toEqual(draft);
+  });
+
+  it("does not overwrite a draft started while the first one saved", async () => {
+    let reject = () => {};
+    const slow = () =>
+      new Promise<never>((_, no) => {
+        reject = () => no(new Error("offline"));
+      });
+    const { result } = renderHook(() => useDraftCreate(slow, [], []));
+    act(() => result.current.setDraft({ ...blankDraft, title: "First" }));
+    act(() => result.current.submit("todo"));
+    expect(result.current.draft).toEqual(blankDraft);
+
+    act(() => result.current.setDraft({ ...blankDraft, title: "Second" }));
+    await act(async () => {
+      reject();
+      await settle();
+    });
+    expect(result.current.draft.title).toBe("Second");
   });
 });

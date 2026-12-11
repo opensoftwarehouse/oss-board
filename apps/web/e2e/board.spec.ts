@@ -105,8 +105,8 @@ test("C creates a task in the first column and keeps it after reload", async ({
   });
   await expect(created).toBeVisible();
   await expect(page.getByTestId("count-backlog")).toHaveText("5");
-  // Without "Create more" the dialog closes once the task exists
-  await expect(page.getByTestId("new-task")).toBeHidden();
+  // the composer stays for the next task, its title empty again
+  await expect(input).toHaveValue("");
 
   await page.reload();
   await expect(
@@ -122,8 +122,8 @@ test("shortcuts are ignored while typing", async ({ page }) => {
   const input = page.getByPlaceholder("Task title");
   await input.pressSequentially("c1 2 ?");
   await expect(input).toHaveValue("c1 2 ?");
-  // only the new task dialog itself: "?" did not open the help on top
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  // "?" did not open the help, and no card moved to another column
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("Cmd/Ctrl+K opens the palette and navigates", async ({ page }) => {

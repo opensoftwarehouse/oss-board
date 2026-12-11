@@ -42,5 +42,6 @@ Everything about how this project is built and why. Load only the file you need.
 | [0022](adr/0022-agent-cursors.md) | Agents name themselves (`X-Agent-Name`, `X-Agent-Color`) and their writes draw a cursor, always shown with the token owner | Accepted |
 | [0023](adr/0023-presence-and-lan-cursors.md) | People's pointers ride the socket with their own skins; per device, a direct LAN link (WebRTC, no STUN/TURN) carries pointers only | Accepted |
 | [0024](adr/0024-image-attachments.md) | Task images in Postgres, encrypted like descriptions, PNG/JPEG/WebP/GIF up to 5 MB, typed from their bytes | Accepted |
+| [0025](adr/0025-tasks-form-in-their-column.md) | A new task forms in its column from a dither mold; Tab fills its slots, Enter creates and stays; the new task dialog is gone | Accepted |
 
 New ADR: copy the shape of an existing one, take the next number, add it here.
