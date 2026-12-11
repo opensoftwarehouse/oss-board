@@ -19,7 +19,10 @@ export default {
   },
   composer: {
     placeholder: { en: "Task title", pt: "Título da tarefa" },
-    hint: { en: "↵ add · esc close", pt: "↵ adicionar · esc fechar" },
+    hint: {
+      en: "⇥ next · ↵ add · ⇧↵ add and open · esc close",
+      pt: "⇥ próximo · ↵ adicionar · ⇧↵ adicionar e abrir · esc fechar",
+    },
   },
   newTask: {
     title: { en: "New task", pt: "Nova tarefa" },

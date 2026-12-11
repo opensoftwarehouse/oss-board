@@ -1343,6 +1343,38 @@ html[data-reveal]::view-transition-new(root) {
     opacity: 0.2;
     animation: card-dither-in 150ms var(--ease-out);
   }
+  /* task-composer.tsx: a card mold in dither. The surface and its edge come
+     in as the draft fills (--formed, 0.15 empty to 1 complete), with no
+     transition: what moves is the canvas, under the canvas rule (ADR 0025).
+     Its own ground hides the board field, so the empty mold reads as a hole
+     in the lane rather than a window onto the scene. */
+  .composer {
+    background: var(--background);
+  }
+  .composer::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--background);
+    box-shadow: inset 0 0 0 1px var(--border);
+    opacity: calc((var(--formed, 0.15) - 0.15) / 0.85);
+  }
+  .dark .composer::before,
+  [data-scheme="dark"] .composer::before {
+    background: color-mix(in oklab, var(--background) 93%, var(--foreground));
+  }
+  .composer-dither {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    /* the dots step back as the surface comes in, so the title stays legible */
+    opacity: calc(0.3 - 0.14 * var(--formed, 0.15));
+    border-radius: inherit;
+    pointer-events: none;
+  }
   .check-pop {
     animation: check-pop 280ms var(--ease-out);
     &::after {
