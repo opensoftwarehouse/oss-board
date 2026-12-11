@@ -1,0 +1,198 @@
+/* The landing page (ADR 0026). Layout lives in Tailwind classes; this file holds
+   what utilities express badly: the gradient ground, the entrance, the
+   spotlight on the feature cards. Motion is transform/opacity only. */
+
+.landing {
+  --stage-a: oklch(0.34 0.075 285 / 0.85);
+  --stage-b: oklch(0.34 0.075 215 / 0.7);
+  --sky-a: oklch(0.45 0.17 275 / 0.7);
+  --sky-b: oklch(0.5 0.12 210 / 0.5);
+  --sky-c: oklch(0.42 0.14 315 / 0.45);
+}
+:root:not(.dark) .landing {
+  --stage-a: oklch(0.9 0.045 285 / 0.85);
+  --stage-b: oklch(0.9 0.045 215 / 0.7);
+  --sky-a: oklch(0.82 0.1 275 / 0.8);
+  --sky-b: oklch(0.86 0.08 210 / 0.6);
+  --sky-c: oklch(0.86 0.08 315 / 0.5);
+}
+
+/* the hero's ground: a wide colour wash that fades into the page */
+.landing-sky {
+  background:
+    radial-gradient(60% 60% at 50% 0%, var(--sky-a), transparent 72%),
+    radial-gradient(40% 45% at 88% 28%, var(--sky-b), transparent 72%),
+    radial-gradient(40% 45% at 8% 34%, var(--sky-c), transparent 72%);
+  mask-image: linear-gradient(#000 62%, transparent);
+}
+
+/* a band of huge type sliding sideways; the second row runs the other way */
+@keyframes landing-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.landing-marquee {
+  display: flex;
+  width: max-content;
+  animation: landing-marquee 46s linear infinite;
+}
+.landing-marquee[data-reverse] {
+  animation-direction: reverse;
+  animation-duration: 58s;
+}
+.landing-outline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px
+    color-mix(in oklab, var(--foreground) 55%, transparent);
+}
+
+/* the mold in the story: its dots thicken and thin, the title bar types in */
+@keyframes landing-density {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  55% {
+    opacity: 0.75;
+  }
+}
+.landing-mold {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--foreground) 55%, transparent) 1px,
+    transparent 1.5px
+  );
+  background-size: 6px 6px;
+  animation: landing-density 6s var(--ease-in-out) infinite;
+}
+@keyframes landing-type {
+  0% {
+    width: 0;
+  }
+  60%,
+  100% {
+    width: 72%;
+  }
+}
+.landing-type {
+  animation: landing-type 6s steps(14, end) infinite;
+}
+
+/* tool calls arriving one by one */
+@keyframes landing-line {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  6%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.landing-line {
+  opacity: 0;
+  animation: landing-line 10s var(--ease-out) infinite;
+  animation-delay: calc(var(--i, 0) * 1.4s);
+}
+
+/* a window floating on a soft two-tone ground */
+.landing-stage {
+  background:
+    radial-gradient(90% 120% at 0% 0%, var(--stage-a), transparent 62%),
+    radial-gradient(80% 110% at 100% 100%, var(--stage-b), transparent 60%),
+    color-mix(in oklab, var(--background) 94%, var(--foreground));
+}
+
+/* the claim fades from ink into muted ink as it goes down */
+.landing-title {
+  background-image: linear-gradient(
+    180deg,
+    var(--foreground) 35%,
+    color-mix(in oklab, var(--foreground) 55%, transparent)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-wrap: balance;
+}
+
+/* hero entrance: opacity and a small rise, staggered by --i */
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.landing-rise {
+  animation: landing-rise 0.6s var(--ease-expo) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* a feature card lights up where the pointer is (fine pointers only) */
+.landing-card {
+  position: relative;
+  overflow: hidden;
+}
+.landing-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-out);
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in oklab, var(--foreground) 8%, transparent),
+    transparent 70%
+  );
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .landing-card:hover::before {
+    opacity: 1;
+  }
+}
+
+/* pointers drifting in the Live panel (decorative) */
+@keyframes landing-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(var(--dx), calc(var(--dy) * 0.4));
+  }
+  50% {
+    transform: translate(calc(var(--dx) * 0.4), var(--dy));
+  }
+  75% {
+    transform: translate(calc(var(--dx) * -0.5), calc(var(--dy) * 0.5));
+  }
+}
+.landing-drift {
+  animation: landing-drift var(--t, 9s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-rise,
+  .landing-drift,
+  .landing-marquee,
+  .landing-mold,
+  .landing-type {
+    animation: none;
+  }
+  .landing-mold {
+    opacity: 0.5;
+  }
+  .landing-type {
+    width: 72%;
+  }
+  .landing-line {
+    animation: none;
+    opacity: 1;
+  }
+}
