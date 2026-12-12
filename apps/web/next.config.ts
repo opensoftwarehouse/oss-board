@@ -1,6 +1,28 @@
 import { withInternationalization } from "better-intl/next";
 import type { NextConfig } from "next";
 
+const dev = process.env.NODE_ENV === "development";
+
+// Everything the app loads comes from its own origin (REST and the
+// WebSocket go through the /api rewrite, ADR 0018), except GitHub avatars.
+// Scripts keep 'unsafe-inline' because Next inlines its bootstrap and flight
+// data; dropping it needs per-request nonces, which would make every page
+// dynamic. The rest still blocks foreign scripts, plugins, <base> hijacks and
+// form posts or fetches to other hosts. Dev needs eval for React refresh.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: https://avatars.githubusercontent.com",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -13,14 +35,30 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       // Nothing here is meant to be framed: a framing page could trick a
-      // click on the single-click actions (delete, accept an invite). A full
-      // CSP is still to come; these headers cost nothing.
+      // click on the single-click actions (delete, accept an invite).
       {
         source: "/:path*",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Content-Security-Policy", value: csp },
           { key: "X-Content-Type-Options", value: "nosniff" },
+          // invite links carry their token in the path
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=()",
+          },
+          // browsers only honour it over HTTPS; after one visit they never
+          // try plain HTTP again, so a network attacker cannot strip TLS
+          ...(dev
+            ? []
+            : [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=63072000; includeSubDomains",
+                },
+              ]),
         ],
       },
       {

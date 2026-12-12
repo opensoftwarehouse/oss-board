@@ -27,6 +27,14 @@ function env(name: string, dev: string) {
 
 const baseURL = env("BETTER_AUTH_URL", "http://localhost:3000");
 
+// The reverse proxies in front of Next, as IPs or CIDR ranges. Without them
+// Better Auth trusts only a single-address X-Forwarded-For: behind a proxy
+// that appends to it no client IP resolves and every sign-in shares one
+// rate-limit bucket. Leave it empty when Next is reachable directly.
+const trustedProxies = process.env.TRUSTED_PROXIES?.split(",")
+  .map((p) => p.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
   baseURL,
   database: new Pool({ connectionString: process.env.DATABASE_URL }),
@@ -36,6 +44,10 @@ export const auth = betterAuth({
       clientSecret: env("GITHUB_CLIENT_SECRET", ""),
       // the GitHub login is how invites find people, so keep it
       mapProfileToUser: (profile) => ({ githubLogin: profile.login }),
+      // Rewrite it on every sign-in, not only at sign-up: after a GitHub
+      // rename the old login belongs to someone else, and an invite sent to
+      // it must not match this user any more.
+      overrideUserInfoOnSignIn: true,
     },
   },
   user: {
@@ -51,6 +63,11 @@ export const auth = betterAuth({
     updateAccountOnSignIn: false,
   },
   databaseHooks: privacyHooks,
+  advanced: {
+    ipAddress: {
+      trustedProxies: trustedProxies?.length ? trustedProxies : undefined,
+    },
+  },
   plugins: [
     jwt({
       jwt: {
