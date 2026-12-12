@@ -35,3 +35,15 @@ v0 needs no code: an assistant uses both MCP servers (see [integrations/echo.md]
 ## 6. Product name
 
 Open. The repo is `oss`. Pick before the first public release (affects package names, domain, Tauri bundle id).
+
+## 7. Workspace-scoped access tokens
+
+Raised by the security audit of 2026-12-12. A PAT (`oss_…`) reaches every workspace its owner belongs to, and MCP agents read task text that other people wrote. A task planted in workspace A can ask an agent to copy private tasks from workspace B into A (prompt injection). The MCP server now tells agents that task text is data, not instructions, but a model can still be fooled.
+
+| Option | Notes |
+| --- | --- |
+| **A. Optional workspace on each token** | New nullable column on `access_tokens`, checked in `from_access_token` (`crates/api/src/auth.rs`); the token page gets a workspace picker. Old tokens keep working. |
+| **B. Read-only by default for MCP** | Cheaper, but a read token can still leak through the agent's other tools. |
+| **C. Leave it** | Rely on the warning and on users picking agents they trust. |
+
+**Recommendation:** A.
