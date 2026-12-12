@@ -1,0 +1,11 @@
+# cargo-deny, run by the CI `audit` job (`cargo deny check advisories`).
+# Every ignored advisory needs a reason and is checked again when it changes.
+
+[advisories]
+ignore = [
+  # chrono is unmaintained (no fix exists; all versions are affected). It is
+  # not a vulnerability. The API uses it for timestamps, and sqlx and rmcp
+  # depend on it too, so dropping it from our code would not remove it.
+  # Revisit when sqlx or rmcp move to another time crate.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; sqlx and rmcp depend on it" },
+]
