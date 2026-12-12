@@ -49,6 +49,8 @@ const nextConfig: NextConfig = {
       fallback: [],
     };
   },
+  // 90 for the landing's product shots: text in them blurs at the default 75
+  images: { qualities: [75, 90], formats: ["image/avif", "image/webp"] },
   turbopack: {
     rules: {
       "*.css": {

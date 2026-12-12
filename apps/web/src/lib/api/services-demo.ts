@@ -1,5 +1,5 @@
 import { BroadcastRealtime } from "@/lib/realtime/broadcast";
-import { MemoryRealtime } from "@/lib/realtime/memory";
+import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
 import type { Services } from "./context";
 import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
 
@@ -14,6 +14,41 @@ function readNumber(key: string): number | undefined {
     // storage unavailable
   }
   return undefined;
+}
+
+/**
+ * A demo of its own for a board embedded in another page (the landing): seeded
+ * fresh, held in memory, with no latency. It never writes to the visitor's
+ * saved demo and no other tab hears it, so playing with it leaves nothing
+ * behind.
+ */
+export function createIsolatedDemoServices(): Services {
+  const realtime = new MemoryRealtime();
+  const api = new MockApi({
+    persistence: new MemoryPersistence(),
+    realtime,
+    latencyMs: 0,
+  });
+  return { api, demo: api, realtime };
+}
+
+/**
+ * Two clients of one isolated demo, as two tabs on one server would be: they
+ * share the data, and each hears the other's changes over realtime (an
+ * instance never hears its own). Like `createIsolatedDemoServices`, nothing
+ * reaches the visitor's saved demo or other tabs.
+ */
+export function createIsolatedDemoPair(
+  /** pass one to listen in: a `MemoryRealtime` on it hears both clients */
+  bus = new MemoryBus(),
+): [Services, Services] {
+  const persistence = new MemoryPersistence();
+  const client = (): Services => {
+    const realtime = new MemoryRealtime(bus);
+    const api = new MockApi({ persistence, realtime, latencyMs: 0 });
+    return { api, demo: api, realtime };
+  };
+  return [client(), client()];
 }
 
 /** The demo wiring: mock API on localStorage, realtime over BroadcastChannel. */

@@ -1,0 +1,899 @@
+/* The landing (landing/page.tsx). Surfaces, radii and buttons are the app's
+   own (globals.css). Seen about once per visit, so entrances may run past
+   the 300ms UI budget (ADR 0015); everything rests under reduced motion. */
+
+.landing {
+  --landing-radius: 1.5rem;
+  --fade-ink: color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
+/* floating bar (Linear) */
+.landing-nav {
+  position: fixed;
+  inset: 12px 0 auto;
+  z-index: 40;
+}
+.landing-nav__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  padding-inline: 16px 8px;
+  border-radius: 1rem;
+  background: color-mix(in oklab, var(--background) 72%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+  backdrop-filter: blur(16px) saturate(1.4);
+  & nav a {
+    transition: color 150ms ease;
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--foreground);
+      }
+    }
+  }
+}
+
+.landing-section {
+  padding-top: clamp(112px, 14vw, 200px);
+}
+.landing-lead {
+  max-width: 46ch;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+.landing-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  & svg {
+    transition: translate 150ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover svg {
+      translate: 3px 0;
+    }
+  }
+}
+.landing-frame {
+  border-radius: 0.875rem;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 30px 80px -24px oklch(0 0 0 / 0.5);
+}
+
+/* ---- hero: the board laid back in perspective (Linear) ---- */
+.landing-hero {
+  position: relative;
+  padding-top: clamp(132px, 16vw, 188px);
+}
+.hero-stage {
+  position: relative;
+  height: clamp(400px, 54vw, 780px);
+  margin-top: 0;
+  perspective: 2400px;
+  perspective-origin: 30% 0%;
+  /* the plane dissolves into the page toward the bottom and the right */
+  mask-image:
+    linear-gradient(to bottom, #000 55%, transparent 100%),
+    linear-gradient(to right, #000 70%, transparent);
+  mask-composite: intersect;
+  transition: height 700ms var(--ease-expo);
+}
+.hero-stage__plane {
+  position: absolute;
+  /* room above: the tilt lifts the board's far edge over its box */
+  top: clamp(48px, 8vw, 120px);
+  left: max(var(--hero-g), calc(50% - 460px));
+  /* never narrower than 820px: on a phone the board is cropped, not tiny */
+  width: max(820px, min(1440px, 112vw));
+  transform-origin: 0 0;
+  transform: rotateX(40deg) rotateY(-4deg) rotateZ(-14deg);
+  transition: transform 900ms var(--ease-expo);
+  animation: stage-in 1.4s var(--ease-expo) 420ms both;
+}
+/* the board fills its box like the app's main area: header, then columns */
+.hero-stage__board,
+.twin__board {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--background);
+}
+.hero-stage__board {
+  height: 760px;
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 60px 120px -30px oklch(0 0 0 / 0.6);
+}
+.hero-stage__try {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 46%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding-inline: 16px;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: color-mix(in oklab, var(--background) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--input);
+  backdrop-filter: blur(12px);
+  transition:
+    scale 150ms var(--ease-out),
+    box-shadow 150ms ease;
+  &:active {
+    scale: 0.97;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      box-shadow: inset 0 0 0 1px
+        color-mix(in oklab, var(--foreground) 40%, transparent);
+    }
+  }
+}
+.hero-stage[data-live] {
+  height: auto;
+  mask-image: none;
+  & .hero-stage__plane {
+    position: relative;
+    left: auto;
+    width: min(1240px, calc(100% - 2 * var(--hero-g)));
+    margin-inline: auto;
+    margin-top: 56px;
+    transform: none;
+    animation: none;
+  }
+}
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    transform: translate3d(4%, 10%, 0) rotateX(48deg) rotateY(-4deg)
+      rotateZ(-14deg);
+  }
+}
+
+/* ---- manifesto (Air): words light up as the block is read ---- */
+.manifesto {
+  max-width: 30ch;
+  margin-inline: auto;
+  font-size: clamp(1.75rem, 3.6vw, 3rem);
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  text-wrap: pretty;
+  & span {
+    opacity: clamp(0.16, calc(var(--lit, 0) - var(--i)), 1);
+    transition: opacity 120ms linear;
+  }
+}
+
+/* ---- stack (Linear): isometric layers, lit bottom to top on scroll ---- */
+.stack {
+  --p: 0;
+  /* the rise between layers grows as the section is read */
+  --gap: calc(34px + var(--p) * 46px);
+  position: relative;
+  height: 560px;
+  margin-top: 40px;
+}
+.stack__scene {
+  position: absolute;
+  left: 50%;
+  top: 360px;
+  transform: rotateX(60deg) rotateZ(-45deg);
+  transform-style: preserve-3d;
+}
+.stack__plane {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  margin: -150px 0 0 -150px;
+  display: grid;
+  place-items: center;
+  border-radius: 40px;
+  background-color: var(--background);
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 14%, transparent) 1px,
+    transparent 1.3px
+  );
+  background-size: 14px 14px;
+  box-shadow: inset 0 0 0 1.5px var(--fade-ink);
+  transform: translateZ(calc(var(--z) * var(--gap)));
+  transition:
+    box-shadow 300ms ease,
+    background-color 300ms ease;
+  &[data-on] {
+    background-color: var(--card);
+    box-shadow:
+      inset 0 0 0 1.5px var(--foreground),
+      0 0 60px -10px color-mix(in oklab, var(--foreground) 18%, transparent);
+  }
+}
+/* each layer's name, printed on the plane so it lies flat with it */
+.stack__name {
+  position: absolute;
+  left: 28px;
+  bottom: 22px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* the sketches on the planes */
+.sk {
+  opacity: 0.3;
+  transition: opacity 300ms ease;
+  [data-on] > & {
+    opacity: 1;
+  }
+}
+.sk-keys {
+  display: flex;
+  gap: 10px;
+  & kbd {
+    display: grid;
+    place-items: center;
+    min-width: 52px;
+    height: 52px;
+    padding-inline: 12px;
+    border-radius: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.9375rem;
+    color: var(--foreground);
+    background: var(--background);
+    box-shadow:
+      inset 0 0 0 1.5px var(--input),
+      0 4px 0 color-mix(in oklab, var(--foreground) 12%, transparent);
+  }
+}
+.sk-board {
+  display: flex;
+  gap: 10px;
+}
+.sk-board__col {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  width: 62px;
+  height: 120px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  & i {
+    height: 22px;
+    border-radius: 6px;
+    background: var(--background);
+    box-shadow: inset 0 0 0 1px var(--input);
+  }
+  & .is-moving {
+    box-shadow: inset 0 0 0 1.5px var(--label-blue);
+  }
+}
+.sk-sync {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  & i {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--fade-ink);
+    &:nth-child(1) {
+      width: 50px;
+      height: 50px;
+    }
+    &:nth-child(2) {
+      width: 110px;
+      height: 110px;
+    }
+    &:nth-child(3) {
+      width: 170px;
+      height: 170px;
+    }
+  }
+  & b {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--status-done);
+  }
+  [data-on] > & i {
+    animation: sk-ring 1.8s var(--ease-out) infinite;
+    &:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+    &:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+  }
+}
+@keyframes sk-ring {
+  50% {
+    opacity: 0.35;
+  }
+}
+.sk-agents {
+  position: relative;
+  width: 200px;
+  height: 140px;
+}
+.sk-agents__cursor {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  &:first-child {
+    left: 10px;
+    top: 14px;
+  }
+  &:last-child {
+    left: 90px;
+    top: 80px;
+  }
+  & svg {
+    width: 22px;
+    height: 22px;
+  }
+  & .sk-agents__tag {
+    margin-top: 16px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    background: var(--c);
+    color: oklch(0.16 0.01 285);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+}
+
+.stack__labels {
+  & li {
+    display: grid;
+    gap: 6px;
+    color: var(--muted-foreground);
+    cursor: default;
+    transition: color 200ms ease;
+    &[data-on] {
+      color: var(--foreground);
+    }
+  }
+}
+.stack__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  & .num {
+    opacity: 0.6;
+  }
+}
+.stack__note {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+  opacity: 0.7;
+  transition: opacity 200ms ease;
+  [data-on] > & {
+    opacity: 1;
+  }
+}
+@media (min-width: 900px) {
+  .stack__labels li {
+    position: absolute;
+    /* level with its plane's side corner: the rise per layer, foreshortened */
+    top: calc(360px - (3 - var(--row)) * var(--gap) * 0.866 - 40px);
+    width: 300px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    &[data-on] {
+      border-color: color-mix(in oklab, var(--foreground) 40%, transparent);
+    }
+    &:nth-child(odd) {
+      left: calc(50% + 220px);
+    }
+    &:nth-child(even) {
+      right: calc(50% + 220px);
+      text-align: right;
+      & .stack__title {
+        flex-direction: row-reverse;
+      }
+    }
+  }
+}
+@media (max-width: 899px) {
+  .stack {
+    height: auto;
+  }
+  .stack__scene {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 0;
+    height: 420px;
+    margin-inline: auto;
+    transform: translateY(250px) scale(0.7) rotateX(60deg) rotateZ(-45deg);
+  }
+  .stack__labels {
+    display: grid;
+    gap: 20px;
+    max-width: 26rem;
+    margin: 64px auto 0;
+  }
+}
+
+/* ---- cards ---- */
+.landing-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--landing-radius);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.landing-card__figure {
+  flex: 1;
+  overflow: hidden;
+}
+.landing-card__text {
+  padding: 24px 28px 32px;
+  & h3 {
+    font-size: 1.125rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  & p {
+    margin-top: 6px;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+}
+
+/* ---- keyboard figure (Linear): keycaps that light, and what they do ---- */
+.kb {
+  display: grid;
+  justify-items: center;
+  gap: 28px;
+  width: 100%;
+}
+.kb__board {
+  display: grid;
+  gap: 8px;
+  transform: perspective(900px) rotateX(24deg);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent 105%);
+}
+.kb__row {
+  display: flex;
+  gap: 8px;
+}
+.kb__key {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  background: linear-gradient(
+    color-mix(in oklab, var(--foreground) 9%, transparent),
+    color-mix(in oklab, var(--foreground) 4%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--foreground) 10%, transparent),
+    inset 0 0 0 1px var(--border),
+    0 3px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+  transition:
+    translate 120ms var(--ease-out),
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+  &.is-lit {
+    translate: 0 2px;
+    color: var(--background);
+    background: var(--foreground);
+    box-shadow:
+      0 1px 0 var(--foreground),
+      0 0 32px -4px color-mix(in oklab, var(--foreground) 45%, transparent);
+  }
+}
+.kb__key--wide {
+  width: 64px;
+}
+@media (max-width: 640px) {
+  .kb__key {
+    width: 26px;
+    height: 30px;
+    border-radius: 7px;
+    font-size: 0.625rem;
+  }
+  .kb__key--wide {
+    width: 36px;
+  }
+  .kb__board,
+  .kb__row {
+    gap: 4px;
+  }
+}
+.kb__pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  & li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px 0 5px;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--foreground) 4%, transparent);
+    box-shadow: inset 0 0 0 1px var(--border);
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+    &.is-lit {
+      color: var(--foreground);
+      background: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+  }
+  & kbd {
+    display: grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding-inline: 6px;
+    border-radius: 9999px;
+    background: var(--background);
+    box-shadow: inset 0 0 0 1px var(--input);
+    color: var(--foreground);
+    font-size: 0.6875rem;
+  }
+}
+
+/* ---- realtime twins: the real app twice, the sync named between ---- */
+.twins {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  @media (min-width: 1024px) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.twin {
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.twin__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding-inline: 14px;
+  font-size: 0.8125rem;
+  border-bottom: 1px solid var(--border);
+}
+.twin__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.twin__avatar {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.6875rem;
+  color: oklch(0.16 0.01 285);
+  background: var(--label-green);
+  &[data-i="1"] {
+    background: var(--label-violet);
+  }
+}
+.twin__board {
+  height: 600px;
+}
+.twin__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+/* the pill sits on the seam between the two windows */
+.twins__sync {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  height: 34px;
+  padding-inline: 14px;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 12px 32px -12px oklch(0 0 0 / 0.5);
+  white-space: nowrap;
+  @media (min-width: 1024px) {
+    position: absolute;
+    left: 50%;
+    bottom: 28px;
+    translate: -50% 0;
+    z-index: 2;
+  }
+  & .twins__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted-foreground);
+  }
+  &[data-live] {
+    color: var(--foreground);
+    & .twins__dot {
+      background: var(--status-done);
+    }
+  }
+}
+.twins__msg {
+  animation: twins-in 300ms var(--ease-out);
+}
+@keyframes twins-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* ---- agents: the board laid back, the MCP card over its corner ---- */
+.agents {
+  position: relative;
+  display: grid;
+  gap: 16px;
+}
+.agents__tilt {
+  perspective: 2200px;
+  & > div {
+    transform: rotateX(14deg) rotateY(-12deg) rotateZ(2deg);
+    transform-origin: 30% 50%;
+    mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  }
+}
+/* the activity list over the board's corner */
+.feed {
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 24px 60px -16px oklch(0 0 0 / 0.5);
+  @media (min-width: 1024px) {
+    position: absolute;
+    left: 0;
+    bottom: 10%;
+    width: 360px;
+    background: color-mix(in oklab, var(--popover) 88%, transparent);
+    backdrop-filter: blur(16px);
+  }
+  & ol {
+    padding: 6px;
+  }
+}
+.feed__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding-inline: 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  & .num {
+    font-size: 0.6875rem;
+    color: var(--muted-foreground);
+  }
+}
+.feed__row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  &:first-child {
+    color: var(--foreground);
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+    animation: feed-in 400ms var(--ease-out);
+  }
+  & b {
+    font-weight: 500;
+    color: var(--foreground);
+  }
+}
+.feed__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.feed__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feed__time {
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+@keyframes feed-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.agents__soon {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+/* ---- finale: the call to action, the footer row, the wordmark ---- */
+.finale {
+  /* main is a flex column: a clipped child would otherwise shrink to 0 */
+  flex-shrink: 0;
+  margin-top: clamp(120px, 14vw, 200px);
+  overflow: clip;
+}
+.finale__cta {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: 0 var(--hero-g) clamp(96px, 11vw, 160px);
+  text-align: center;
+}
+.finale__foot {
+  margin-inline: max(var(--hero-g), calc(50% - 620px));
+  border-top: 1px solid var(--border);
+}
+.foot {
+  display: grid;
+  gap: 40px 32px;
+  padding-block: 48px 40px;
+  @media (min-width: 768px) {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+}
+.foot__brand {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 16px;
+  & p {
+    max-width: 30ch;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+  }
+}
+.foot__col {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  & h3 {
+    margin-bottom: 4px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+  & a:any-link {
+    width: fit-content;
+    transition: color 150ms ease;
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: var(--foreground);
+      }
+    }
+  }
+}
+.foot__base {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+/* the wordmark in dot grain, as wide as the column, its feet cut by the
+   page's edge; under a mouse a lamp lights the dots near the pointer */
+.finale__mark {
+  position: relative;
+  margin: clamp(8px, 2vw, 24px) max(var(--hero-g), calc(50% - 620px)) 0;
+  aspect-ratio: 476 / 165;
+  overflow: hidden;
+}
+.finale__svg {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: auto;
+  &[data-tone="dim"] {
+    color: color-mix(in oklab, var(--foreground) 22%, transparent);
+  }
+  &[data-tone="lit"] {
+    color: var(--foreground);
+  }
+}
+.finale__lamp {
+  --mx: -999px;
+  --my: -999px;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  mask-image: radial-gradient(
+    circle 220px at var(--mx) var(--my),
+    #000,
+    transparent
+  );
+  transition: opacity 300ms ease;
+  &[data-on] {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-stage__plane {
+    animation: none;
+  }
+  .hero-stage__plane,
+  .stack__plane,
+  .kb__key {
+    transition: none;
+  }
+  [data-on] > .sk-sync i {
+    animation: none;
+  }
+}
+
+/* the ↵ hint inside the primary buttons, as on the sign-in hero */
+.landing .btn-primary kbd {
+  display: grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  margin-right: -0.375rem;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--background) 10%, transparent);
+  font-size: 0.75rem;
+}
