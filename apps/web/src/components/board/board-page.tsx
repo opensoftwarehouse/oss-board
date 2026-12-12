@@ -119,12 +119,17 @@ export function BoardPage(props: {
  * state instead of `?task=`, and its shortcuts listen on the board itself, so
  * keys only act while focus is in it and the page keeps arrows and letters.
  */
-export function EmbeddedBoard(props: {
+export function EmbeddedBoard({
+  agents = true,
+  ...props
+}: {
   workspaceSlug: string;
   projectSlug: string;
+  /** false: no simulated agents, whatever the visitor saved */
+  agents?: boolean;
 }) {
   const param = useLocalTaskParam();
-  return <BoardView {...props} param={param} embedded />;
+  return <BoardView {...props} param={param} embedded agents={agents} />;
 }
 
 function BoardView({
@@ -132,11 +137,13 @@ function BoardView({
   projectSlug,
   param,
   embedded = false,
+  agents = true,
 }: {
   workspaceSlug: string;
   projectSlug: string;
   param: TaskParam;
   embedded?: boolean;
+  agents?: boolean;
 }) {
   const t = useT();
   const workspaces = useWorkspaces();
@@ -216,6 +223,7 @@ function BoardView({
       canEdit={role ? can.editTasks(role) : false}
       param={param}
       embedded={embedded}
+      agents={agents}
     />
   );
 }
@@ -228,6 +236,8 @@ type BoardProps = {
   canEdit: boolean;
   param: TaskParam;
   embedded: boolean;
+  /** false: the simulated agents never run here */
+  agents: boolean;
 };
 
 function Board({
@@ -238,6 +248,7 @@ function Board({
   canEdit,
   param,
   embedded,
+  agents,
 }: BoardProps) {
   const t = useT();
   const create = useCreateTask(project);
@@ -282,7 +293,7 @@ function Board({
   const [agentsToggled, toggleAgents] = useAgentsToggle();
   // The simulated agents write with the signed-in account; on the real API
   // they would move real tasks, so they exist in the demo only.
-  const hasAgents = Boolean(useServices().demo);
+  const hasAgents = Boolean(useServices().demo) && agents;
   const agentsOn = hasAgents && agentsToggled;
   useEffect(
     () =>

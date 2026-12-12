@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
+import { type RealtimeEvent, topics } from "@/lib/realtime/types";
 import {
   createDemoServices,
+  createIsolatedDemoPair,
   createIsolatedDemoServices,
 } from "./services-demo";
 
@@ -44,5 +47,38 @@ describe("createIsolatedDemoServices", () => {
 
     const titles = (await app.api.listTasks(project.id)).map((t) => t.title);
     expect(titles).not.toContain("Landing only");
+  });
+});
+
+describe("createIsolatedDemoPair", () => {
+  it("shares one database, and each client hears the other", async () => {
+    window.localStorage.clear();
+    const bus = new MemoryBus();
+    const [a, b] = createIsolatedDemoPair(bus);
+    const project = await firstProject(a);
+    const heardByB: RealtimeEvent[] = [];
+    b.realtime.subscribe(topics.project(project.id), (e) => heardByB.push(e));
+    const watcher: RealtimeEvent[] = [];
+    new MemoryRealtime(bus).subscribe(topics.project(project.id), (e) =>
+      watcher.push(e),
+    );
+
+    await a.api.createTask(project.id, { title: "From a" });
+
+    const titles = (await b.api.listTasks(project.id)).map((t) => t.title);
+    expect(titles).toContain("From a");
+    expect(heardByB.map((e) => e.type)).toContain("task.created");
+    expect(watcher.map((e) => e.type)).toContain("task.created");
+    expect(window.localStorage.getItem("oss.demo.v1")).toBeNull();
+  });
+
+  it("is a demo apart from any other pair", async () => {
+    const [a] = createIsolatedDemoPair();
+    const [other] = createIsolatedDemoPair();
+    const project = await firstProject(a);
+    await a.api.createTask(project.id, { title: "Pair one only" });
+
+    const titles = (await other.api.listTasks(project.id)).map((t) => t.title);
+    expect(titles).not.toContain("Pair one only");
   });
 });

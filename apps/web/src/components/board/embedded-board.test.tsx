@@ -21,12 +21,16 @@ window.matchMedia = vi.fn().mockImplementation((query: string) => ({
   onchange: null,
 }));
 
-function setup() {
+function setup(agents?: boolean) {
   render(
     <>
       <button type="button">outside</button>
       <ApiProviders services={createIsolatedDemoServices()}>
-        <EmbeddedBoard workspaceSlug="oss-house" projectSlug="oss" />
+        <EmbeddedBoard
+          workspaceSlug="oss-house"
+          projectSlug="oss"
+          agents={agents}
+        />
       </ApiProviders>
     </>,
   );
@@ -63,5 +67,15 @@ describe("EmbeddedBoard", () => {
     await userEvent.click(card);
 
     expect(window.location.search).toBe("");
+  });
+
+  it("has no agents when told so, whatever the visitor saved", async () => {
+    window.localStorage.setItem("oss.demo.agents", "on");
+    setup(false);
+    const board = await screen.findByTestId("board");
+    await screen.findByText("Undo toast for deletes");
+
+    expect(board.querySelector("[data-agents-toggle]")).toBeNull();
+    window.localStorage.removeItem("oss.demo.agents");
   });
 });
