@@ -66,12 +66,21 @@ fn keys_unavailable() -> ApiError {
 
 impl Verifier {
     pub fn new(config: AuthConfig) -> Self {
+        // reqwest brings no crypto provider of its own (Cargo.toml); an
+        // error only means one is installed already. ring is deprecated for
+        // lacking post-quantum key exchange, which a public key download
+        // does not need, and it spares the aws-lc C build.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
             config,
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(3))
+                // the URL was checked at startup (config.rs); a redirect
+                // could take the keys to plain HTTP
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
-                .expect("a client with only a timeout always builds"),
+                .expect("a client with a crypto provider and a timeout always builds"),
             keys: RwLock::default(),
             fetched: Mutex::default(),
         }
