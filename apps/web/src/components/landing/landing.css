@@ -728,3 +728,9 @@
   background: color-mix(in oklab, var(--background) 10%, transparent);
   font-size: 0.75rem;
 }
+
+/* the live dots ping forever: on a layer of their own the ping runs on the
+   compositor, instead of a style recalc on the main thread every frame */
+.landing .hero-note__live i::after {
+  will-change: transform, opacity;
+}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useLive } from "./use-live";
 
 const ROWS = [
   ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
@@ -12,7 +13,7 @@ const ROWS = [
 /**
  * Linear's keyboard card, live: a keycap lights when the visitor presses it
  * (outside a text field), and while nobody types the board's own shortcuts
- * play on their own. The pill row names what each lit key does in the app.
+ * play on their own, only while the figure is on screen. The pill row names what each lit key does in the app.
  */
 export function KeyboardFigure({
   shortcuts,
@@ -42,22 +43,25 @@ export function KeyboardFigure({
     };
   }, []);
 
+  const ref = useRef<HTMLDivElement>(null);
+  const live = useLive(ref);
+
   useEffect(() => {
-    if (typed || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (typed || !live) return;
     let i = 0;
     const id = setInterval(() => {
       setLit(shortcuts[i % shortcuts.length].key);
       i++;
     }, 1400);
     return () => clearInterval(id);
-  }, [typed, shortcuts]);
+  }, [typed, live, shortcuts]);
 
   const active = shortcuts.find((s) => s.key === (lit === "⌘" ? "⌘K" : lit));
   // the auto-play names "⌘K": light both caps
   const caps = lit === "⌘K" ? ["⌘", "K"] : [lit];
 
   return (
-    <div className="kb">
+    <div ref={ref} className="kb">
       <div className="kb__board" aria-hidden>
         {ROWS.map((row, r) => (
           <div key={row[0]} className="kb__row" style={{ paddingLeft: r * 22 }}>

@@ -1,6 +1,7 @@
 "use client";
 
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useLive } from "./use-live";
 
 type Item = { who: "Claude" | "Codex"; what: string };
 
@@ -10,7 +11,7 @@ const HUE = { Claude: "orange", Codex: "blue" } as const;
  * An activity list as the board would show it: who did what, through MCP,
  * newest on top. Every few seconds the oldest line comes back as the newest,
  * so the list reads as live without anything else moving. Still under
- * reduced motion.
+ * reduced motion, and paused while off screen.
  */
 export function AgentFeed({
   title,
@@ -22,12 +23,14 @@ export function AgentFeed({
   items: Item[];
 }) {
   const [head, setHead] = useState(0);
+  const ref = useRef<HTMLElement>(null);
+  const live = useLive(ref);
 
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!live) return;
     const id = setInterval(() => setHead((h) => h + 1), 3200);
     return () => clearInterval(id);
-  }, []);
+  }, [live]);
 
   // newest first: the line at `head` is the one that just happened; each
   // line is keyed by when it happened, so only the new one animates in
@@ -37,7 +40,7 @@ export function AgentFeed({
   }));
 
   return (
-    <aside className="feed">
+    <aside ref={ref} className="feed">
       <header className="feed__head">
         <span className="hero-note__live">
           <i aria-hidden />
