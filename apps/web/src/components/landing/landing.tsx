@@ -1,9 +1,9 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { TaskChip } from "@/app/login/task-chip";
+import { LabelTag } from "@/components/board/label-tag";
 import { LocaleToggle } from "@/components/locale-toggle";
-import { Logo } from "@/components/logo";
 import { DitherScene } from "@/components/scene/dither-scene";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
@@ -14,10 +14,10 @@ import { Finale } from "./finale";
 import { HeroStage } from "./hero-stage";
 import { KeyboardFigure } from "./keyboard";
 import { Manifesto } from "./manifesto";
+import { NavLogo } from "./nav-logo";
 import { Shot } from "./shot";
 import agentsDark from "./shots/agents-dark.png";
 import agentsLight from "./shots/agents-light.png";
-import { Stack } from "./stack";
 import { Twins } from "./twins";
 import "./landing.css";
 
@@ -73,7 +73,6 @@ export async function Landing() {
   const locale = await setLocale();
   const L = t.components.landing;
   const K = L.keyboard.k;
-  const S = L.stack;
 
   return (
     <main className="landing flex min-h-full flex-1 flex-col overflow-x-clip">
@@ -82,7 +81,7 @@ export async function Landing() {
         <Wrap>
           <div className="landing-nav__bar">
             <Link href="/landing" aria-label="OSS">
-              <Logo animate={false} className="[--h:1.375rem]" />
+              <NavLogo />
             </Link>
             <nav className="text-muted-foreground hidden items-center gap-7 text-sm md:flex">
               <a href="#keyboard">{L.nav.keyboard}</a>
@@ -153,27 +152,6 @@ export async function Landing() {
         </Wrap>
       </section>
 
-      {/* Stack (Linear "From roadmap to release"): isometric layers lit
-          bottom to top as you scroll, each named and explained aside */}
-      <section className="landing-section">
-        <Wrap>
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="display text-[clamp(2rem,4vw,3.25rem)]">
-              {S.title}
-            </h2>
-            <p className="landing-lead mx-auto mt-4">{S.lead}</p>
-          </div>
-          <Stack
-            layers={[
-              { name: S.agents, note: S.agentsNote },
-              { name: S.realtime, note: S.realtimeNote },
-              { name: S.board, note: S.boardNote },
-              { name: S.keyboard, note: S.keyboardNote },
-            ]}
-          />
-        </Wrap>
-      </section>
-
       {/* Keyboard (Linear "Unlike any tool"): a live keyboard card and a
           narrow one */}
       <section id="keyboard" className="landing-section">
@@ -184,7 +162,7 @@ export async function Landing() {
             </h2>
             <p className="landing-lead mx-auto mt-4">{L.keyboard.lead}</p>
           </div>
-          <div className="mt-14 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+          <div className="mt-12 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
             <article className="landing-card">
               <div className="landing-card__figure grid place-items-center px-6 pt-12 sm:px-10">
                 <KeyboardFigure
@@ -275,60 +253,75 @@ export async function Landing() {
         </Wrap>
       </section>
 
-      {/* Finale: the call to action, then the footer signed with the
-          wordmark, huge and quiet */}
+      {/* Finale (Bruinar): the call to action in a wide panel beside a
+          card from the board, then the footer in one row over the wordmark */}
       <Finale
         footer={
           <>
-            <div className="foot">
-              <div className="foot__brand">
-                <Logo animate={false} className="[--h:1.5rem]" />
-                <p>{L.footer.tagline}</p>
-                <div className="flex items-center gap-1">
-                  <LocaleToggle
-                    locale={locale}
-                    labels={t.components.language}
-                  />
-                  <ThemeToggle labels={t.components.theme} />
-                </div>
-              </div>
-              <nav className="foot__col">
-                <h3>{L.footer.product}</h3>
-                <Link href={DEMO}>{L.nav.demo}</Link>
-                <a href="#keyboard">{L.nav.keyboard}</a>
-                <a href="#realtime">{L.nav.realtime}</a>
-                <a href="#agents">{L.nav.agents}</a>
-              </nav>
-              <nav className="foot__col">
-                <h3>{L.footer.project}</h3>
-                <a href={REPO}>{L.footer.source}</a>
-                <a href={`${REPO}/issues`}>{L.footer.issues}</a>
-                <a href={`${REPO}/blob/main/LICENSE`}>{L.footer.license}</a>
-              </nav>
-            </div>
-            <div className="foot__base">
-              <span>© 2026 OSS House</span>
-              <span className="hero-note__live">
-                <i aria-hidden />
-                {L.hero.live}
-              </span>
+            <span>© 2026 OSS House</span>
+            <nav className="finale__links">
+              <Link href={DEMO}>{L.nav.demo}</Link>
+              <a href={REPO}>{L.footer.source}</a>
+              <a href={`${REPO}/issues`}>{L.footer.issues}</a>
+              <a href={`${REPO}/blob/main/LICENSE`}>{L.footer.license}</a>
+            </nav>
+            <div className="flex items-center gap-1">
+              <LocaleToggle locale={locale} labels={t.components.language} />
+              <ThemeToggle labels={t.components.theme} />
             </div>
           </>
         }
       >
-        <h2 className="display text-[clamp(2.5rem,5vw,4rem)]">
-          {L.close.title}
-        </h2>
-        <p className="landing-lead mx-auto">{L.close.lead}</p>
-        <div className="flex flex-wrap justify-center gap-3">
-          <Link href={DEMO} className="btn btn-primary">
-            {L.hero.cta}
-            <kbd aria-hidden>↵</kbd>
-          </Link>
-          <a href={REPO} className="btn btn-line">
-            <GithubMark />
-            {L.hero.github}
-          </a>
+        <div className="finale__copy">
+          <h2 className="display finale__title">{L.close.title}</h2>
+          <ul className="finale__chips">
+            <li>{L.close.chips.mit}</li>
+            <li>{L.close.chips.keyboard}</li>
+            <li>{L.close.chips.realtime}</li>
+          </ul>
+          <div className="flex flex-wrap gap-3">
+            <Link href={DEMO} className="btn btn-primary">
+              {L.hero.cta}
+              <kbd aria-hidden>↵</kbd>
+            </Link>
+            <a href={REPO} className="btn btn-line">
+              <GithubMark />
+              {L.hero.github}
+            </a>
+          </div>
+        </div>
+        {/* a card as the board draws it, just done by an agent */}
+        <div className="finale__shot" aria-hidden>
+          <div className="finale__task">
+            <div className="finale__task-head">
+              <span className="finale__check">
+                <Check strokeWidth={3} />
+              </span>
+              <span className="num">OSS-12</span>
+              <span className="finale__done">{L.close.done}</span>
+            </div>
+            <p>{L.close.task}</p>
+            <LabelTag
+              label={{
+                id: "feature",
+                workspaceId: "landing",
+                name: L.close.label,
+                color: "blue",
+              }}
+            />
+          </div>
+          <span className="finale__agent">
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path
+                d="M2 1.5 14 7l-5.2 1.5L6.6 14z"
+                fill="var(--label-orange)"
+                stroke="var(--background)"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>Claude · MCP</span>
+          </span>
         </div>
       </Finale>
 

@@ -37,36 +37,6 @@ export default {
     en: "Most task boards make you wait. For a spinner after every drag. For a refresh to see what your team just moved. For the mouse, when your hands were already on the keys. OSS is a board that never asks you to wait.",
     pt: "A maioria dos quadros te faz esperar. Por um spinner depois de cada arraste. Por um refresh para ver o que o time acabou de mover. Pelo mouse, quando suas mãos já estavam no teclado. O OSS é um quadro que nunca te pede para esperar.",
   },
-  stack: {
-    title: {
-      en: "From one key press to every screen",
-      pt: "De uma tecla até todas as telas",
-    },
-    lead: {
-      en: "Four layers, one path. Each change is applied on your screen first, then reaches everyone else.",
-      pt: "Quatro camadas, um caminho. Cada mudança aparece primeiro na sua tela e depois chega a todo mundo.",
-    },
-    keyboard: { en: "Keyboard and palette", pt: "Teclado e paleta" },
-    board: { en: "Optimistic board", pt: "Quadro otimista" },
-    realtime: { en: "Realtime sync", pt: "Sincronização em tempo real" },
-    agents: { en: "Agents over MCP", pt: "Agentes via MCP" },
-    keyboardNote: {
-      en: "A key press or ⌘K starts every change.",
-      pt: "Uma tecla ou o ⌘K começa toda mudança.",
-    },
-    boardNote: {
-      en: "It lands on your board at once, and rolls back if the server says no.",
-      pt: "Ela aparece no seu quadro na hora, e desfaz se o servidor recusar.",
-    },
-    realtimeNote: {
-      en: "Every open tab and teammate gets it in milliseconds.",
-      pt: "Toda aba aberta e todo colega recebem em milissegundos.",
-    },
-    agentsNote: {
-      en: "Agents read and write the same board, under the same rules.",
-      pt: "Agentes leem e escrevem no mesmo quadro, pelas mesmas regras.",
-    },
-  },
   keyboard: {
     title: {
       en: "Unlike the board you use today",
@@ -147,19 +117,16 @@ export default {
   },
   close: {
     title: { en: "Press ↵ to start.", pt: "Aperte ↵ para começar." },
-    lead: {
-      en: "Open source under MIT. Made by OSS House.",
-      pt: "Código aberto sob MIT. Feito pela OSS House.",
+    chips: {
+      mit: { en: "Open source, MIT", pt: "Código aberto, MIT" },
+      keyboard: { en: "Keyboard-first", pt: "Feito para o teclado" },
+      realtime: { en: "Realtime", pt: "Tempo real" },
     },
+    task: { en: "Ship the landing page", pt: "Publicar a landing page" },
+    label: { en: "Feature", pt: "Feature" },
+    done: { en: "Done", pt: "Feito" },
   },
   footer: {
-    made: { en: "Made by OSS House", pt: "Feito pela OSS House" },
-    tagline: {
-      en: "A keyboard-first board for small teams and their agents.",
-      pt: "Um quadro guiado pelo teclado para times pequenos e seus agentes.",
-    },
-    product: { en: "Product", pt: "Produto" },
-    project: { en: "Open source", pt: "Código aberto" },
     source: { en: "Source code", pt: "Código-fonte" },
     issues: { en: "Issues", pt: "Issues" },
     license: { en: "MIT license", pt: "Licença MIT" },

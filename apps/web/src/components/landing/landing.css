@@ -34,6 +34,14 @@
   }
 }
 
+/* on a phone the hero's two actions stack full width, so the note
+   centred under them (globals.css) lines up with something */
+@media (max-width: 639px) {
+  .landing .hero-cta .btn {
+    flex: 1 1 100%;
+  }
+}
+
 .landing-section {
   padding-top: clamp(112px, 14vw, 200px);
 }
@@ -42,7 +50,8 @@
   font-size: 1.0625rem;
   line-height: 1.6;
   color: var(--muted-foreground);
-  text-wrap: pretty;
+  /* a short lead: even lines, no word left alone on the last one */
+  text-wrap: balance;
 }
 .landing-link {
   display: inline-flex;
@@ -177,269 +186,6 @@
   }
 }
 
-/* ---- stack (Linear): isometric layers, lit bottom to top on scroll ---- */
-.stack {
-  --p: 0;
-  /* the rise between layers grows as the section is read */
-  --gap: calc(34px + var(--p) * 46px);
-  position: relative;
-  height: 560px;
-  margin-top: 40px;
-}
-.stack__scene {
-  position: absolute;
-  left: 50%;
-  top: 360px;
-  transform: rotateX(60deg) rotateZ(-45deg);
-  transform-style: preserve-3d;
-}
-.stack__plane {
-  position: absolute;
-  width: 300px;
-  height: 300px;
-  margin: -150px 0 0 -150px;
-  display: grid;
-  place-items: center;
-  border-radius: 40px;
-  background-color: var(--background);
-  background-image: radial-gradient(
-    color-mix(in oklab, var(--foreground) 14%, transparent) 1px,
-    transparent 1.3px
-  );
-  background-size: 14px 14px;
-  box-shadow: inset 0 0 0 1.5px var(--fade-ink);
-  transform: translateZ(calc(var(--z) * var(--gap)));
-  transition:
-    box-shadow 300ms ease,
-    background-color 300ms ease;
-  &[data-on] {
-    background-color: var(--card);
-    box-shadow:
-      inset 0 0 0 1.5px var(--foreground),
-      0 0 60px -10px color-mix(in oklab, var(--foreground) 18%, transparent);
-  }
-}
-/* each layer's name, printed on the plane so it lies flat with it */
-.stack__name {
-  position: absolute;
-  left: 28px;
-  bottom: 22px;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
-
-/* the sketches on the planes */
-.sk {
-  opacity: 0.3;
-  transition: opacity 300ms ease;
-  [data-on] > & {
-    opacity: 1;
-  }
-}
-.sk-keys {
-  display: flex;
-  gap: 10px;
-  & kbd {
-    display: grid;
-    place-items: center;
-    min-width: 52px;
-    height: 52px;
-    padding-inline: 12px;
-    border-radius: 12px;
-    font-family: var(--font-mono);
-    font-size: 0.9375rem;
-    color: var(--foreground);
-    background: var(--background);
-    box-shadow:
-      inset 0 0 0 1.5px var(--input),
-      0 4px 0 color-mix(in oklab, var(--foreground) 12%, transparent);
-  }
-}
-.sk-board {
-  display: flex;
-  gap: 10px;
-}
-.sk-board__col {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  width: 62px;
-  height: 120px;
-  padding: 8px 6px;
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
-  & i {
-    height: 22px;
-    border-radius: 6px;
-    background: var(--background);
-    box-shadow: inset 0 0 0 1px var(--input);
-  }
-  & .is-moving {
-    box-shadow: inset 0 0 0 1.5px var(--label-blue);
-  }
-}
-.sk-sync {
-  position: relative;
-  width: 170px;
-  height: 170px;
-  & i {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1.5px var(--fade-ink);
-    &:nth-child(1) {
-      width: 50px;
-      height: 50px;
-    }
-    &:nth-child(2) {
-      width: 110px;
-      height: 110px;
-    }
-    &:nth-child(3) {
-      width: 170px;
-      height: 170px;
-    }
-  }
-  & b {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--status-done);
-  }
-  [data-on] > & i {
-    animation: sk-ring 1.8s var(--ease-out) infinite;
-    &:nth-child(2) {
-      animation-delay: 0.2s;
-    }
-    &:nth-child(3) {
-      animation-delay: 0.4s;
-    }
-  }
-}
-@keyframes sk-ring {
-  50% {
-    opacity: 0.35;
-  }
-}
-.sk-agents {
-  position: relative;
-  width: 200px;
-  height: 140px;
-}
-.sk-agents__cursor {
-  position: absolute;
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  &:first-child {
-    left: 10px;
-    top: 14px;
-  }
-  &:last-child {
-    left: 90px;
-    top: 80px;
-  }
-  & svg {
-    width: 22px;
-    height: 22px;
-  }
-  & .sk-agents__tag {
-    margin-top: 16px;
-    padding: 3px 10px;
-    border-radius: 9999px;
-    background: var(--c);
-    color: oklch(0.16 0.01 285);
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
-}
-
-.stack__labels {
-  & li {
-    display: grid;
-    gap: 6px;
-    color: var(--muted-foreground);
-    cursor: default;
-    transition: color 200ms ease;
-    &[data-on] {
-      color: var(--foreground);
-    }
-  }
-}
-.stack__title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  & .num {
-    opacity: 0.6;
-  }
-}
-.stack__note {
-  font-size: 0.875rem;
-  line-height: 1.45;
-  color: var(--muted-foreground);
-  text-wrap: pretty;
-  opacity: 0.7;
-  transition: opacity 200ms ease;
-  [data-on] > & {
-    opacity: 1;
-  }
-}
-@media (min-width: 900px) {
-  .stack__labels li {
-    position: absolute;
-    /* level with its plane's side corner: the rise per layer, foreshortened */
-    top: calc(360px - (3 - var(--row)) * var(--gap) * 0.866 - 40px);
-    width: 300px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
-    &[data-on] {
-      border-color: color-mix(in oklab, var(--foreground) 40%, transparent);
-    }
-    &:nth-child(odd) {
-      left: calc(50% + 220px);
-    }
-    &:nth-child(even) {
-      right: calc(50% + 220px);
-      text-align: right;
-      & .stack__title {
-        flex-direction: row-reverse;
-      }
-    }
-  }
-}
-@media (max-width: 899px) {
-  .stack {
-    height: auto;
-  }
-  .stack__scene {
-    position: relative;
-    left: auto;
-    top: auto;
-    width: 0;
-    height: 420px;
-    margin-inline: auto;
-    transform: translateY(250px) scale(0.7) rotateX(60deg) rotateZ(-45deg);
-  }
-  .stack__labels {
-    display: grid;
-    gap: 20px;
-    max-width: 26rem;
-    margin: 64px auto 0;
-  }
-}
-
 /* ---- cards ---- */
 .landing-card {
   display: flex;
@@ -540,6 +286,8 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+  /* two even rows, three over two, never four and a lone pill */
+  max-width: 26rem;
   font-size: 0.8125rem;
   color: var(--muted-foreground);
   & li {
@@ -765,7 +513,8 @@
   color: var(--muted-foreground);
 }
 
-/* ---- finale: the call to action, the footer row, the wordmark ---- */
+/* ---- finale (Bruinar): the call to action in a wide panel, the footer
+   in one row, the wordmark fading out at the foot ---- */
 .finale {
   /* main is a flex column: a clipped child would otherwise shrink to 0 */
   flex-shrink: 0;
@@ -774,49 +523,141 @@
 }
 .finale__cta {
   display: grid;
-  justify-items: center;
-  gap: 20px;
-  padding: 0 var(--hero-g) clamp(96px, 11vw, 160px);
-  text-align: center;
+  align-items: center;
+  gap: 48px 32px;
+  margin: 0 max(var(--hero-g), calc(50% - 620px)) clamp(96px, 11vw, 160px);
+  padding: clamp(32px, 5vw, 64px);
+  border-radius: var(--landing-radius);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border);
+  @media (min-width: 900px) {
+    grid-template-columns: 1.1fr 1fr;
+  }
+}
+.finale__copy {
+  display: grid;
+  justify-items: start;
+  gap: 24px;
+  /* on a phone the two actions stack, as wide as the panel */
+  @media (max-width: 639px) {
+    justify-items: stretch;
+    & .btn {
+      flex: 1;
+    }
+  }
+}
+.finale__title {
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.finale__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: -4px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  & li {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--background);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+}
+/* the board's card, a touch larger than in the app, set down at an angle */
+.finale__shot {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 400px);
+  padding-bottom: 28px;
+}
+.finale__task {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--radius-card);
+  background: var(--background);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 24px 60px -24px color-mix(in oklab, #000 45%, transparent);
+  rotate: -2deg;
+  & p {
+    font-size: 1.0625rem;
+    line-height: 1.35;
+  }
+}
+.finale__task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.finale__check {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  & svg {
+    width: 11px;
+    height: 11px;
+  }
+}
+.finale__done {
+  margin-left: auto;
+}
+/* the agent's cursor, resting on the card it just closed */
+.finale__agent {
+  position: absolute;
+  bottom: 6px;
+  right: 12%;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  & svg {
+    width: 18px;
+    height: 18px;
+  }
+  & span {
+    margin-top: 14px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--label-orange);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #fff;
+  }
 }
 .finale__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
   margin-inline: max(var(--hero-g), calc(50% - 620px));
+  padding-block: 28px;
   border-top: 1px solid var(--border);
-}
-.foot {
-  display: grid;
-  gap: 40px 32px;
-  padding-block: 48px 40px;
-  @media (min-width: 768px) {
-    grid-template-columns: 2fr 1fr 1fr;
-  }
-}
-.foot__brand {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: 16px;
-  & p {
-    max-width: 30ch;
-    font-size: 0.875rem;
-    line-height: 1.55;
-    color: var(--muted-foreground);
-  }
-}
-.foot__col {
-  display: grid;
-  align-content: start;
-  gap: 12px;
   font-size: 0.875rem;
   color: var(--muted-foreground);
-  & h3 {
-    margin-bottom: 4px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--foreground);
+}
+.finale__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  /* on a phone a 2×2 grid, not three links and one left over */
+  @media (max-width: 639px) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    width: 100%;
   }
   & a:any-link {
-    width: fit-content;
     transition: color 150ms ease;
     @media (hover: hover) and (pointer: fine) {
       &:hover {
@@ -825,21 +666,12 @@
     }
   }
 }
-.foot__base {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  padding-block: 20px;
-  border-top: 1px solid var(--border);
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
-}
-/* the wordmark in dot grain, as wide as the column, its feet cut by the
-   page's edge; under a mouse a lamp lights the dots near the pointer */
+/* the wordmark in dot grain, as wide as the column, fading out toward the
+   page's foot; under a mouse a lamp lights the dots near the pointer */
 .finale__mark {
   position: relative;
   margin: clamp(8px, 2vw, 24px) max(var(--hero-g), calc(50% - 620px)) 0;
+  mask-image: linear-gradient(#000 15%, transparent 95%);
   aspect-ratio: 476 / 165;
   overflow: hidden;
 }
@@ -877,7 +709,6 @@
     animation: none;
   }
   .hero-stage__plane,
-  .stack__plane,
   .kb__key {
     transition: none;
   }
