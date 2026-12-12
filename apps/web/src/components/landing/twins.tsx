@@ -48,7 +48,7 @@ export function Twins({
 }) {
   const t = useT();
   const [bus] = useState(() => new MemoryBus());
-  const [pair] = useState(() => createIsolatedDemoPair(bus));
+  const [pair] = useState(() => createIsolatedDemoPair(bus, [you, mate]));
   const [last, setLast] = useState<{ text: string; n: number } | null>(null);
 
   useEffect(() => {

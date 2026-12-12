@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
+import type { PresenceMessage } from "@/lib/realtime/presence";
 import { type RealtimeEvent, topics } from "@/lib/realtime/types";
 import {
   createDemoServices,
@@ -70,6 +71,26 @@ describe("createIsolatedDemoPair", () => {
     expect(heardByB.map((e) => e.type)).toContain("task.created");
     expect(watcher.map((e) => e.type)).toContain("task.created");
     expect(window.localStorage.getItem("oss.demo.v1")).toBeNull();
+  });
+
+  it("shows each client's pointer to the other, under its name", async () => {
+    const [a, b] = createIsolatedDemoPair(new MemoryBus(), ["Ana", "Bia"]);
+    const heardByB: PresenceMessage[] = [];
+    const heardByA: PresenceMessage[] = [];
+    b.presence?.onPresence((m) => heardByB.push(m));
+    a.presence?.onPresence((m) => heardByA.push(m));
+
+    a.presence?.sendPresence("project:p", { fx: 0.5 });
+    await Promise.resolve();
+
+    expect(heardByB).toEqual([
+      expect.objectContaining({
+        topic: "project:p",
+        state: { fx: 0.5 },
+        from: expect.objectContaining({ name: "Ana" }),
+      }),
+    ]);
+    expect(heardByA).toEqual([]);
   });
 
   it("is a demo apart from any other pair", async () => {
