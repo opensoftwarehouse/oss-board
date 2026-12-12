@@ -36,6 +36,10 @@ export const auth = betterAuth({
       clientSecret: env("GITHUB_CLIENT_SECRET", ""),
       // the GitHub login is how invites find people, so keep it
       mapProfileToUser: (profile) => ({ githubLogin: profile.login }),
+      // Rewrite it on every sign-in, not only at sign-up: after a GitHub
+      // rename the old login belongs to someone else, and an invite sent to
+      // it must not match this user any more.
+      overrideUserInfoOnSignIn: true,
     },
   },
   user: {
