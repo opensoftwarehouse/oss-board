@@ -1,6 +1,6 @@
 # 0019 — Private data is encrypted on the server, not end to end
 
-- Status: Proposed · 2026-12-07 (the field list below needs Luan's ok)
+- Status: Proposed · implemented; field list pending Luan's ok · 2026-12-07
 - Settles: open question 4
 
 ## Context

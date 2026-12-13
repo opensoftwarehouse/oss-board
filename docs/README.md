@@ -36,7 +36,7 @@ Everything about how this project is built and why. Load only the file you need.
 | [0016](adr/0016-demo-agents.md) | Simulated MCP agents with cursors on the board, demo only, off by default | Accepted |
 | [0017](adr/0017-performance.md) | Dither scenes render in a Web Worker, panel/palette/agents load off the critical path, no-cache pages for bfcache | Accepted |
 | [0018](adr/0018-auth-better-auth.md) | Better Auth in the web app signs people in; the Rust API verifies its JWTs via JWKS | Accepted |
-| [0019](adr/0019-server-side-encryption.md) | Private fields encrypted per column on the server (AES-256-GCM), no E2EE, so agents keep working | Proposed |
+| [0019](adr/0019-server-side-encryption.md) | Private fields encrypted per column on the server (AES-256-GCM), no E2EE, so agents keep working | Proposed · implemented; field list pending Luan's ok |
 | [0020](adr/0020-turborepo.md) | Turborepo runs every task across the JS and Rust packages; the crate joins through a package.json that calls cargo | Accepted |
 | [0021](adr/0021-websocket-auth.md) | The WebSocket authenticates with the JWT in its first message, not a cookie (no cross-site hijacking) or the URL (logs) | Accepted |
 | [0022](adr/0022-agent-cursors.md) | Agents name themselves (`X-Agent-Name`, `X-Agent-Color`) and their writes draw a cursor, always shown with the token owner | Accepted |

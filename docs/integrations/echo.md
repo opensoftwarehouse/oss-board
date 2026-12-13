@@ -12,7 +12,7 @@ Nothing from echo goes to the board unless you ask the assistant to move it.
 
 ## Status
 
-The board's MCP server does not exist yet (ADR 0007, lands with the Rust API). This page is the recipe for when it does.
+The board's MCP server works today (ADR 0007, `crates/api/src/mcp.rs`). It is served at `/mcp` by the API and reached at `/api/mcp` through the Next proxy.
 
 ## Steps
 
@@ -25,7 +25,7 @@ claude mcp add --transport http echo http://127.0.0.1:<echo-port>/mcp
 ```
 
 ```bash
-claude mcp add --transport http board https://<board-domain>/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http board https://<board-domain>/api/mcp --header "Authorization: Bearer <token>"
 ```
 
 4. Ask, for example: *"Take this week's tasks from echo and add them to the OSS backlog, priority medium, assigned to me."*

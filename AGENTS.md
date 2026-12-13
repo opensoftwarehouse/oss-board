@@ -8,7 +8,7 @@ Kanban task manager (Linear-like, realtime, keyboard-first) by OSS House. Read o
 | --- | --- | --- |
 | `apps/web` | Next.js 16 frontend, OSS House brand | `apps/web/AGENTS.md` |
 | `apps/desktop` | Tauri shell (planned) | — |
-| `crates/api` | Rust API: Axum + sqlx, phase 0 of `docs/backend-plan.md` | `crates/api/AGENTS.md` |
+| `crates/api` | Rust API: Axum + sqlx, phases 0-5 of `docs/backend-plan.md` done | `crates/api/AGENTS.md` |
 | `docs/` | Architecture, ADRs, open questions | `docs/README.md` is the index |
 | `design/logo` | The planet mark: source, kit, usage guide | `design/logo/README.md` |
 

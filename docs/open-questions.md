@@ -26,7 +26,7 @@ Settled on 2026-12-09 by Diório: [ADR 0022](adr/0022-agent-cursors.md) for agen
 
 ## 4. Encrypting private data
 
-Proposed in [ADR 0019](adr/0019-server-side-encryption.md): server-side column encryption, no E2EE, so MCP agents keep working. The field list needs Luan's ok.
+Proposed in [ADR 0019](adr/0019-server-side-encryption.md): server-side column encryption, no E2EE, so MCP agents keep working. The field list needs Luan's ok. It is already implemented (`crates/api/src/crypto.rs`); only the sign-off is pending.
 
 ## 5. Deeper echo integration (Luan decides)
 

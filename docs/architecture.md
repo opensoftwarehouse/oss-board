@@ -30,7 +30,7 @@ crates/api ── sqlx ──► Postgres (Neon)
 
 1. User drops a card. The UI moves it at once (optimistic) and computes a new `rank` between its neighbours (ADR 0006).
 2. Frontend sends `PATCH /api/tasks/:id { status, rank }`.
-3. API verifies the JWT and the caller's role (ADR 0008), writes one row, and publishes `task.moved` on the project topic.
+3. API verifies the JWT and the caller's role (ADR 0008), writes one row, and publishes `task.updated` (with the new `status` and `rank` in `changes`) on the project topic.
 4. Every other client subscribed to that project gets the event over WebSocket and patches its local cache (ADR 0005). No refetch.
 5. If step 3 fails, the first client rolls back and shows a toast.
 
@@ -45,4 +45,4 @@ The mock mirrors the API's rules (roles, limits, slugs). `src/lib/api/rust-parit
 
 ## Not decided yet
 
-Hosting, live cursors, product name. See [open-questions.md](open-questions.md).
+Hosting, product name. See [open-questions.md](open-questions.md).

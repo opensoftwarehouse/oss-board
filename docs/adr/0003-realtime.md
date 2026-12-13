@@ -45,18 +45,9 @@ If an implementation cannot pass the contract (that is, it would regress), we do
 
 ## Event shape
 
-```ts
-type RealtimeEvent = {
-  id: string            // unique, for dedupe
-  type: "task.created" | "task.updated" | "task.moved" | "task.deleted" | "presence"
-  projectId: string
-  actorId: string       // who did it ("via token X" for bots)
-  version: number
-  payload: unknown      // the changed fields
-}
-```
+Update 2026-12-13: the shape first sketched here (one `task.moved` type, a free-form `payload`) did not survive. A move is a `task.updated` whose `changes` carry `status` and `rank`. Events now cover tasks, labels, projects, members and invites, each with `id`, `actorId` and, for task events, `version`. The `Realtime` interface also has `close()` and an optional `onResync()` hook, and `publish` returns `void`. `apps/web/src/lib/realtime/types.ts` is the source of truth.
 
-Topics: `project:<projectId>`; presence (open question 3) would use `presence:<projectId>`.
+Topics: `project:<projectId>`, `workspace:<workspaceId>` and `demo`.
 
 ## Alternatives
 
