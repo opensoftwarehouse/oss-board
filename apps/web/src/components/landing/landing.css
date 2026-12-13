@@ -461,6 +461,15 @@
     transform: rotateX(14deg) rotateY(-12deg) rotateZ(2deg);
     transform-origin: 30% 50%;
     mask-image: linear-gradient(to bottom, #000 60%, transparent);
+    /* below the split the shot runs off the right edge, as the hero's
+       board does, instead of shrinking until its cards can't be read */
+    @media (max-width: 1023px) {
+      width: max(100%, 760px);
+      mask-image:
+        linear-gradient(to bottom, #000 60%, transparent),
+        linear-gradient(to right, #000 70%, transparent);
+      mask-composite: intersect;
+    }
   }
 }
 /* the activity log, ruled like the app's lists: no box around it */

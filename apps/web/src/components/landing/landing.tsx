@@ -257,7 +257,7 @@ export async function Landing() {
                 light={agentsLight}
                 alt={L.agents.shotAlt}
                 crop={{ x: 0.17, y: 0, w: 0.83, h: 0.62 }}
-                sizes="(min-width: 1024px) 1600px, 140vw"
+                sizes="(min-width: 1024px) 1600px, (min-width: 543px) 140vw, 760px"
                 className="landing-frame"
               />
             </div>
