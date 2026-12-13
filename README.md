@@ -38,7 +38,7 @@ Open source under MIT (see [LICENSE](LICENSE)). The Claude and Codex names in th
   <img src=".github/assets/oss-how-it-works-dark.png" alt="The board talks to the Rust API over REST and receives realtime events back. Agents reach the same API over MCP with a personal access token. The API stores everything in Postgres through sqlx. Today the board runs on a mock ApiClient in the browser, and two tabs sync over BroadcastChannel." width="100%">
 </picture>
 
-Every screen reads and writes through one `ApiClient` interface. Today a mock implements it in the browser. The Rust API (Axum + sqlx on Postgres) will implement the same contract, so the swap changes no screen. Realtime goes through one `Realtime` interface, and every implementation passes the same contract tests. The reasoning is in [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/README.md).
+Every screen reads and writes through one `ApiClient` interface. Two implementations exist: a mock in the browser (the demo) and `HttpApi` for the Rust API (Axum + sqlx on Postgres). Both implement the same contract, so the swap changes no screen. Realtime goes through one `Realtime` interface, and every implementation passes the same contract tests. The reasoning is in [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/README.md).
 
 ## What it does
 
