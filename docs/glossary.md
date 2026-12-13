@@ -13,7 +13,7 @@
 | **Priority** | `none`, `urgent`, `high`, `medium`, `low`. |
 | **Rank** | Fractional-index string that orders tasks inside a status (ADR 0006). |
 | **Topic** | Realtime channel name, one per project (`project:<id>`). |
-| **Event** | A realtime message published after a write (`task.created`, `task.updated`, `task.moved`, `task.deleted`). |
+| **Event** | A realtime message published after a write (`task.created`, `task.updated`, `task.deleted`; a move is a `task.updated`). The full list is in `apps/web/src/lib/realtime/types.ts`.. |
 | **PAT** | Personal access token. Lets scripts, bots and MCP clients act as a user (ADR 0007). |
 | **Optimistic update** | UI shows the result before the server confirms, and rolls back on failure. |
 | **echo** | Luan's local-first note taker that lifts tasks out of sentences ([integrations/echo.md](integrations/echo.md)). |
