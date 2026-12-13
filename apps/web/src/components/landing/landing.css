@@ -404,6 +404,13 @@
   align-items: center;
   gap: 6px;
   color: var(--muted-foreground);
+  /* the teammate's screen sits below until the two share a row */
+  & svg {
+    rotate: 90deg;
+    @media (min-width: 1024px) {
+      rotate: none;
+    }
+  }
 }
 /* the sync, named on the rule under the two screens */
 .twins__sync {
