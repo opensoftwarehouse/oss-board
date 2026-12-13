@@ -1,5 +1,9 @@
 import { BroadcastRealtime } from "@/lib/realtime/broadcast";
-import { MemoryBus, MemoryRealtime } from "@/lib/realtime/memory";
+import {
+  MemoryBus,
+  MemoryPresence,
+  MemoryRealtime,
+} from "@/lib/realtime/memory";
 import type { Services } from "./context";
 import { LocalStoragePersistence, MemoryPersistence, MockApi } from "./mock";
 
@@ -34,21 +38,31 @@ export function createIsolatedDemoServices(): Services {
 
 /**
  * Two clients of one isolated demo, as two tabs on one server would be: they
- * share the data, and each hears the other's changes over realtime (an
- * instance never hears its own). Like `createIsolatedDemoServices`, nothing
- * reaches the visitor's saved demo or other tabs.
+ * share the data, each hears the other's changes over realtime (an instance
+ * never hears its own), and each sees the other's pointer, under the name
+ * given for it. Like `createIsolatedDemoServices`, nothing reaches the
+ * visitor's saved demo or other tabs.
  */
 export function createIsolatedDemoPair(
   /** pass one to listen in: a `MemoryRealtime` on it hears both clients */
   bus = new MemoryBus(),
+  /** how each client's pointer is labelled on the other's board */
+  names: [string, string] = ["You", "Teammate"],
 ): [Services, Services] {
   const persistence = new MemoryPersistence();
-  const client = (): Services => {
+  const client = (i: number): Services => {
     const realtime = new MemoryRealtime(bus);
     const api = new MockApi({ persistence, realtime, latencyMs: 0 });
-    return { api, demo: api, realtime };
+    const presence = new MemoryPresence(bus, {
+      clientId: `twin-${i}`,
+      userId: `twin-${i}`,
+      name: names[i],
+      handle: names[i],
+      avatarUrl: null,
+    });
+    return { api, demo: api, realtime, presence };
   };
-  return [client(), client()];
+  return [client(0), client(1)];
 }
 
 /** The demo wiring: mock API on localStorage, realtime over BroadcastChannel. */

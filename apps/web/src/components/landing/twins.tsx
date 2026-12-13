@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, User } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmbeddedBoard } from "@/components/board/board-page";
 import { useT } from "@/i18n/use-t";
 import { ApiProviders } from "@/lib/api/context";
@@ -30,6 +30,8 @@ function SyncedBoard() {
  * visitor's saved demo). Between them a pill listens on the same realtime
  * bus and names each change as it crosses over, so it is plain what the two
  * windows are for. Agents stay off: the only changes are the visitor's own.
+ * The two boards mount only as the section nears the screen: at load they
+ * would double the work of hydrating the hero's board, below the fold.
  */
 export function Twins({
   you,
@@ -48,8 +50,25 @@ export function Twins({
 }) {
   const t = useT();
   const [bus] = useState(() => new MemoryBus());
-  const [pair] = useState(() => createIsolatedDemoPair(bus));
+  const [pair] = useState(() => createIsolatedDemoPair(bus, [you, mate]));
   const [last, setLast] = useState<{ text: string; n: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        setNear(true);
+        io.disconnect();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     const rt = new MemoryRealtime(bus);
@@ -70,7 +89,7 @@ export function Twins({
   }, [bus, t]);
 
   return (
-    <div className="twins">
+    <div ref={root} className="twins">
       {[you, mate].map((who, i) => (
         <section key={who} className="twin" aria-label={`${title} · ${who}`}>
           <div className="twin__bar">
@@ -87,10 +106,13 @@ export function Twins({
               </span>
             )}
           </div>
+          {/* same height either way (landing.css), so nothing shifts */}
           <div className="twin__board">
-            <ApiProviders services={pair[i]}>
-              <SyncedBoard />
-            </ApiProviders>
+            {near && (
+              <ApiProviders services={pair[i]}>
+                <SyncedBoard />
+              </ApiProviders>
+            )}
           </div>
         </section>
       ))}

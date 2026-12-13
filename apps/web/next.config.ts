@@ -26,6 +26,9 @@ const csp = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // PostHog's API paths end in a slash; without this Next would redirect them
+  // (see instrumentation-client.ts).
+  skipTrailingSlashRedirect: true,
   // Pages are dynamic only because they read the locale cookie, and hold no
   // private data (that lives client-side behind the API). Next's default
   // for dynamic pages, no-store, keeps them out of the back/forward cache;
@@ -75,7 +78,17 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const api = process.env.API_URL;
     return {
-      beforeFiles: [],
+      // PostHog proxy (instrumentation-client.ts), on in every build.
+      beforeFiles: [
+        {
+          source: "/ingest/static/:path*",
+          destination: "https://us-assets.i.posthog.com/static/:path*",
+        },
+        {
+          source: "/ingest/:path*",
+          destination: "https://us.i.posthog.com/:path*",
+        },
+      ],
       afterFiles: api
         ? [
             {

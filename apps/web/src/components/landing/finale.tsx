@@ -4,18 +4,18 @@ import { type ReactNode, useId, useRef } from "react";
 import { BODY, HEAD_PATH, NECK, S } from "@/components/logo";
 
 /**
- * The closing call to action and the footer, signed with the wordmark set
- * huge across the bottom in the brand's dot grain. Nothing plays on its
- * own: under a mouse the dots near the pointer light up, as if the pointer
- * were a lamp over the mark.
+ * The page's ending (Bruinar's): the call to action in a wide panel, the
+ * footer in one row, then the wordmark set huge in the brand's dot grain,
+ * fading out at the page's foot. Nothing plays on its own: under a mouse
+ * the dots near the pointer light up, as if the pointer were a lamp.
  */
 export function Finale({
   children,
   footer,
 }: {
-  /** the call to action */
+  /** the call to action, set in the panel */
   children: ReactNode;
-  /** the footer's columns and base row */
+  /** the footer's row */
   footer: ReactNode;
 }) {
   const lamp = useRef<HTMLDivElement>(null);
