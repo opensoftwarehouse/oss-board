@@ -186,27 +186,57 @@
   }
 }
 
-/* ---- cards ---- */
-.landing-card {
+/* ---- the board's column head: each section opens under one ---- */
+.column-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: clamp(40px, 5vw, 64px);
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* ---- ruled: figures set on the page, columns split by a rule ---- */
+.ruled {
+  display: grid;
+  border-top: 1px solid var(--border);
+}
+.ruled__col {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border-radius: var(--landing-radius);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--border);
+  & + & {
+    border-top: 1px solid var(--border);
+    @media (min-width: 1024px) {
+      border-top: 0;
+      border-left: 1px solid var(--border);
+    }
+  }
 }
-.landing-card__figure {
+.ruled__figure {
   flex: 1;
   overflow: hidden;
 }
-.landing-card__text {
-  padding: 24px 28px 32px;
+/* the scene has no box to stop at: its edges fade into the page */
+.ruled__scene {
+  mask-image: radial-gradient(closest-side, #000 60%, transparent);
+}
+.ruled__text {
+  padding: 24px 0 32px;
+  @media (min-width: 1024px) {
+    padding-inline: 32px;
+    .ruled__col:first-child & {
+      padding-left: 0;
+    }
+  }
   & h3 {
     font-size: 1.125rem;
     font-weight: 500;
     letter-spacing: -0.01em;
   }
   & p {
+    max-width: 28rem;
     margin-top: 6px;
     font-size: 0.9375rem;
     line-height: 1.55;
@@ -281,30 +311,21 @@
     gap: 4px;
   }
 }
+/* what the keys do: a legend under the keyboard, keycap and name */
 .kb__pills {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  /* two even rows, three over two, never four and a lone pill */
-  max-width: 26rem;
+  gap: 10px 22px;
   font-size: 0.8125rem;
   color: var(--muted-foreground);
   & li {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 32px;
-    padding: 0 12px 0 5px;
-    border-radius: 9999px;
-    background: color-mix(in oklab, var(--foreground) 4%, transparent);
-    box-shadow: inset 0 0 0 1px var(--border);
-    transition:
-      color 150ms ease,
-      background-color 150ms ease;
+    transition: color 150ms ease;
     &.is-lit {
       color: var(--foreground);
-      background: color-mix(in oklab, var(--foreground) 10%, transparent);
     }
   }
   & kbd {
@@ -313,11 +334,17 @@
     min-width: 22px;
     height: 22px;
     padding-inline: 6px;
-    border-radius: 9999px;
-    background: var(--background);
+    border-radius: 6px;
     box-shadow: inset 0 0 0 1px var(--input);
     color: var(--foreground);
     font-size: 0.6875rem;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+  & .is-lit kbd {
+    background: var(--foreground);
+    color: var(--background);
   }
 }
 
@@ -325,16 +352,21 @@
 .twins {
   position: relative;
   display: grid;
-  gap: 16px;
+  border-top: 1px solid var(--border);
   @media (min-width: 1024px) {
     grid-template-columns: 1fr 1fr;
   }
 }
+/* two screens of the app, split by a rule as in the keyboard section */
 .twin {
   overflow: hidden;
-  border-radius: 1.25rem;
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--border);
+  & + & {
+    border-top: 1px solid var(--border);
+    @media (min-width: 1024px) {
+      border-top: 0;
+      border-left: 1px solid var(--border);
+    }
+  }
 }
 .twin__bar {
   display: flex;
@@ -372,30 +404,25 @@
   align-items: center;
   gap: 6px;
   color: var(--muted-foreground);
+  /* the teammate's screen sits below until the two share a row */
+  & svg {
+    rotate: 90deg;
+    @media (min-width: 1024px) {
+      rotate: none;
+    }
+  }
 }
-/* the pill sits on the seam between the two windows */
+/* the sync, named on the rule under the two screens */
 .twins__sync {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-self: center;
+  grid-column: 1 / -1;
   gap: 8px;
-  height: 34px;
-  padding-inline: 14px;
-  border-radius: 9999px;
+  height: 44px;
+  border-top: 1px solid var(--border);
   font-size: 0.8125rem;
   color: var(--muted-foreground);
-  background: var(--popover);
-  box-shadow:
-    inset 0 0 0 1px var(--border),
-    0 12px 32px -12px oklch(0 0 0 / 0.5);
   white-space: nowrap;
-  @media (min-width: 1024px) {
-    position: absolute;
-    left: 50%;
-    bottom: 28px;
-    translate: -50% 0;
-    z-index: 2;
-  }
   & .twins__dot {
     width: 7px;
     height: 7px;
@@ -419,11 +446,14 @@
   }
 }
 
-/* ---- agents: the board laid back, the MCP card over its corner ---- */
+/* ---- agents: the board laid back, its activity log beside it ---- */
 .agents {
-  position: relative;
   display: grid;
-  gap: 16px;
+  align-items: center;
+  gap: 40px;
+  @media (min-width: 1024px) {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
 }
 .agents__tilt {
   perspective: 2200px;
@@ -431,38 +461,31 @@
     transform: rotateX(14deg) rotateY(-12deg) rotateZ(2deg);
     transform-origin: 30% 50%;
     mask-image: linear-gradient(to bottom, #000 60%, transparent);
+    /* below the split the shot runs off the right edge, as the hero's
+       board does, instead of shrinking until its cards can't be read */
+    @media (max-width: 1023px) {
+      width: max(100%, 760px);
+      mask-image:
+        linear-gradient(to bottom, #000 60%, transparent),
+        linear-gradient(to right, #000 70%, transparent);
+      mask-composite: intersect;
+    }
   }
 }
-/* the activity list over the board's corner */
+/* the activity log, ruled like the app's lists: no box around it */
 .feed {
-  overflow: hidden;
-  border-radius: 1rem;
-  background: var(--popover);
-  box-shadow:
-    inset 0 0 0 1px var(--border),
-    0 24px 60px -16px oklch(0 0 0 / 0.5);
-  @media (min-width: 1024px) {
-    position: absolute;
-    left: 0;
-    bottom: 10%;
-    width: 360px;
-    background: color-mix(in oklab, var(--popover) 88%, transparent);
-    backdrop-filter: blur(16px);
-  }
-  & ol {
-    padding: 6px;
-  }
+  border-top: 1px solid var(--border);
 }
 .feed__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding-inline: 14px;
-  border-bottom: 1px solid var(--border);
+  height: 44px;
   font-size: 0.8125rem;
+  font-weight: 500;
   & .num {
     font-size: 0.6875rem;
+    font-weight: 400;
     color: var(--muted-foreground);
   }
 }
@@ -471,14 +494,12 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 10px;
-  height: 36px;
-  padding-inline: 10px;
-  border-radius: 8px;
+  height: 44px;
+  border-top: 1px solid var(--border);
   font-size: 0.8125rem;
   color: var(--muted-foreground);
   &:first-child {
     color: var(--foreground);
-    background: color-mix(in oklab, var(--foreground) 5%, transparent);
     animation: feed-in 400ms var(--ease-out);
   }
   & b {
@@ -513,125 +534,134 @@
   color: var(--muted-foreground);
 }
 
-/* ---- finale (Bruinar): the call to action in a wide panel, the footer
-   in one row, the wordmark fading out at the foot ---- */
+/* ---- finale (Bruinar's ending, opened up): the call to action set on the
+   page, the page's own task closed on the last row, the footer in one
+   row, the wordmark fading out at the foot ---- */
 .finale {
   /* main is a flex column: a clipped child would otherwise shrink to 0 */
   flex-shrink: 0;
   margin-top: clamp(120px, 14vw, 200px);
   overflow: clip;
 }
-.finale__cta {
+.finale__grid {
   display: grid;
-  align-items: center;
-  gap: 48px 32px;
-  margin: 0 max(var(--hero-g), calc(50% - 620px)) clamp(96px, 11vw, 160px);
-  padding: clamp(32px, 5vw, 64px);
-  border-radius: var(--landing-radius);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--border);
+  align-items: end;
+  gap: 32px 48px;
   @media (min-width: 900px) {
-    grid-template-columns: 1.1fr 1fr;
-  }
-}
-.finale__copy {
-  display: grid;
-  justify-items: start;
-  gap: 24px;
-  /* on a phone the two actions stack, as wide as the panel */
-  @media (max-width: 639px) {
-    justify-items: stretch;
-    & .btn {
-      flex: 1;
-    }
+    grid-template-columns: 1fr auto;
   }
 }
 .finale__title {
-  font-size: clamp(2.5rem, 5vw, 4rem);
-  line-height: 1.02;
+  font-size: clamp(3rem, 8vw, 7rem);
+  line-height: 0.95;
   text-wrap: balance;
 }
-.finale__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: -4px;
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
-  & li {
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: var(--background);
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
-}
-/* the board's card, a touch larger than in the app, set down at an angle */
-.finale__shot {
-  position: relative;
-  justify-self: center;
-  width: min(100%, 400px);
-  padding-bottom: 28px;
-}
-.finale__task {
+.finale__side {
   display: grid;
   justify-items: start;
-  gap: 10px;
-  padding: 16px 18px;
-  border-radius: var(--radius-card);
-  background: var(--background);
-  box-shadow:
-    inset 0 0 0 1px var(--border),
-    0 24px 60px -24px color-mix(in oklab, #000 45%, transparent);
-  rotate: -2deg;
-  & p {
-    font-size: 1.0625rem;
-    line-height: 1.35;
+  gap: 20px;
+}
+.finale__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  & li + li::before {
+    content: "·";
+    margin-inline: 10px;
   }
 }
-.finale__task-head {
+.finale__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  /* on a phone the two actions share the row, as wide as the column */
+  @media (max-width: 639px) {
+    width: 100%;
+    & .btn {
+      flex: 1 1 100%;
+    }
+  }
+}
+/* one row as the board's list draws it: the task this page is, done */
+.finale__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
+  gap: 12px;
+  height: 52px;
+  /* its bottom rule is the footer's top one */
+  margin-top: clamp(64px, 8vw, 112px);
+  border-block: 1px solid var(--border);
+  font-size: 0.9375rem;
+  white-space: nowrap;
 }
 .finale__check {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 999px;
-  background: var(--foreground);
+  background: var(--status-done);
   color: var(--background);
   & svg {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
   }
 }
-.finale__done {
+.finale__id,
+.finale__when {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+/* struck through as the row comes into view, once */
+.finale__name {
+  position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 1px;
+    background: currentColor;
+    transform-origin: left;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .finale__name::after {
+      animation: strike linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 40%;
+    }
+  }
+}
+@keyframes strike {
+  from {
+    transform: scaleX(0);
+  }
+}
+.finale__by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
-}
-/* the agent's cursor, resting on the card it just closed */
-.finale__agent {
-  position: absolute;
-  bottom: 6px;
-  right: 12%;
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  & svg {
-    width: 18px;
-    height: 18px;
-  }
-  & span {
-    margin-top: 14px;
-    padding: 2px 8px;
-    border-radius: 999px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  & i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     background: var(--label-orange);
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: #fff;
+  }
+}
+/* a phone keeps the id, the name and the check */
+@media (max-width: 639px) {
+  .finale__row > :is(.finale__by, .finale__when, :nth-child(4)) {
+    display: none;
   }
 }
 .finale__foot {
@@ -642,7 +672,6 @@
   gap: 16px 32px;
   margin-inline: max(var(--hero-g), calc(50% - 620px));
   padding-block: 28px;
-  border-top: 1px solid var(--border);
   font-size: 0.875rem;
   color: var(--muted-foreground);
 }

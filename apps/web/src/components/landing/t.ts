@@ -73,8 +73,8 @@ export default {
       pt: "Mova aqui. Já está lá.",
     },
     lead: {
-      en: "Below is the real app, open twice: once as you, once as a teammate on another screen. Drag a card on the left and watch the right.",
-      pt: "Abaixo está o app de verdade, aberto duas vezes: uma como você, outra como um colega em outra tela. Arraste um card na esquerda e veja a direita.",
+      en: "Below is the real app, open twice: once as you, once as a teammate on another screen. Drag a card in yours and watch it move in theirs.",
+      pt: "Abaixo está o app de verdade, aberto duas vezes: uma como você, outra como um colega em outra tela. Arraste um card no seu e veja ele se mover no dele.",
     },
     you: { en: "You", pt: "Você" },
     mate: { en: "Your teammate", pt: "Seu colega" },
