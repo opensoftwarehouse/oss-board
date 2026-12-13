@@ -4,7 +4,7 @@ import { type ReactNode, useId, useRef } from "react";
 import { BODY, HEAD_PATH, NECK, S } from "@/components/logo";
 
 /**
- * The page's ending (Bruinar's): the call to action in a wide panel, the
+ * The page's ending (Bruinar's): the call to action set on the page, the
  * footer in one row, then the wordmark set huge in the brand's dot grain,
  * fading out at the page's foot. Nothing plays on its own: under a mouse
  * the dots near the pointer light up, as if the pointer were a lamp.
@@ -13,7 +13,7 @@ export function Finale({
   children,
   footer,
 }: {
-  /** the call to action, set in the panel */
+  /** the call to action, in the page's column */
   children: ReactNode;
   /** the footer's row */
   footer: ReactNode;
@@ -33,7 +33,7 @@ export function Finale({
 
   return (
     <footer className="finale">
-      <div className="finale__cta">{children}</div>
+      {children}
       <div className="finale__foot">{footer}</div>
       <div
         className="finale__mark"

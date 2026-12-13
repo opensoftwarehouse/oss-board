@@ -3,10 +3,12 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { TaskChip } from "@/app/login/task-chip";
 import { LabelTag } from "@/components/board/label-tag";
+import { StatusIcon } from "@/components/icons";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { DitherScene } from "@/components/scene/dither-scene";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { setLocale, t } from "@/i18n/generated";
+import type { Status } from "@/lib/api/types";
 import { DATA_SOURCE } from "@/lib/data-source";
 import { AgentFeed } from "./agent-feed";
 import { EnterToContinue } from "./enter-to-continue";
@@ -47,6 +49,26 @@ function Wrap({
     >
       {children}
     </div>
+  );
+}
+
+/**
+ * The page reads as the board itself: each section opens under a column
+ * head as the app draws it, its status moving on as the page goes down,
+ * Todo to Done. No cards: sections are set on the page and ruled apart.
+ */
+function ColumnHead({
+  status,
+  children,
+}: {
+  status: Status;
+  children: ReactNode;
+}) {
+  return (
+    <p className="column-head">
+      <StatusIcon status={status} />
+      {children}
+    </p>
   );
 }
 
@@ -152,19 +174,17 @@ export async function Landing() {
         </Wrap>
       </section>
 
-      {/* Keyboard (Linear "Unlike any tool"): a live keyboard card and a
-          narrow one */}
+      {/* Keyboard: a live keyboard and the speed scene, side by side on the
+          page with a rule between, no boxes */}
       <section id="keyboard" className="landing-section">
         <Wrap>
-          <div className="mx-auto max-w-2xl text-center">
-            <h2 className="display text-[clamp(2rem,4vw,3.25rem)]">
-              {L.keyboard.title}
-            </h2>
-            <p className="landing-lead mx-auto mt-4">{L.keyboard.lead}</p>
-          </div>
-          <div className="mt-12 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-            <article className="landing-card">
-              <div className="landing-card__figure grid place-items-center px-6 pt-12 sm:px-10">
+          <ColumnHead status="todo">{L.nav.keyboard}</ColumnHead>
+          <SplitHead title={L.keyboard.title}>
+            <p className="landing-lead">{L.keyboard.lead}</p>
+          </SplitHead>
+          <div className="ruled mt-14 lg:grid-cols-[1.5fr_1fr]">
+            <article className="ruled__col">
+              <div className="ruled__figure grid place-items-center pt-10">
                 <KeyboardFigure
                   shortcuts={[
                     { key: "C", name: K.create },
@@ -175,21 +195,21 @@ export async function Landing() {
                   ]}
                 />
               </div>
-              <div className="landing-card__text text-center">
+              <div className="ruled__text">
                 <h3>{L.keyboard.keysTitle}</h3>
-                <p className="mx-auto max-w-md">{L.keyboard.keysBody}</p>
+                <p>{L.keyboard.keysBody}</p>
               </div>
             </article>
-            <article className="landing-card">
-              <div className="landing-card__figure relative min-h-72">
+            <article className="ruled__col">
+              <div className="ruled__figure ruled__scene relative min-h-72">
                 <DitherScene
                   className="absolute inset-0"
                   scenes={["signal", "mesh"]}
                 />
               </div>
-              <div className="landing-card__text text-center">
+              <div className="ruled__text">
                 <h3>{L.keyboard.fastTitle}</h3>
-                <p className="mx-auto max-w-sm">{L.keyboard.fastBody}</p>
+                <p>{L.keyboard.fastBody}</p>
               </div>
             </article>
           </div>
@@ -200,6 +220,7 @@ export async function Landing() {
           sync between them named as it happens */}
       <section id="realtime" className="landing-section">
         <Wrap>
+          <ColumnHead status="in_progress">{L.nav.realtime}</ColumnHead>
           <SplitHead title={L.twins.title}>
             <p className="landing-lead">{L.twins.lead}</p>
           </SplitHead>
@@ -217,9 +238,10 @@ export async function Landing() {
       </section>
 
       {/* Agents (Linear "self-driving"): split head with a link, then the
-          board with agent cursors, laid back, its activity list over a corner */}
+          board with agent cursors laid back, its activity log beside it */}
       <section id="agents" className="landing-section">
         <Wrap>
+          <ColumnHead status="review">{L.nav.agents}</ColumnHead>
           <SplitHead title={L.agents.title}>
             <p className="landing-lead">{L.agents.lead}</p>
             <Link href={DEMO} className="landing-link mt-5">
@@ -253,8 +275,9 @@ export async function Landing() {
         </Wrap>
       </section>
 
-      {/* Finale (Bruinar): the call to action in a wide panel beside a
-          card from the board, then the footer in one row over the wordmark */}
+      {/* Finale (Bruinar's ending, opened up): the board's Done column, the
+          call to action set large on the page, the page's own task closed
+          on the last row, then the footer over the wordmark */}
       <Finale
         footer={
           <>
@@ -272,35 +295,36 @@ export async function Landing() {
           </>
         }
       >
-        <div className="finale__copy">
-          <h2 className="display finale__title">{L.close.title}</h2>
-          <ul className="finale__chips">
-            <li>{L.close.chips.mit}</li>
-            <li>{L.close.chips.keyboard}</li>
-            <li>{L.close.chips.realtime}</li>
-          </ul>
-          <div className="flex flex-wrap gap-3">
-            <Link href={DEMO} className="btn btn-primary">
-              {L.hero.cta}
-              <kbd aria-hidden>↵</kbd>
-            </Link>
-            <a href={REPO} className="btn btn-line">
-              <GithubMark />
-              {L.hero.github}
-            </a>
-          </div>
-        </div>
-        {/* a card as the board draws it, just done by an agent */}
-        <div className="finale__shot" aria-hidden>
-          <div className="finale__task">
-            <div className="finale__task-head">
-              <span className="finale__check">
-                <Check strokeWidth={3} />
-              </span>
-              <span className="num">OSS-12</span>
-              <span className="finale__done">{L.close.done}</span>
+        <Wrap>
+          <ColumnHead status="done">{L.close.done}</ColumnHead>
+          <div className="finale__grid">
+            <h2 className="display finale__title">{L.close.title}</h2>
+            <div className="finale__side">
+              <ul className="finale__facts">
+                <li>{L.close.chips.mit}</li>
+                <li>{L.close.chips.keyboard}</li>
+                <li>{L.close.chips.realtime}</li>
+              </ul>
+              <div className="finale__actions">
+                <Link href={DEMO} className="btn btn-primary">
+                  {L.hero.cta}
+                  <kbd aria-hidden>↵</kbd>
+                </Link>
+                <a href={REPO} className="btn btn-line">
+                  <GithubMark />
+                  {L.hero.github}
+                </a>
+              </div>
             </div>
-            <p>{L.close.task}</p>
+          </div>
+          {/* the last row of the board: this page's own task, just closed
+              by an agent, struck through as you reach it */}
+          <div className="finale__row" aria-hidden>
+            <span className="finale__check">
+              <Check strokeWidth={3} />
+            </span>
+            <span className="num finale__id">OSS-12</span>
+            <span className="finale__name">{L.close.task}</span>
             <LabelTag
               label={{
                 id: "feature",
@@ -309,20 +333,13 @@ export async function Landing() {
                 color: "blue",
               }}
             />
+            <span className="finale__by">
+              <i />
+              Claude · MCP
+            </span>
+            <span className="num finale__when">{L.agents.now}</span>
           </div>
-          <span className="finale__agent">
-            <svg viewBox="0 0 16 16" aria-hidden>
-              <path
-                d="M2 1.5 14 7l-5.2 1.5L6.6 14z"
-                fill="var(--label-orange)"
-                stroke="var(--background)"
-                strokeWidth="1.2"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>Claude · MCP</span>
-          </span>
-        </div>
+        </Wrap>
       </Finale>
 
       <EnterToContinue href={DEMO} />
